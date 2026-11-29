@@ -87,7 +87,37 @@ In **Arm 4 (`mm_packed_sft_dpo_gdpo`)**:
 
 ---
 
-## 3. Controlled Experimental Matrix & Contamination Guards
+## 3. Round 05 (`R05`) Memory Squeeze & Stale-Lock Resilience
+
+### 3.1 Fused Chunked Selective Log-Softmax (`chunked_selective_logprobs`)
+
+On 151,936-token vocabularies (`Qwen/Qwen3-1.7B`, `Qwen/Qwen3-4B`, `Qwen/Qwen3-8B`), materializing dense `[B, T, V]` `float32` logits + `log_softmax` allocates `2.4-4.8 GB` of transient logit + backward buffers per packed step (`2 * 1536 * 151,936 * 4 = 1.87 GB` forward FP32 logits plus `log_softmax` and gradient tensors).
+
+`posttrain/multimodal_context.py` eliminates full-vocabulary logit materialization across **all three training stages (`4D-Packed SFT`, `4D-Packed DPO`, and `Multimodal Verifier GDPO`)**:
+
+1. **Backbone-Only Forward (`forward_hidden_states_batch`)**: Runs the transformer decoder (`Qwen3Model` / `GPT2Model`, unwrapped cleanly across PEFT `LoraModel`) with `use_cache=False` to obtain post-norm hidden states $\mathbf{H} \in \mathbb{R}^{B \times T \times D}$ without calling `lm_head` on prompt or padding tokens.
+2. **Custom-Autograd `256`-Token Selective Slices (`chunked_selective_logprobs`)**: Gathers only supervised shifted completion positions (`active_mask`, or all shifted positions when `active_mask=None`) and evaluates exact `target_logit - logsumexp(logits_chunk)` in chunks of `chunk_tokens = 256`:
+   $$
+   \ell_i = \mathbf{h}_i^\top \mathbf{w}_{y_i} + b_{y_i} - \log \sum_{v=1}^{V} \exp\!\left(\mathbf{h}_i^\top \mathbf{w}_v + b_v\right),
+   \qquad
+   \frac{\partial \mathcal{L}}{\partial \mathbf{z}_i} = g_i \left(\mathbf{e}_{y_i} - \operatorname{softmax}(\mathbf{z}_i)\right),
+   $$
+   bounding the peak vocabulary buffer in **both forward and backward** to `[256, 151,936]` (`155.58 MB` in `float32` — a **`> 80%` peak logit-step memory reduction** with `< 1e-5` forward and backward gradient parity).
+3. **LoRA Non-Reentrant Activation Checkpointing (`enable_lora_gradient_checkpointing`)**: Enables `gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})` + `enable_input_require_grads()` on multi-billion-parameter LoRA runs (`--gradient-checkpointing`, enabled by default).
+
+### 3.2 Self-Healing Liveness-Checked Seed Locks (`run_multimodal_packed_gpu.py`)
+
+Each per-seed lock (`seed_<k>.lock/owner.json`) records structured owner metadata:
+
+```json
+{"pid": 12345, "host": "n1058", "slurm_job_id": "3493050", "timestamp": 1732915200.0}
+```
+
+When an existing `seed_lock` is encountered after an `OOM` (`SIGKILL`) or node preemption, `_try_acquire_lock` queries `squeue -h -j <slurm_job_id> -o "%T"` (when `squeue` is available), probes same-host `os.kill(pid, 0)` liveness, and falls back to TTL age expiry. Dead-owner locks emit a `RuntimeWarning`, are atomically renamed (`os.replace`) and cleaned up without TOCTOU races, and allow retry workers to proceed immediately while strictly respecting active concurrent jobs.
+
+---
+
+## 4. Controlled Experimental Matrix & Contamination Guards
 
 All 4 controlled arms are evaluated across **3 context conditions** (`plain`, `matched`, `distractor`) on held-out `BioProBench` `test` (`PQA`, `ORD`, `ERR`, `GEN`) and held-out `LAB-Bench` (`ProtocolQA` `n=108` + `CloningScenarios` `n=33`):
 
@@ -102,7 +132,7 @@ All 4 controlled arms are evaluated across **3 context conditions** (`plain`, `m
 
 ---
 
-## 4. Reproducing Locally & on UCLA Hoffman2
+## 5. Reproducing Locally & on UCLA Hoffman2
 
 ```bash
 # 1. Run offline unit & differential equivalence tests

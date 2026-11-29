@@ -2046,6 +2046,722 @@ class LabBenchEvalOnlyGuard:
         }
 
 
+def enable_lora_gradient_checkpointing(model: Any, *, enabled: bool = True) -> bool:
+    """Enable or disable non-reentrant activation checkpointing safely for full or PEFT LoRA LMs."""
+    if model is None:
+        return False
+    targets = [model]
+    if hasattr(model, "get_base_model"):
+        try:
+            base = model.get_base_model()
+            if base is not None and base is not model:
+                targets.append(base)
+        except Exception:  # noqa: BLE001
+            pass
+
+    if not enabled:
+        for t in targets:
+            if hasattr(t, "gradient_checkpointing_disable"):
+                t.gradient_checkpointing_disable()
+        return False
+
+    activated = False
+    for t in targets:
+        if hasattr(t, "gradient_checkpointing_enable"):
+            try:
+                t.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
+            except TypeError:
+                t.gradient_checkpointing_enable()
+            activated = True
+        if hasattr(t, "enable_input_require_grads"):
+            try:
+                t.enable_input_require_grads()
+            except NotImplementedError:
+                pass
+        cfg = getattr(t, "config", None)
+        if cfg is not None and hasattr(cfg, "use_cache"):
+            cfg.use_cache = False
+    return activated
+
+
+def unwrap_causal_lm_and_head(model: Any) -> tuple[Any, Any]:
+    """Extract `(decoder_backbone, lm_head)` so training never materializes full `[B, T, V]` logits."""
+    base = model.get_base_model() if hasattr(model, "get_base_model") else model
+    lm_head = (
+        base.get_output_embeddings()
+        if hasattr(base, "get_output_embeddings")
+        else getattr(base, "lm_head", None)
+    )
+    backbone = None
+    if hasattr(base, "get_decoder"):
+        try:
+            dec = base.get_decoder()
+            if dec is not None and dec is not base and callable(dec):
+                backbone = dec
+        except Exception:  # noqa: BLE001
+            backbone = None
+    if backbone is None:
+        for attr in ("model", "transformer"):
+            cand = getattr(base, attr, None)
+            if cand is not None and cand is not base and callable(cand):
+                backbone = cand
+                break
+    return backbone, lm_head
+
+
+def forward_hidden_states_batch(
+    model: Any,
+    batch: dict[str, Any],
+) -> tuple[ Any, Any ]:
+    """Run only the transformer decoder backbone (`[B, T, D]`) and return `(hidden_states, lm_head)`.
+
+    Avoids calling `lm_head` on all `B * T` positions (`[B, T, 151936]` = `2.4-4.8 GB` on Qwen3).
+    """
+    backbone, lm_head = unwrap_causal_lm_and_head(model)
+    if backbone is None or lm_head is None:
+        return None, None
+
+    cfg = getattr(model, "config", None)
+    prev_cache = getattr(cfg, "use_cache", None) if cfg is not None else None
+    if cfg is not None and hasattr(cfg, "use_cache") and getattr(model, "training", False):
+        cfg.use_cache = False
+    try:
+        kwargs: dict[str, Any] = {
+            "input_ids": batch["input_ids"],
+            "attention_mask": batch["attention_mask"],
+            "use_cache": False,
+        }
+        if batch.get("position_ids") is not None:
+            kwargs["position_ids"] = batch["position_ids"]
+        out = backbone(**kwargs)
+        hidden_states = out.last_hidden_state if hasattr(out, "last_hidden_state") else out[0]
+        return hidden_states, lm_head
+    finally:
+        if prev_cache is not None and cfg is not None and not getattr(model, "training", False):
+            cfg.use_cache = prev_cache
+
+
+def _build_chunked_linear_logprobs_autograd():
+    import torch
+    import torch.nn.functional as F
+
+    class _ChunkedLinearLogprobsFn(torch.autograd.Function):
+        """Exact selective `target_logit - logsumexp(logits)` in `chunk_tokens` slices (`[256, V]`).
+
+        Peak vocabulary buffer in BOTH forward and backward is strictly bounded by
+        `chunk_tokens * V * sizeof(acc_dtype)` (`256 * 151,936 * 4 = 155.58 MB` on Qwen3),
+        eliminating the `~2.4-4.8 GB` full `[B, T, V]` logit + `log_softmax` materialization.
+        """
+
+        @staticmethod
+        def forward(
+            ctx,
+            h_flat: torch.Tensor,
+            y_flat: torch.Tensor,
+            weight: torch.Tensor,
+            bias: torch.Tensor | None,
+            chunk_tokens: int,
+        ) -> torch.Tensor:
+            n_tok = int(h_flat.shape[0])
+            step = max(1, int(chunk_tokens))
+            acc_dtype = (
+                torch.float64
+                if (h_flat.dtype == torch.float64 or weight.dtype == torch.float64)
+                else torch.float32
+            )
+            lp_out = torch.empty(n_tok, dtype=acc_dtype, device=h_flat.device)
+            lse_out = torch.empty(n_tok, dtype=acc_dtype, device=h_flat.device)
+
+            for s in range(0, n_tok, step):
+                e = min(n_tok, s + step)
+                h_c = h_flat[s:e]
+                h_mat = h_c.to(weight.dtype) if h_c.dtype != weight.dtype else h_c
+                y_c = y_flat[s:e]
+                z = F.linear(h_mat, weight, bias).to(acc_dtype)
+                lse = torch.logsumexp(z, dim=-1)
+                zy = z.gather(-1, y_c.unsqueeze(-1)).squeeze(-1)
+                lp_out[s:e] = zy - lse
+                lse_out[s:e] = lse
+                del z, lse, zy
+
+            ctx.save_for_backward(h_flat, y_flat, weight, bias, lse_out)
+            ctx.chunk_tokens = step
+            return lp_out
+
+        @staticmethod
+        def backward(ctx, grad_lp: torch.Tensor):
+            h_flat, y_flat, weight, bias, lse_out = ctx.saved_tensors
+            n_tok = int(h_flat.shape[0])
+            step = int(ctx.chunk_tokens)
+            acc_dtype = lse_out.dtype
+
+            need_h = bool(ctx.needs_input_grad[0])
+            need_w = bool(ctx.needs_input_grad[2])
+            need_b = (bias is not None) and bool(ctx.needs_input_grad[3])
+
+            grad_h = torch.zeros_like(h_flat) if need_h else None
+            grad_w = torch.zeros_like(weight) if need_w else None
+            grad_b = torch.zeros_like(bias) if need_b else None
+
+            for s in range(0, n_tok, step):
+                e = min(n_tok, s + step)
+                g_c = grad_lp[s:e].to(acc_dtype)
+                if not bool(g_c.any()):
+                    continue
+                h_c = h_flat[s:e]
+                h_mat = h_c.to(weight.dtype) if h_c.dtype != weight.dtype else h_c
+                y_c = y_flat[s:e]
+                # Recompute `[<=chunk_tokens, V]` logits and form `-g_c * softmax(z) + g_c * e_{y_c}` in-place
+                z = F.linear(h_mat, weight, bias).to(acc_dtype)
+                z.sub_(lse_out[s:e].unsqueeze(-1)).exp_()
+                z.mul_(-g_c.unsqueeze(-1))
+                z.scatter_add_(-1, y_c.unsqueeze(-1), g_c.unsqueeze(-1))
+                grad_z_mat = z.to(weight.dtype)
+                if need_h and grad_h is not None:
+                    gh_c = grad_z_mat @ weight
+                    grad_h[s:e] = gh_c.to(h_flat.dtype) if gh_c.dtype != h_flat.dtype else gh_c
+                if need_w and grad_w is not None:
+                    grad_w.add_(grad_z_mat.t() @ h_mat)
+                if need_b and grad_b is not None and bias is not None:
+                    grad_b.add_(grad_z_mat.sum(dim=0).to(bias.dtype))
+                del z, grad_z_mat
+
+            return grad_h, None, grad_w, grad_b, None
+
+    return _ChunkedLinearLogprobsFn
+
+
+_CHUNKED_LINEAR_LOGPROBS_FN = None
+
+
+def _flat_chunked_selective_logprobs(
+    h_flat: Any,
+    y_flat: Any,
+    lm_head: Any,
+    *,
+    chunk_tokens: int = 256,
+):
+    import torch
+    import torch.nn.functional as F
+    from torch.utils.checkpoint import checkpoint
+
+    global _CHUNKED_LINEAR_LOGPROBS_FN  # noqa: PLW0603
+    step = max(1, int(chunk_tokens))
+    n_tok = int(h_flat.shape[0])
+    acc_dtype = torch.float64 if h_flat.dtype == torch.float64 else torch.float32
+    if n_tok == 0:
+        return (h_flat.sum() * 0.0).to(acc_dtype).expand(0).clone()
+
+    is_plain_linear = (
+        isinstance(lm_head, torch.nn.Linear)
+        and not hasattr(lm_head, "lora_A")
+        and not getattr(lm_head, "_forward_hooks", None)
+        and not getattr(lm_head, "_forward_pre_hooks", None)
+    )
+    if is_plain_linear:
+        w = lm_head.weight
+        b = lm_head.bias
+        if w.dtype == torch.float64:
+            acc_dtype = torch.float64
+        needs_grad = torch.is_grad_enabled() and (
+            h_flat.requires_grad
+            or w.requires_grad
+            or (b is not None and b.requires_grad)
+        )
+        if not needs_grad:
+            with torch.no_grad():
+                out = torch.empty(n_tok, dtype=acc_dtype, device=h_flat.device)
+                for s in range(0, n_tok, step):
+                    e = min(n_tok, s + step)
+                    hc = h_flat[s:e]
+                    hm = hc.to(w.dtype) if hc.dtype != w.dtype else hc
+                    yc = y_flat[s:e]
+                    z = F.linear(hm, w, b).to(acc_dtype)
+                    lse = torch.logsumexp(z, dim=-1)
+                    zy = z.gather(-1, yc.unsqueeze(-1)).squeeze(-1)
+                    out[s:e] = zy - lse
+                    del z, lse, zy
+                return out
+        if _CHUNKED_LINEAR_LOGPROBS_FN is None:
+            _CHUNKED_LINEAR_LOGPROBS_FN = _build_chunked_linear_logprobs_autograd()
+        return _CHUNKED_LINEAR_LOGPROBS_FN.apply(h_flat, y_flat, w, b, step)
+
+    def _generic_chunk(hc: torch.Tensor, yc: torch.Tensor) -> torch.Tensor:
+        z = lm_head(hc)
+        c_dtype = torch.float64 if z.dtype == torch.float64 else torch.float32
+        zf = z.to(c_dtype)
+        return zf.gather(-1, yc.unsqueeze(-1)).squeeze(-1) - torch.logsumexp(zf, dim=-1)
+
+    parts: list[torch.Tensor] = []
+    use_ckpt = torch.is_grad_enabled() and (
+        h_flat.requires_grad or any(p.requires_grad for p in lm_head.parameters())
+    )
+    for s in range(0, n_tok, step):
+        e = min(n_tok, s + step)
+        if use_ckpt:
+            parts.append(checkpoint(_generic_chunk, h_flat[s:e], y_flat[s:e], use_reentrant=False))
+        else:
+            with torch.no_grad():
+                parts.append(_generic_chunk(h_flat[s:e], y_flat[s:e]))
+    return torch.cat(parts, dim=0)
+
+
+def chunked_selective_logprobs(
+    hidden_states: Any,
+    input_ids: Any,
+    lm_head: Any,
+    *,
+    active_mask: Any = None,
+    chunk_tokens: int = 256,
+):
+    """Compute exact shifted token log-probabilities without materializing `[B, T, V]` logits.
+
+    Supports both:
+      - 3D `hidden_states` `[B, T, D]` + 2D `input_ids` `[B, T]` -> shifted log-probs `[B, T - 1]`
+        (predicting `input_ids[:, 1:]` from `hidden_states[:, :-1, :]`), with optional `active_mask`
+        (`[B, T - 1]` or `[B, T]`) so prompt/padding tokens never invoke `lm_head` at all;
+      - 2D `hidden_states` `[N, D]` + 1D `input_ids` (`target_ids`) `[N]` -> `[N]`.
+    """
+    import torch
+
+    if hidden_states.ndim == 2:
+        if input_ids.ndim != 1 or input_ids.shape[0] != hidden_states.shape[0]:
+            raise ValueError(
+                f"2D hidden_states {tuple(hidden_states.shape)} requires 1D target_ids of matching length, "
+                f"got {tuple(input_ids.shape)}"
+            )
+        if active_mask is None:
+            return _flat_chunked_selective_logprobs(
+                hidden_states, input_ids.long(), lm_head, chunk_tokens=chunk_tokens
+            )
+        valid_1d = active_mask.to(torch.bool)
+        acc_dtype = torch.float64 if hidden_states.dtype == torch.float64 else torch.float32
+        if not bool(valid_1d.any()):
+            return (hidden_states.sum() * 0.0).to(acc_dtype).expand(hidden_states.shape[0]).clone()
+        lp_sub = _flat_chunked_selective_logprobs(
+            hidden_states[valid_1d], input_ids[valid_1d].long(), lm_head, chunk_tokens=chunk_tokens
+        )
+        base = torch.zeros(hidden_states.shape[0], dtype=lp_sub.dtype, device=hidden_states.device)
+        return base.masked_scatter(valid_1d, lp_sub)
+
+    if hidden_states.ndim != 3 or input_ids.ndim != 2:
+        raise ValueError(
+            f"Expected hidden_states [B, T, D] and input_ids [B, T], got "
+            f"{tuple(hidden_states.shape)} and {tuple(input_ids.shape)}"
+        )
+    bsz, seq_len, hidden_dim = hidden_states.shape
+    if input_ids.shape != (bsz, seq_len):
+        raise ValueError(
+            f"input_ids shape {tuple(input_ids.shape)} does not match hidden_states[:2]=({bsz}, {seq_len})"
+        )
+    acc_dtype = torch.float64 if hidden_states.dtype == torch.float64 else torch.float32
+    if seq_len <= 1:
+        return (hidden_states.sum() * 0.0).to(acc_dtype).expand(bsz, 0).clone()
+
+    shifted_h = hidden_states[:, :-1, :]
+    targets = input_ids[:, 1:].long()
+    t_m1 = seq_len - 1
+
+    if active_mask is not None:
+        if active_mask.shape == (bsz, seq_len):
+            active_mask = active_mask[:, 1:]
+        if active_mask.shape != (bsz, t_m1):
+            raise ValueError(
+                f"active_mask shape {tuple(active_mask.shape)} must be ({bsz}, {t_m1}) or ({bsz}, {seq_len})"
+            )
+        valid = active_mask > 0 if active_mask.dtype != torch.bool else active_mask
+        if not bool(valid.any()):
+            return (shifted_h.sum() * 0.0).to(acc_dtype).expand(bsz, t_m1).clone()
+        lp_valid = _flat_chunked_selective_logprobs(
+            shifted_h[valid], targets[valid], lm_head, chunk_tokens=chunk_tokens
+        )
+        out = torch.zeros((bsz, t_m1), dtype=lp_valid.dtype, device=hidden_states.device)
+        return out.masked_scatter(valid, lp_valid)
+
+    lp_all = _flat_chunked_selective_logprobs(
+        shifted_h.reshape(-1, hidden_dim),
+        targets.reshape(-1),
+        lm_head,
+        chunk_tokens=chunk_tokens,
+    )
+    return lp_all.view(bsz, t_m1)
+
+
+def model_chunked_token_logprobs(
+    model: Any,
+    batch: dict[str, Any],
+    *,
+    active_mask: Any = None,
+    chunk_tokens: int = 256,
+):
+    """Forward `model` through backbone + `chunked_selective_logprobs` without `[B, T, V]` logits."""
+    from posttrain.protocol_packing import _memory_efficient_token_logprobs, forward_model_batch
+
+    hidden_states, lm_head = forward_hidden_states_batch(model, batch)
+    if hidden_states is not None and lm_head is not None:
+        return chunked_selective_logprobs(
+            hidden_states,
+            batch["input_ids"],
+            lm_head,
+            active_mask=active_mask,
+            chunk_tokens=chunk_tokens,
+        )
+    out = forward_model_batch(model, batch)
+    logits = out.logits if out.logits.dtype == out.logits.float().dtype or str(out.logits.dtype) == "torch.float64" else out.logits.float()
+    return _memory_efficient_token_logprobs(logits, batch["input_ids"])
+
+
+def packed_chunked_sft_loss(
+    model: Any,
+    batch: dict[str, Any],
+    *,
+    seq_norm: bool = False,
+    step_total_completion_tokens: int | None = None,
+    step_valid_protocols: int | None = None,
+    chunk_tokens: int = 256,
+):
+    """Exact 4D-packed SFT loss (`tok_norm` or `seq_norm`) via `chunked_selective_logprobs`."""
+    import torch
+    from posttrain.protocol_packing import shifted_protocol_completion_mask
+
+    mask_bool_f = shifted_protocol_completion_mask(batch["completion_mask"], batch["protocol_ids"])
+    if not seq_norm:
+        active = mask_bool_f > 0
+        nll = -model_chunked_token_logprobs(
+            model, batch, active_mask=active, chunk_tokens=chunk_tokens
+        )
+        mask = mask_bool_f.to(nll.dtype)
+        denom = (
+            float(max(step_total_completion_tokens, 1))
+            if step_total_completion_tokens is not None
+            else mask.sum().clamp(min=1.0)
+        )
+        return (nll * mask).sum() / denom
+
+    global_ids = batch["global_protocol_ids"][:, 1:]
+    same_proto = (batch["protocol_ids"][:, :-1] == batch["protocol_ids"][:, 1:]) & (global_ids >= 0)
+    active = (mask_bool_f > 0) & same_proto
+    nll = -model_chunked_token_logprobs(
+        model, batch, active_mask=active, chunk_tokens=chunk_tokens
+    )
+    if not bool(active.any()):
+        return nll.sum() * 0.0
+
+    max_gid = int(global_ids[active].max().item()) + 1
+    flat_gids = global_ids[active]
+    flat_nll = nll[active]
+    proto_sum = torch.zeros(max_gid, dtype=nll.dtype, device=nll.device)
+    proto_cnt = torch.zeros(max_gid, dtype=nll.dtype, device=nll.device)
+    proto_sum.scatter_add_(0, flat_gids, flat_nll)
+    proto_cnt.scatter_add_(0, flat_gids, torch.ones_like(flat_nll))
+
+    present = proto_cnt > 0
+    per_proto_mean = proto_sum[present] / proto_cnt[present]
+    denom_proto = (
+        float(max(step_valid_protocols, 1))
+        if step_valid_protocols is not None
+        else float(int(present.sum().item()))
+    )
+    return per_proto_mean.sum() / denom_proto
+
+
+def packed_chunked_sequence_logprobs(
+    model: Any,
+    batch: dict[str, Any],
+    *,
+    n_total_sequences: int,
+    average_logprobs: bool = False,
+    chunk_tokens: int = 256,
+):
+    """Compute per-protocol sequence log-probs `[n_total_sequences]` without `[B, T, V]` logits."""
+    import torch
+    from posttrain.protocol_packing import shifted_protocol_completion_mask
+
+    mask = shifted_protocol_completion_mask(batch["completion_mask"], batch["protocol_ids"])
+    global_ids = batch["global_protocol_ids"][:, 1:]
+    active = (mask > 0) & (global_ids >= 0)
+    lp = model_chunked_token_logprobs(
+        model, batch, active_mask=active, chunk_tokens=chunk_tokens
+    )
+    seq_sum = torch.zeros(n_total_sequences, dtype=lp.dtype, device=lp.device)
+    seq_cnt = torch.zeros(n_total_sequences, dtype=lp.dtype, device=lp.device)
+    if bool(active.any()):
+        gids = global_ids[active]
+        vals = lp[active]
+        seq_sum.scatter_add_(0, gids, vals)
+        seq_cnt.scatter_add_(0, gids, torch.ones_like(vals))
+    if not average_logprobs:
+        return seq_sum
+    return seq_sum / seq_cnt.clamp(min=1.0)
+
+
+def packed_chunked_dpo_pair_logprobs(
+    model: Any,
+    batches: list[dict[str, Any]],
+    *,
+    n_pairs: int,
+    average_logprobs: bool = False,
+    frozen: bool = False,
+    chunk_tokens: int = 256,
+):
+    """Compute `(logp_chosen, logp_rejected)` `[n_pairs]` via `chunked_selective_logprobs`."""
+    import torch
+    from posttrain.batching import model_device
+    from posttrain.protocol_packing import model_compute_dtype
+
+    n_seq = 2 * int(n_pairs)
+    dev = model_device(model)
+    was_training = model.training
+    if frozen:
+        model.eval()
+    try:
+        if frozen:
+            acc_dtype = torch.float64 if model_compute_dtype(model) == torch.float64 else torch.float32
+            with torch.no_grad():
+                acc = torch.zeros(n_seq, dtype=acc_dtype, device=dev)
+                for b in batches:
+                    acc = acc + packed_chunked_sequence_logprobs(
+                        model,
+                        b,
+                        n_total_sequences=n_seq,
+                        average_logprobs=average_logprobs,
+                        chunk_tokens=chunk_tokens,
+                    ).to(acc_dtype)
+                return acc[0::2].detach(), acc[1::2].detach()
+
+        pieces = [
+            packed_chunked_sequence_logprobs(
+                model,
+                b,
+                n_total_sequences=n_seq,
+                average_logprobs=average_logprobs,
+                chunk_tokens=chunk_tokens,
+            )
+            for b in batches
+        ]
+        total = pieces[0] if len(pieces) == 1 else torch.stack(pieces, dim=0).sum(dim=0)
+        return total[0::2], total[1::2]
+    finally:
+        if frozen and was_training:
+            model.train()
+
+
+def benchmark_chunked_vs_dense_logprobs(
+    *,
+    batch_size: int = 2,
+    seq_len: int = 1536,
+    hidden_size: int = 2048,
+    vocab_size: int = 151936,
+    completion_tokens_per_seq: int = 192,
+    chunk_tokens: int = 256,
+    dtype_name: str = "bfloat16",
+    device: str = "cpu",
+    seed: int = 0,
+) -> dict[str, Any]:
+    """Deterministic Before (dense `[B, T, V]` float32 log-softmax) vs After (`chunked_selective_logprobs`) benchmark.
+
+    Uses exact PyTorch `TorchDispatchMode` live `untyped_storage()` byte watermark (plus CUDA
+    `max_memory_allocated` when running on GPU) to measure exact peak step tensor memory (`MB`),
+    forward + backward wall latency (`ms`), and forward/backward numerical parity.
+    """
+    import gc
+    import time
+    import weakref
+    import torch
+    import torch.nn.functional as F
+    from torch.utils._python_dispatch import TorchDispatchMode
+
+    class _PeakStorageTracker(TorchDispatchMode):
+        def __init__(self) -> None:
+            self.refcounts: dict[int, int] = {}
+            self.sizes: dict[int, int] = {}
+            self.cur_bytes: int = 0
+            self.peak_bytes: int = 0
+
+        def _track(self, obj: Any) -> None:
+            if isinstance(obj, torch.Tensor):
+                try:
+                    st = obj.untyped_storage()
+                    ptr = int(st.data_ptr())
+                    nb = int(st.nbytes())
+                except Exception:  # noqa: BLE001
+                    return
+                if ptr == 0 or nb <= 0:
+                    return
+                cnt = self.refcounts.get(ptr, 0)
+                if cnt == 0:
+                    self.cur_bytes += nb
+                    self.sizes[ptr] = nb
+                    if self.cur_bytes > self.peak_bytes:
+                        self.peak_bytes = self.cur_bytes
+                self.refcounts[ptr] = cnt + 1
+
+                def _on_free(p: int = ptr) -> None:
+                    rem = self.refcounts.get(p, 0) - 1
+                    if rem <= 0:
+                        self.refcounts.pop(p, None)
+                        self.cur_bytes -= self.sizes.pop(p, 0)
+                    else:
+                        self.refcounts[p] = rem
+
+                weakref.finalize(obj, _on_free)
+            elif isinstance(obj, (tuple, list)):
+                for item in obj:
+                    self._track(item)
+
+        def __torch_dispatch__(self, func, types, args=(), kwargs=None):
+            out = func(*args, **(kwargs or {}))
+            self._track(out)
+            return out
+
+    dtype_map = {
+        "bfloat16": torch.bfloat16,
+        "float16": torch.float16,
+        "float32": torch.float32,
+    }
+    dt = dtype_map.get(dtype_name, torch.bfloat16)
+    dev = torch.device(device)
+    torch.manual_seed(seed)
+
+    lm_head = torch.nn.Linear(hidden_size, vocab_size, bias=False, device=dev, dtype=dt)
+    lm_head.weight.requires_grad_(False)  # Matches LoRA training where lm_head is frozen
+
+    h_init = torch.randn(batch_size, seq_len, hidden_size, device=dev, dtype=dt)
+    input_ids = torch.randint(0, vocab_size, (batch_size, seq_len), device=dev, dtype=torch.long)
+    comp_mask = torch.zeros((batch_size, seq_len - 1), device=dev, dtype=torch.float32)
+    c_len = max(1, min(int(completion_tokens_per_seq), seq_len - 1))
+    comp_mask[:, -c_len:] = 1.0
+    denom = comp_mask.sum().clamp(min=1.0)
+
+    # 1. BEFORE: Dense `[B, T, V]` lm_head + `.float()` + `F.log_softmax`
+    gc.collect()
+    if dev.type == "cuda":
+        torch.cuda.synchronize(dev)
+        torch.cuda.empty_cache()
+    h_dense = h_init.detach().clone().requires_grad_(True)
+    if dev.type == "cuda":
+        torch.cuda.reset_peak_memory_stats(dev)
+        base_cuda = int(torch.cuda.memory_allocated(dev))
+    else:
+        base_cuda = 0
+
+    t0 = time.perf_counter()
+    with _PeakStorageTracker() as tr_dense:
+        logits_full = lm_head(h_dense)
+        logits_f32 = logits_full[:, :-1, :].float()
+        logp_full = F.log_softmax(logits_f32, dim=-1)
+        lp_dense = logp_full.gather(-1, input_ids[:, 1:].unsqueeze(-1)).squeeze(-1)
+        loss_dense = -(lp_dense * comp_mask).sum() / denom
+        loss_dense.backward()
+        del logits_full, logits_f32, logp_full
+    if dev.type == "cuda":
+        torch.cuda.synchronize(dev)
+    dense_ms = (time.perf_counter() - t0) * 1000.0
+    dense_peak_mb = (
+        float(torch.cuda.max_memory_allocated(dev) - base_cuda) / (1024.0 ** 2)
+        if dev.type == "cuda"
+        else float(tr_dense.peak_bytes) / (1024.0 ** 2)
+    )
+    loss_dense_val = float(loss_dense.detach().item())
+    grad_dense = h_dense.grad.detach().float().clone()
+    lp_dense_det = lp_dense.detach().clone()
+    del h_dense, lp_dense, loss_dense
+    gc.collect()
+
+    # 2. AFTER (a): Chunked selective log-probs over ALL tokens (`active_mask=None`, `chunk_tokens=256`)
+    h_chunk_all = h_init.detach().clone().requires_grad_(True)
+    if dev.type == "cuda":
+        torch.cuda.empty_cache()
+        torch.cuda.reset_peak_memory_stats(dev)
+        base_cuda = int(torch.cuda.memory_allocated(dev))
+    t1 = time.perf_counter()
+    with _PeakStorageTracker() as tr_chunk_all:
+        lp_chunk_all = chunked_selective_logprobs(
+            h_chunk_all, input_ids, lm_head, active_mask=None, chunk_tokens=chunk_tokens
+        )
+        loss_chunk_all = -(lp_chunk_all * comp_mask).sum() / denom
+        loss_chunk_all.backward()
+    if dev.type == "cuda":
+        torch.cuda.synchronize(dev)
+    chunk_all_ms = (time.perf_counter() - t1) * 1000.0
+    chunk_all_peak_mb = (
+        float(torch.cuda.max_memory_allocated(dev) - base_cuda) / (1024.0 ** 2)
+        if dev.type == "cuda"
+        else float(tr_chunk_all.peak_bytes) / (1024.0 ** 2)
+    )
+    max_lp_diff_all = float((lp_chunk_all.detach() - lp_dense_det).abs().max().item())
+    max_grad_diff_all = float((h_chunk_all.grad.detach().float() - grad_dense).abs().max().item())
+    del h_chunk_all, lp_chunk_all, loss_chunk_all
+    gc.collect()
+
+    # 3. AFTER (b): Chunked selective log-probs with `active_mask=(comp_mask > 0)` (production SFT/DPO/GDPO path)
+    h_chunk_sel = h_init.detach().clone().requires_grad_(True)
+    if dev.type == "cuda":
+        torch.cuda.empty_cache()
+        torch.cuda.reset_peak_memory_stats(dev)
+        base_cuda = int(torch.cuda.memory_allocated(dev))
+    t2 = time.perf_counter()
+    with _PeakStorageTracker() as tr_chunk_sel:
+        lp_chunk_sel = chunked_selective_logprobs(
+            h_chunk_sel,
+            input_ids,
+            lm_head,
+            active_mask=(comp_mask > 0),
+            chunk_tokens=chunk_tokens,
+        )
+        loss_chunk_sel = -(lp_chunk_sel * comp_mask).sum() / denom
+        loss_chunk_sel.backward()
+    if dev.type == "cuda":
+        torch.cuda.synchronize(dev)
+    chunk_sel_ms = (time.perf_counter() - t2) * 1000.0
+    chunk_sel_peak_mb = (
+        float(torch.cuda.max_memory_allocated(dev) - base_cuda) / (1024.0 ** 2)
+        if dev.type == "cuda"
+        else float(tr_chunk_sel.peak_bytes) / (1024.0 ** 2)
+    )
+    loss_chunk_val = float(loss_chunk_sel.detach().item())
+    max_grad_diff_sel = float((h_chunk_sel.grad.detach().float() - grad_dense).abs().max().item())
+    del h_chunk_sel, lp_chunk_sel, loss_chunk_sel, lm_head, h_init
+    gc.collect()
+
+    red_all_pct = 100.0 * (1.0 - chunk_all_peak_mb / max(dense_peak_mb, 1e-6))
+    red_sel_pct = 100.0 * (1.0 - chunk_sel_peak_mb / max(dense_peak_mb, 1e-6))
+    return {
+        "config": {
+            "batch_size": batch_size,
+            "seq_len": seq_len,
+            "hidden_size": hidden_size,
+            "vocab_size": vocab_size,
+            "completion_tokens_per_seq": c_len,
+            "chunk_tokens": chunk_tokens,
+            "dtype": dtype_name,
+            "device": str(dev),
+        },
+        "before_dense_full_vocab": {
+            "peak_logit_step_memory_mib": round(dense_peak_mb, 2),
+            "step_latency_ms": round(dense_ms, 2),
+            "loss": round(loss_dense_val, 8),
+        },
+        "after_chunked_all_tokens": {
+            "peak_logit_step_memory_mib": round(chunk_all_peak_mb, 2),
+            "memory_reduction_pct": round(red_all_pct, 2),
+            "step_latency_ms": round(chunk_all_ms, 2),
+            "speedup_x": round(dense_ms / max(chunk_all_ms, 1e-6), 3),
+            "max_abs_logprob_diff": max_lp_diff_all,
+            "max_abs_grad_diff": max_grad_diff_all,
+        },
+        "after_chunked_selective_masked": {
+            "peak_logit_step_memory_mib": round(chunk_sel_peak_mb, 2),
+            "memory_reduction_pct": round(red_sel_pct, 2),
+            "step_latency_ms": round(chunk_sel_ms, 2),
+            "speedup_x": round(dense_ms / max(chunk_sel_ms, 1e-6), 3),
+            "loss": round(loss_chunk_val, 8),
+            "loss_abs_diff": abs(loss_chunk_val - loss_dense_val),
+            "max_abs_grad_diff": max_grad_diff_sel,
+        },
+    }
+
+
 def train_multimodal_sft_packed(
     examples: list[dict[str, Any]],
     *,
@@ -2063,6 +2779,8 @@ def train_multimodal_sft_packed(
     use_lora: bool = False,
     lora_r: int | None = 16,
     lora_alpha: int | None = 32,
+    gradient_checkpointing: bool = False,
+    chunk_tokens: int = 256,
     seed: int = 0,
     model: Any = None,
     tokenizer: Any = None,
@@ -2078,9 +2796,7 @@ def train_multimodal_sft_packed(
         PACKING_MODES,
         BatchPackingStats,
         build_step_batches_from_encoded,
-        forward_model_batch,
         model_compute_dtype,
-        packed_sft_loss,
     )
 
     if mode not in PACKING_MODES:
@@ -2097,6 +2813,7 @@ def train_multimodal_sft_packed(
 
         model, tokenizer = build_tiny_lm(seed=seed, n_positions=max(max_seq_len, pack_seq_len))
     model = maybe_lora(model, use_lora, r=lora_r, lora_alpha=lora_alpha)
+    gc_active = enable_lora_gradient_checkpointing(model, enabled=gradient_checkpointing)
     model.train()
     dev = model_device(model)
     m_dtype = model_compute_dtype(model)
@@ -2177,14 +2894,13 @@ def train_multimodal_sft_packed(
         opt.zero_grad(set_to_none=True)
         step_loss_val = 0.0
         for b in batches:
-            out = forward_model_batch(model, b)
-            # Compute NLL in float32 so FP16/BF16 mixed-precision runs stay 100% overflow-free
-            mb_loss = packed_sft_loss(
-                out.logits.float(),
+            mb_loss = packed_chunked_sft_loss(
+                model,
                 b,
                 seq_norm=seq_norm,
                 step_total_completion_tokens=step_toks,
                 step_valid_protocols=step_protos,
+                chunk_tokens=chunk_tokens,
             )
             if not torch.isfinite(mb_loss):
                 raise RuntimeError(f"Non-finite multimodal SFT loss in mode={mode!r} at step={step}: {mb_loss}")
@@ -2230,6 +2946,8 @@ def train_multimodal_sft_packed(
         "active_tokens_per_sec": round(float(agg_stats.active_tokens) / wall_sec, 2),
         "completion_tokens_per_sec": round(float(agg_stats.completion_tokens) / wall_sec, 2),
         "peak_vram_gib": peak_vram_gib,
+        "gradient_checkpointing": bool(gc_active),
+        "chunk_tokens": int(chunk_tokens),
         "packing_stats": agg_stats.to_dict(),
         "first_loss": round(losses[0], 6) if losses else 0.0,
         "final_loss": round(losses[-1], 6) if losses else 0.0,
@@ -2306,6 +3024,8 @@ def train_multimodal_dpo_packed(
     lr: float = 4e-5,
     weight_decay: float = 0.01,
     max_grad_norm: float = 1.0,
+    gradient_checkpointing: bool = False,
+    chunk_tokens: int = 256,
     seed: int = 0,
     model: Any = None,
     tokenizer: Any = None,
@@ -2320,10 +3040,7 @@ def train_multimodal_dpo_packed(
     from posttrain.losses import dpo_loss
     from posttrain.protocol_packing import (
         BatchPackingStats,
-        forward_model_batch,
         model_compute_dtype,
-        packed_dpo_pair_logprobs,
-        sequence_logprobs_from_batch,
     )
 
     if not pairs:
@@ -2341,6 +3058,7 @@ def train_multimodal_dpo_packed(
         reference = clone_frozen(model)
     ref_before = snapshot_state(reference)
 
+    gc_active = enable_lora_gradient_checkpointing(model, enabled=gradient_checkpointing)
     model.train()
     dev = model_device(model)
     m_dtype = model_compute_dtype(model)
@@ -2397,13 +3115,23 @@ def train_multimodal_dpo_packed(
             mask_dtype=m_dtype,
         )
 
-        ref_c, ref_r = packed_dpo_pair_logprobs(
-            reference, batches, n_pairs=cur_pps, average_logprobs=average_logprobs, frozen=True
+        ref_c, ref_r = packed_chunked_dpo_pair_logprobs(
+            reference,
+            batches,
+            n_pairs=cur_pps,
+            average_logprobs=average_logprobs,
+            frozen=True,
+            chunk_tokens=chunk_tokens,
         )
         opt.zero_grad(set_to_none=True)
         if len(batches) <= 1:
-            logp_c, logp_r = packed_dpo_pair_logprobs(
-                model, batches, n_pairs=cur_pps, average_logprobs=average_logprobs, frozen=False
+            logp_c, logp_r = packed_chunked_dpo_pair_logprobs(
+                model,
+                batches,
+                n_pairs=cur_pps,
+                average_logprobs=average_logprobs,
+                frozen=False,
+                chunk_tokens=chunk_tokens,
             )
             loss, dpo_stats = dpo_loss(logp_c.float(), logp_r.float(), ref_c.float(), ref_r.float(), beta=beta)
             if not torch.isfinite(loss):
@@ -2411,8 +3139,13 @@ def train_multimodal_dpo_packed(
             loss.backward()
             loss_scalar = float(loss.detach().item())
         else:
-            det_c, det_r = packed_dpo_pair_logprobs(
-                model, batches, n_pairs=cur_pps, average_logprobs=average_logprobs, frozen=True
+            det_c, det_r = packed_chunked_dpo_pair_logprobs(
+                model,
+                batches,
+                n_pairs=cur_pps,
+                average_logprobs=average_logprobs,
+                frozen=True,
+                chunk_tokens=chunk_tokens,
             )
             leaf_c = det_c.detach().float().requires_grad_(True)
             leaf_r = det_r.detach().float().requires_grad_(True)
@@ -2424,14 +3157,14 @@ def train_multimodal_dpo_packed(
             grad_seq[0::2] = leaf_c.grad.detach()
             grad_seq[1::2] = leaf_r.grad.detach()
             for b in batches:
-                out_b = forward_model_batch(model, b)
-                seq_lp_b = sequence_logprobs_from_batch(
-                    out_b.logits.float(),
+                seq_lp_b = packed_chunked_sequence_logprobs(
+                    model,
                     b,
                     n_total_sequences=2 * cur_pps,
                     average_logprobs=average_logprobs,
+                    chunk_tokens=chunk_tokens,
                 )
-                surrogate = (seq_lp_b * grad_seq).sum()
+                surrogate = (seq_lp_b.float() * grad_seq).sum()
                 surrogate.backward()
             loss_scalar = float(loss_top.detach().item())
 
@@ -2470,6 +3203,8 @@ def train_multimodal_dpo_packed(
         "wall_time_sec": round(wall_sec, 4),
         "active_tokens_per_sec": round(float(agg_stats.active_tokens) / wall_sec, 2),
         "peak_vram_gib": peak_vram_gib,
+        "gradient_checkpointing": bool(gc_active),
+        "chunk_tokens": int(chunk_tokens),
         "packing_stats": agg_stats.to_dict(),
         "first_loss": round(losses[0], 6) if losses else 0.0,
         "final_loss": round(losses[-1], 6) if losses else 0.0,
@@ -2480,5 +3215,487 @@ def train_multimodal_dpo_packed(
         "model": model,
         "tokenizer": tokenizer,
         "reference": reference,
+    }
+
+
+def _sample_multimodal_rollouts(
+    model: Any,
+    tokenizer: Any,
+    prompts: list[str],
+    metas: list[dict[str, Any]],
+    *,
+    group_size: int,
+    max_new_tokens: int,
+    temperature: float,
+    seed: int,
+    batched_group: bool = True,
+):
+    """Sample `group_size` rollouts per multimodal prompt without storing `[T, G, V]` score tensors."""
+    import torch
+    from posttrain.batching import model_device, model_max_length
+    from posttrain.rl_common import Rollout
+
+    was_train = model.training
+    model.eval()
+    cfg = getattr(model, "config", None)
+    prev_use_cache = getattr(cfg, "use_cache", None) if cfg is not None else None
+    if cfg is not None and hasattr(cfg, "use_cache"):
+        cfg.use_cache = True
+
+    torch.manual_seed(seed)
+    dev = model_device(model)
+    max_ctx = min(model_max_length(model, tokenizer), 4096)
+    max_prompt = max(16, max_ctx - max_new_tokens)
+    pad_id = tokenizer.pad_token_id if tokenizer.pad_token_id is not None else tokenizer.eos_token_id
+    eos_id = tokenizer.eos_token_id
+
+    is_greedy = not (temperature and float(temperature) > 0.0)
+    gen_kw = (
+        {"do_sample": True, "temperature": float(temperature), "top_k": 0, "top_p": 1.0}
+        if not is_greedy
+        else {"do_sample": False}
+    )
+
+    rows: list[Rollout] = []
+    try:
+        for p_index, prompt in enumerate(prompts):
+            meta = metas[p_index] if metas else {}
+            prompt_ids = truncate_multimodal_prompt_ids(tokenizer, prompt, max_prompt)
+            if not prompt_ids:
+                prompt_ids = [eos_id]
+
+            if batched_group and group_size > 1:
+                input_ids = torch.tensor([prompt_ids] * group_size, dtype=torch.long, device=dev)
+                attn = torch.ones_like(input_ids)
+                with torch.no_grad():
+                    outs = model.generate(
+                        input_ids=input_ids,
+                        attention_mask=attn,
+                        max_new_tokens=max_new_tokens,
+                        pad_token_id=pad_id,
+                        eos_token_id=eos_id,
+                        return_dict_in_generate=False,
+                        output_scores=False,
+                        **gen_kw,
+                    )
+                seqs = outs.sequences if hasattr(outs, "sequences") else outs
+                raw_list = [seqs[g, len(prompt_ids) :].tolist() for g in range(group_size)]
+                del outs, seqs, input_ids, attn
+            else:
+                input_ids = torch.tensor([prompt_ids], dtype=torch.long, device=dev)
+                attn = torch.ones_like(input_ids)
+                raw_list = []
+                for _g in range(group_size):
+                    with torch.no_grad():
+                        out = model.generate(
+                            input_ids=input_ids,
+                            attention_mask=attn,
+                            max_new_tokens=max_new_tokens,
+                            pad_token_id=pad_id,
+                            eos_token_id=eos_id,
+                            return_dict_in_generate=False,
+                            output_scores=False,
+                            **gen_kw,
+                        )
+                    seq_t = out.sequences if hasattr(out, "sequences") else out
+                    raw_list.append(seq_t[0, len(prompt_ids) :].tolist())
+                    del out, seq_t
+                del input_ids, attn
+
+            for new_ids in raw_list:
+                if eos_id in new_ids:
+                    eos_pos = new_ids.index(eos_id)
+                    new_ids = new_ids[: eos_pos + 1]
+                    hit_eos = True
+                else:
+                    if pad_id != eos_id:
+                        new_ids = [t for t in new_ids if t != pad_id]
+                    hit_eos = False
+                if not new_ids:
+                    new_ids = [eos_id]
+                    hit_eos = True
+                truncated = (not hit_eos) and len(new_ids) >= max_new_tokens
+                full_ids = prompt_ids + new_ids
+                comp_mask = [0] * len(prompt_ids) + [1] * len(new_ids)
+                text = tokenizer.decode(new_ids, skip_special_tokens=True)
+                rows.append(
+                    Rollout(
+                        prompt=prompt,
+                        completion=text,
+                        meta=dict(meta),
+                        group_id=p_index,
+                        input_ids=full_ids,
+                        completion_mask=comp_mask,
+                        truncated=truncated,
+                        gen_logprobs=None,
+                    )
+                )
+    finally:
+        if prev_use_cache is not None and cfg is not None and hasattr(cfg, "use_cache"):
+            cfg.use_cache = prev_use_cache
+        if was_train:
+            model.train()
+    return rows
+
+
+def train_multimodal_gdpo(
+    prompts: list[dict[str, Any]],
+    reward_fn: Any,
+    *,
+    kl_coef: float = 0.02,
+    kl_estimator: str = "k3",
+    max_kl_drift: float = 0.5,
+    eps_low: float = 0.2,
+    eps_high: float = 0.2,
+    clip: bool = True,
+    token_level: bool = False,
+    advantage_mode: str = "gdpo",
+    gdpo_weights: dict[str, float] | None = None,
+    group_size: int = 4,
+    prompts_per_step: int = 4,
+    batched_group: bool = True,
+    micro_batch_size: int = 2,
+    max_new_tokens: int = 144,
+    temperature: float = 0.8,
+    epochs: int = 1,
+    steps: int = 24,
+    lr: float = 1.5e-5,
+    max_grad_norm: float = 1.0,
+    gradient_checkpointing: bool = False,
+    chunk_tokens: int = 256,
+    seed: int = 0,
+    model: Any = None,
+    tokenizer: Any = None,
+    reference: Any = None,
+    sft_anchor: Any = None,
+    labbench_guard: LabBenchEvalOnlyGuard | None = None,
+) -> dict[str, Any]:
+    """Multimodal Verifier GDPO trainer using `chunked_selective_logprobs` (`0` full-vocab `[B, T, V]` tensors).
+
+    Eliminates the three multi-GiB memory spikes of dense GRPO/GDPO on 151,936-vocab Qwen3:
+      1. Rollout generation runs with `output_scores=False` (saving `T_new * G * V * 4` bytes),
+      2. Behavior (`old_lp`), `reference` (`ref_lp`), and `sft_anchor` (`anchor_lp`) forward passes run
+         strictly through `forward_hidden_states_batch` + `chunked_selective_logprobs` on masked completion tokens,
+      3. Micro-batched policy + `k3` Reverse-KL backward runs strictly through `chunked_selective_logprobs`
+         (`chunk_tokens=256`, `<= 155.6 MB` peak logit buffer) without materializing `[B, T, V]` entropy graphs.
+    """
+    import torch
+    from posttrain.batching import clone_frozen, model_device, snapshot_state, states_equal
+    from posttrain.grpo import (
+        _advantages,
+        _effective_task_mask,
+        _eval_kl_anchor_guard,
+        _reduce_with_global_denom,
+    )
+    from posttrain.kl import kl_term, reverse_kl_loss_term
+    from posttrain.losses import completion_mask_shifted, policy_surrogate, reduce_token_values
+    from posttrain.metrics import StepLogger, StepRecord, clip_fraction_by_bucket, grad_norm, grad_norms_by_group
+    from posttrain.ppo import _format_rate, _std
+    from posttrain.rl_common import (
+        bind_mask,
+        collate_rollouts,
+        filter_zero_variance,
+        require_kl,
+        score_rollouts,
+        shape_rewards,
+    )
+
+    require_kl("grpo", kl_coef)
+    guard = labbench_guard or LabBenchEvalOnlyGuard()
+    guard.assert_training_records_clean(prompts, stage_name=f"gdpo:{advantage_mode}")
+
+    if model is None or tokenizer is None:
+        from posttrain.tiny import build_tiny_lm
+
+        model, tokenizer = build_tiny_lm(seed=seed)
+    dev = model_device(model)
+    if reference is None:
+        reference = clone_frozen(model)
+    if sft_anchor is None:
+        sft_anchor = reference
+    ref_before = snapshot_state(reference)
+    anchor_before = ref_before if (sft_anchor is reference) else snapshot_state(sft_anchor)
+
+    gc_active = enable_lora_gradient_checkpointing(model, enabled=gradient_checkpointing)
+    trainable_params = [p for p in model.parameters() if p.requires_grad]
+    opt = torch.optim.AdamW(trainable_params or list(model.parameters()), lr=lr)
+    logger = StepLogger()
+    losses: list[float] = []
+    kl_anchor_violations: list[dict[str, Any]] = []
+
+    n_all_prompts = len(prompts)
+    use_prompt_minibatch = bool(prompts_per_step and 0 < int(prompts_per_step) < n_all_prompts)
+    prompt_epoch_orders: dict[int, list[int]] = {}
+
+    def _step_prompts(step_idx: int) -> list[dict[str, Any]]:
+        if not use_prompt_minibatch or not n_all_prompts:
+            return prompts
+        pps = int(prompts_per_step)
+        out_p: list[dict[str, Any]] = []
+        for j in range(pps):
+            pos = step_idx * pps + j
+            ep, rem = divmod(pos, n_all_prompts)
+            if ep not in prompt_epoch_orders:
+                order = list(range(n_all_prompts))
+                random.Random(f"grpo:{seed}:{ep}").shuffle(order)
+                prompt_epoch_orders[ep] = order
+            out_p.append(prompts[prompt_epoch_orders[ep][rem]])
+        return out_p
+
+    @torch.no_grad()
+    def _eval_chunked_lp(target_model: Any, batch_d: dict[str, Any], sm_d: Any, mb: int):
+        was = target_model.training
+        target_model.eval()
+        try:
+            n_r = int(batch_d["input_ids"].shape[0])
+            parts = []
+            st_mb = max(1, int(mb))
+            for s_i in range(0, n_r, st_mb):
+                e_i = min(n_r, s_i + st_mb)
+                sub_b = {
+                    "input_ids": batch_d["input_ids"][s_i:e_i],
+                    "attention_mask": batch_d["attention_mask"][s_i:e_i],
+                }
+                parts.append(
+                    model_chunked_token_logprobs(
+                        target_model,
+                        sub_b,
+                        active_mask=(sm_d[s_i:e_i] > 0),
+                        chunk_tokens=chunk_tokens,
+                    ).detach()
+                )
+            return torch.cat(parts, dim=0)
+        finally:
+            if was:
+                target_model.train()
+
+    for step in range(steps):
+        step_prompts = _step_prompts(step)
+        texts = [str(p["prompt"]) for p in step_prompts]
+        round_seed = seed + step * 97
+        cand_rows = _sample_multimodal_rollouts(
+            model,
+            tokenizer,
+            texts,
+            step_prompts,
+            group_size=group_size,
+            max_new_tokens=max_new_tokens,
+            temperature=temperature,
+            seed=round_seed,
+            batched_group=batched_group,
+        )
+        score_rollouts(cand_rows, reward_fn, "ground_truth", round_seed)
+        skipped_length = shape_rewards(cand_rows, None, 0.0, max_new_tokens=max_new_tokens, tokenizer=tokenizer)
+        _, n_z, n_g = filter_zero_variance(cand_rows, enabled=True)
+        zero_frac = n_z / n_g if n_g else 0.0
+        rows = cand_rows
+
+        task_rewards_t = torch.tensor([r.reward for r in rows], dtype=torch.float32, device=dev)
+        groups = torch.tensor([r.group_id for r in rows], dtype=torch.long, device=dev)
+        eff_mask = _effective_task_mask(rows, task_rewards_t, groups, advantage_mode, gdpo_weights)
+        for idx_r, r_row in enumerate(rows):
+            r_row.diagnostics["effective_group_mask"] = bool(eff_mask[idx_r].item())
+
+        batch = collate_rollouts(tokenizer, rows, device=dev)
+        shift_mask = completion_mask_shifted(batch["completion_mask"])
+        mb_sz = max(1, int(micro_batch_size)) if micro_batch_size else int(batch["input_ids"].shape[0])
+
+        if not bool(eff_mask.any()) or float(shift_mask.sum()) == 0.0:
+            obs_kl = 0.0
+            if float(shift_mask.sum()) > 0.0:
+                lp0 = _eval_chunked_lp(model, batch, shift_mask, mb_sz)
+                alp0 = _eval_chunked_lp(sft_anchor, batch, shift_mask, mb_sz)
+                obs_kl = float(reduce_token_values(kl_term(lp0, alp0, "k3"), shift_mask, token_level=True))
+                del lp0, alp0
+            obs_mean = float(task_rewards_t.mean()) if len(rows) else 0.0
+            obs_gold = sum(float(r.gold or 0.0) for r in rows) / max(len(rows), 1)
+            losses.append(0.0)
+            step_kl_viol = _eval_kl_anchor_guard(
+                kl_coef, obs_kl, max_kl_drift, states_equal(anchor_before, snapshot_state(sft_anchor))
+            )
+            step_flags = [f"kl_anchor:{step_kl_viol}"] if step_kl_viol is not None else []
+            if step_kl_viol is not None:
+                kl_anchor_violations.append({"step": step, "rule": step_kl_viol, "kl_to_sft": obs_kl})
+            logger.add(
+                StepRecord(
+                    step=step,
+                    method="grpo",
+                    loss=0.0,
+                    grad_norm=0.0,
+                    kl_coef=kl_coef,
+                    kl_to_sft=obs_kl,
+                    reward_mean=obs_mean,
+                    reward_std=_std(task_rewards_t.tolist()),
+                    gold_metric=obs_gold,
+                    advantage_mean=0.0,
+                    advantage_std=0.0,
+                    response_length_mean=sum(sum(r.completion_mask) for r in rows) / max(len(rows), 1),
+                    format_compliance=_format_rate([r.completion for r in rows]),
+                    zero_variance_group_fraction=1.0,
+                    hacking_flags=step_flags,
+                    loss_parts={"effective_groups": 0.0, "length_groups_skipped": float(skipped_length)},
+                    status="no_gradient_group",
+                )
+            )
+            print(f"grpo step {step} no group with reward variance; skipped update", flush=True)
+            del batch, shift_mask
+            continue
+
+        adv = _advantages(rows, task_rewards_t, groups, advantage_mode, "mean", True, gdpo_weights)
+        adv = torch.where(eff_mask, adv, torch.zeros_like(adv))
+
+        old_lp = _eval_chunked_lp(model, batch, shift_mask, mb_sz)
+        ref_lp = _eval_chunked_lp(reference, batch, shift_mask, mb_sz)
+        anchor_lp = ref_lp if (sft_anchor is reference) else _eval_chunked_lp(sft_anchor, batch, shift_mask, mb_sz)
+        adv_tokens = adv.unsqueeze(1).expand_as(old_lp)
+
+        n_rows_batch = int(batch["input_ids"].shape[0])
+        total_mask_tokens = shift_mask.to(torch.float32).sum().clamp(min=1.0)
+        total_valid_seqs = (shift_mask.sum(dim=-1) > 0).to(torch.float32).sum().clamp(min=1.0)
+        ran_loss = 0.0
+        last_parts: dict[str, float] = {"loss": 0.0}
+        approx = 0.0
+        g_val = 0.0
+        groups_g: dict[str, float] = {}
+        bind = torch.zeros_like(shift_mask, dtype=torch.bool)
+
+        for _epoch in range(epochs):
+            model.train()
+            opt.zero_grad(set_to_none=True)
+            pg_acc = 0.0
+            kl_acc = 0.0
+            approx_tok_num = 0.0
+            loss_acc = 0.0
+            bind_chunks: list[torch.Tensor] = []
+
+            for s_i in range(0, n_rows_batch, mb_sz):
+                e_i = min(n_rows_batch, s_i + mb_sz)
+                sm_mb = shift_mask[s_i:e_i]
+                old_mb = old_lp[s_i:e_i]
+                ref_mb = ref_lp[s_i:e_i]
+                adv_mb = adv_tokens[s_i:e_i]
+                if float(sm_mb.sum()) <= 0.0:
+                    bind_chunks.append(torch.zeros_like(sm_mb, dtype=torch.bool))
+                    continue
+
+                sub_b = {
+                    "input_ids": batch["input_ids"][s_i:e_i],
+                    "attention_mask": batch["attention_mask"][s_i:e_i],
+                }
+                logp_mb = model_chunked_token_logprobs(
+                    model,
+                    sub_b,
+                    active_mask=(sm_mb > 0),
+                    chunk_tokens=chunk_tokens,
+                )
+                per_mb = policy_surrogate(
+                    logp_mb,
+                    old_mb,
+                    adv_mb,
+                    eps_low=eps_low,
+                    eps_high=eps_high,
+                    clip=clip,
+                    cispo=False,
+                    mask=sm_mb,
+                )
+                pg_mb = _reduce_with_global_denom(
+                    per_mb,
+                    sm_mb,
+                    token_level=token_level,
+                    total_mask_tokens=total_mask_tokens,
+                    total_valid_seqs=total_valid_seqs,
+                )
+                loss_mb = pg_mb
+                pg_acc += float(pg_mb.detach().item())
+
+                if ref_mb is not None and kl_coef > 0.0:
+                    kl_surr_mb = reverse_kl_loss_term(logp_mb, ref_mb, estimator=kl_estimator)
+                    approx_tok_num += float((kl_surr_mb.detach() * sm_mb.to(kl_surr_mb.dtype)).sum().item())
+                    kl_loss_mb = _reduce_with_global_denom(
+                        kl_surr_mb,
+                        sm_mb,
+                        token_level=token_level,
+                        total_mask_tokens=total_mask_tokens,
+                        total_valid_seqs=total_valid_seqs,
+                    )
+                    loss_mb = loss_mb + kl_coef * kl_loss_mb
+                    kl_acc += float(kl_loss_mb.detach().item())
+
+                if not torch.isfinite(loss_mb):
+                    raise RuntimeError(f"Multimodal GDPO micro-batch loss is not finite at step {step}")
+                loss_mb.backward()
+                loss_acc += float(loss_mb.detach().item())
+                bind_chunks.append(bind_mask(logp_mb.detach(), old_mb, adv_mb, eps_low, eps_high, clip))
+
+            if max_grad_norm > 0:
+                torch.nn.utils.clip_grad_norm_(trainable_params, max_grad_norm)
+            g_val = grad_norm(model.parameters())
+            groups_g = grad_norms_by_group(model)
+            opt.step()
+            ran_loss = loss_acc
+            last_parts = {"policy": pg_acc, "kl": kl_acc, "loss": loss_acc}
+            approx = approx_tok_num / float(total_mask_tokens.item())
+            bind = torch.cat(bind_chunks, dim=0) if bind_chunks else torch.zeros_like(shift_mask, dtype=torch.bool)
+
+        losses.append(ran_loss)
+        with torch.no_grad():
+            anchor_kl = float(reduce_token_values(kl_term(old_lp, anchor_lp, "k3"), shift_mask, token_level=True))
+        completions = [r.completion for r in rows]
+        proxy = float(task_rewards_t.mean())
+        gold = sum(float(r.gold or 0.0) for r in rows) / max(len(rows), 1)
+        step_kl_viol = _eval_kl_anchor_guard(
+            kl_coef, anchor_kl, max_kl_drift, states_equal(anchor_before, snapshot_state(sft_anchor))
+        )
+        flags = [f"kl_anchor:{step_kl_viol}"] if step_kl_viol is not None else []
+        if step_kl_viol is not None:
+            kl_anchor_violations.append({"step": step, "rule": step_kl_viol, "kl_to_sft": anchor_kl})
+
+        logger.add(
+            StepRecord(
+                step=step,
+                method="grpo",
+                loss=losses[-1],
+                loss_parts=last_parts,
+                grad_norm=g_val,
+                grad_norm_by_group=groups_g,
+                clip_fraction_by_prob_bucket=clip_fraction_by_bucket(old_lp.exp(), bind, shift_mask),
+                approx_kl=approx,
+                kl_to_sft=anchor_kl,
+                entropy=0.0,
+                reward_mean=proxy,
+                reward_std=_std(task_rewards_t.tolist()),
+                zero_variance_group_fraction=zero_frac,
+                response_length_mean=sum(sum(r.completion_mask) for r in rows) / max(len(rows), 1),
+                advantage_mean=float(adv.mean()),
+                advantage_std=float(adv.std(unbiased=False)),
+                format_compliance=_format_rate(completions),
+                gold_metric=gold,
+                style_distance_to_sft=None,
+                hacking_flags=flags,
+                kl_coef=kl_coef,
+            )
+        )
+        print(
+            f"grpo step {step} loss {losses[-1]:.4f} reward {proxy:.3f} gold {gold:.3f} "
+            f"kl_to_sft {anchor_kl:.4f} zero_var {zero_frac:.2f} grad_norm {g_val:.4f} finite True",
+            flush=True,
+        )
+        del batch, shift_mask, old_lp, ref_lp, anchor_lp, adv_tokens
+
+    return {
+        "losses": losses,
+        "final_loss": losses[-1] if losses else 0.0,
+        "model": model,
+        "tokenizer": tokenizer,
+        "reference": reference,
+        "sft_anchor": sft_anchor,
+        "reference_unchanged": states_equal(ref_before, snapshot_state(reference)),
+        "sft_anchor_unchanged": states_equal(anchor_before, snapshot_state(sft_anchor)),
+        "kl_anchor_violations": kl_anchor_violations,
+        "logger": logger,
+        "kl_coef": kl_coef,
+        "gradient_checkpointing": bool(gc_active),
+        "chunk_tokens": int(chunk_tokens),
+        "status": "ran",
     }
 

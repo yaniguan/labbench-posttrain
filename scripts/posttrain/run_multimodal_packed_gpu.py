@@ -31,11 +31,17 @@ import argparse
 import copy
 import gc
 import json
+import logging
 import os
 import random
+import re
+import shutil
+import socket
 import statistics as st
+import subprocess
 import sys
 import time
+import warnings
 from pathlib import Path
 from typing import Any
 
@@ -48,28 +54,32 @@ for _p in (str(REPO_ROOT), str(REPO_ROOT / "src")):
 
 from common.run_meta import build_run_meta  # noqa: E402
 from labrl.data import SplitGuard  # noqa: E402
-from posttrain.batching import clone_frozen, model_device, model_max_length, safe_deepcopy_model  # noqa: E402
+from posttrain.batching import clone_frozen, model_device, model_max_length  # noqa: E402
 from posttrain.gpu_eval import (  # noqa: E402
     collect_gpu_hardware_info,
     format_chat_prompt,
     run_bioenvs_audit_snapshot,
     save_adapter_checkpoint,
 )
-from posttrain.grpo import train_grpo  # noqa: E402
 from posttrain.hacking_checks import run_detectors  # noqa: E402
 from posttrain.kl import kl_k3  # noqa: E402
-from posttrain.losses import dpo_loss, token_logprobs  # noqa: E402
+from posttrain.losses import dpo_loss  # noqa: E402
 from posttrain.multimodal_context import (  # noqa: E402
     LabBenchEvalOnlyGuard,
     apply_multimodal_curriculum,
+    benchmark_chunked_vs_dense_logprobs,
     build_multimodal_dpo_batches,
+    chunked_selective_logprobs,
     encode_multimodal_protocol_example,
     format_prompt_with_condition,
     has_balanced_multimodal_tags,
     make_multimodal_gdpo_reward_fn,
+    model_chunked_token_logprobs,
+    packed_chunked_dpo_pair_logprobs,
     score_multimodal_consistency,
     synthesize_physics_violating_negative,
     train_multimodal_dpo_packed,
+    train_multimodal_gdpo,
     train_multimodal_sft_packed,
     truncate_multimodal_prompt_ids,
 )
@@ -78,9 +88,27 @@ from posttrain.protocol_packing import (  # noqa: E402
     cross_protocol_attention_leakage,
     forward_model_batch,
     model_compute_dtype,
-    packed_dpo_pair_logprobs,
     shifted_protocol_completion_mask,
 )
+
+LOGGER = logging.getLogger(__name__)
+
+_ACTIVE_SLURM_STATES: frozenset[str] = frozenset({
+    "PENDING",
+    "PD",
+    "RUNNING",
+    "R",
+    "CONFIGURING",
+    "CF",
+    "SUSPENDED",
+    "S",
+    "REQUEUED",
+    "RQ",
+    "RESIZING",
+    "RS",
+    "STAGE_OUT",
+    "SO",
+})
 
 CONTEXT_CONDITIONS: tuple[str, ...] = ("plain", "matched", "distractor")
 CONTROLLED_ARMS: tuple[str, ...] = (
@@ -103,36 +131,255 @@ def _atomic_write_json(path: Path, payload: Any) -> None:
     os.replace(tmp, path)
 
 
-def _try_acquire_lock(lock_dir: Path, stale_seconds: float = 7200.0) -> bool:
-    lock_dir.parent.mkdir(parents=True, exist_ok=True)
+def _build_lock_metadata(
+    *,
+    pid: int | None = None,
+    host: str | None = None,
+    slurm_job_id: str | None = None,
+    timestamp: float | None = None,
+) -> dict[str, Any]:
+    return {
+        "pid": int(os.getpid() if pid is None else pid),
+        "host": str(socket.gethostname() if host is None else host),
+        "slurm_job_id": str(os.environ.get("SLURM_JOB_ID", "") if slurm_job_id is None else slurm_job_id),
+        "timestamp": float(time.time() if timestamp is None else timestamp),
+    }
+
+
+def _read_lock_metadata(lock_path: Path) -> dict[str, Any] | None:
+    """Read lock owner JSON metadata from `lock_path/owner.json`, `lock_path` file, or legacy `owner.txt`."""
     try:
-        os.mkdir(lock_dir)
-        (lock_dir / "owner.txt").write_text(
-            f"pid={os.getpid()} job={os.environ.get('SLURM_JOB_ID', 'local')} ts={time.time()}\n",
-            encoding="utf-8",
+        if lock_path.is_file():
+            raw = json.loads(lock_path.read_text(encoding="utf-8"))
+            if isinstance(raw, dict):
+                return raw
+            return None
+        if not lock_path.is_dir():
+            return None
+        owner_json = lock_path / "owner.json"
+        if owner_json.is_file():
+            raw = json.loads(owner_json.read_text(encoding="utf-8"))
+            if isinstance(raw, dict):
+                return raw
+        owner_txt = lock_path / "owner.txt"
+        if owner_txt.is_file():
+            txt = owner_txt.read_text(encoding="utf-8").strip()
+            m_pid = re.search(r"\bpid=(\d+)", txt)
+            m_job = re.search(r"\bjob=(\S+)", txt)
+            m_ts = re.search(r"\bts=([0-9.]+)", txt)
+            job_val = m_job.group(1) if m_job else ""
+            return {
+                "pid": int(m_pid.group(1)) if m_pid else 0,
+                "host": "",
+                "slurm_job_id": "" if job_val == "local" else job_val,
+                "timestamp": float(m_ts.group(1)) if m_ts else float(lock_path.stat().st_mtime),
+            }
+    except (OSError, ValueError, json.JSONDecodeError):
+        return None
+    return None
+
+
+def _find_squeue_binary() -> str | None:
+    found = shutil.which("squeue")
+    if found:
+        return found
+    for cand in ("/opt/slurm/bin/squeue", "/usr/bin/squeue", "/u/systems/slurm/current/bin/squeue"):
+        if os.path.isfile(cand) and os.access(cand, os.X_OK):
+            return cand
+    return None
+
+
+def _is_slurm_job_active(job_id: str, *, squeue_bin: str | None = None) -> bool | None:
+    """Return `True` if Slurm job is active, `False` if terminated/absent, or `None` if indeterminate."""
+    jid = str(job_id or "").strip()
+    if not jid or jid.lower() == "local":
+        return None
+    sq = squeue_bin if squeue_bin is not None else _find_squeue_binary()
+    if not sq:
+        return None
+    try:
+        proc = subprocess.run(
+            [sq, "-h", "-j", jid, "-o", "%T"],
+            capture_output=True,
+            text=True,
+            timeout=5.0,
+            check=False,
         )
-        return True
-    except FileExistsError:
-        try:
-            if time.time() - lock_dir.stat().st_mtime > stale_seconds:
-                for ch in lock_dir.iterdir():
-                    ch.unlink(missing_ok=True)
-                lock_dir.rmdir()
-                os.mkdir(lock_dir)
-                return True
-        except OSError:
-            pass
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+    if proc.returncode != 0:
+        err_l = (proc.stderr or "").lower()
+        if "invalid job id" in err_l or "unknown job" in err_l:
+            return False
+        return None
+
+    states = [ln.strip().upper() for ln in (proc.stdout or "").splitlines() if ln.strip()]
+    if not states:
         return False
+    return any(s in _ACTIVE_SLURM_STATES for s in states)
+
+
+def _is_local_pid_alive(pid: int) -> bool:
+    """Cross-platform check whether `pid` is alive on the current host (`os.kill(pid, 0)` on POSIX)."""
+    try:
+        pid_i = int(pid)
+    except (TypeError, ValueError):
+        return False
+    if pid_i <= 0:
+        return False
+    if pid_i == os.getpid():
+        return True
+
+    # On POSIX (or if a unit test monkeypatched `os.kill`), use `os.kill(pid, 0)` directly.
+    if os.name != "nt" or getattr(os.kill, "__module__", "") != "nt":
+        try:
+            os.kill(pid_i, 0)
+            return True
+        except ProcessLookupError:
+            return False
+        except PermissionError:
+            return True
+        except OSError:
+            return False
+
+    import ctypes
+
+    kernel32 = ctypes.windll.kernel32
+    handle = kernel32.OpenProcess(0x1000, False, pid_i)  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not handle:
+        err = int(kernel32.GetLastError())
+        return err == 5  # ERROR_ACCESS_DENIED => process exists under another principal
+    try:
+        exit_code = ctypes.c_ulong(0)
+        if kernel32.GetExitCodeProcess(handle, ctypes.byref(exit_code)):
+            return int(exit_code.value) == 259  # STILL_ACTIVE
+        return True
+    finally:
+        kernel32.CloseHandle(handle)
+
+
+def _inspect_lock_owner_liveness(
+    lock_path: Path,
+    *,
+    stale_seconds: float = 7200.0,
+    squeue_bin: str | None = None,
+    now: float | None = None,
+) -> tuple[bool, str, dict[str, Any] | None]:
+    """Return `(is_alive, reason, metadata)` for an existing `seed_lock`."""
+    cur_now = float(time.time() if now is None else now)
+    try:
+        mtime = float(lock_path.stat().st_mtime)
+    except OSError:
+        return False, "lock_disappeared", None
+
+    meta = _read_lock_metadata(lock_path)
+    if meta is None:
+        age_fs = max(0.0, cur_now - mtime)
+        if age_fs < 2.0:
+            return True, "fresh_lock_initializing", None
+        return False, f"missing_or_corrupt_metadata(age={age_fs:.1f}s)", None
+
+    try:
+        ts = float(meta.get("timestamp", mtime))
+    except (TypeError, ValueError):
+        ts = mtime
+    age = max(0.0, cur_now - ts)
+    owner_pid = int(meta.get("pid") or 0)
+    owner_host = str(meta.get("host") or "").strip()
+    owner_job = str(meta.get("slurm_job_id") or "").strip()
+    cur_host = socket.gethostname()
+    cur_job = str(os.environ.get("SLURM_JOB_ID", "")).strip()
+    same_host = bool(owner_host) and (owner_host == cur_host)
+
+    # 1. If a Slurm job ID was recorded, check Slurm queue liveness first.
+    if owner_job and owner_job.lower() != "local":
+        if cur_job and owner_job == cur_job and same_host and owner_pid > 0 and owner_pid != os.getpid():
+            if not _is_local_pid_alive(owner_pid):
+                return False, f"dead_pid={owner_pid}_in_same_slurm_job={owner_job}", meta
+        slurm_alive = _is_slurm_job_active(owner_job, squeue_bin=squeue_bin)
+        if slurm_alive is False:
+            return False, f"dead_slurm_job_id={owner_job}", meta
+        if slurm_alive is True:
+            if same_host and owner_pid > 0 and not _is_local_pid_alive(owner_pid):
+                return False, f"dead_pid={owner_pid}_on_host={owner_host}", meta
+            return True, f"active_slurm_job_id={owner_job}", meta
+
+    # 2. Same-host PID liveness check (`os.kill(pid, 0)`).
+    if same_host and owner_pid > 0:
+        if not _is_local_pid_alive(owner_pid):
+            return False, f"dead_pid={owner_pid}_on_host={owner_host}", meta
+        return True, f"active_pid={owner_pid}_on_host={owner_host}", meta
+
+    # 3. Age expiry fallback when remote host cannot be probed via `squeue` or local PID.
+    if age > float(stale_seconds):
+        return False, f"expired_lock_age={age:.1f}s>{stale_seconds:.1f}s", meta
+
+    return True, "owner_presumed_alive_within_ttl", meta
+
+
+def _remove_lock_path_quietly(target: Path) -> None:
+    try:
+        if target.is_symlink() or target.is_file():
+            target.unlink(missing_ok=True)
+        elif target.is_dir():
+            for ch in target.iterdir():
+                if ch.is_dir() and not ch.is_symlink():
+                    shutil.rmtree(ch, ignore_errors=True)
+                else:
+                    ch.unlink(missing_ok=True)
+            target.rmdir()
+    except OSError:
+        shutil.rmtree(target, ignore_errors=True)
+
+
+def _write_lock_owner_metadata(lock_dir: Path, metadata: dict[str, Any] | None = None) -> dict[str, Any]:
+    meta = metadata if metadata is not None else _build_lock_metadata()
+    tmp = lock_dir / f"owner.json.tmp.{os.getpid()}"
+    tmp.write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+    os.replace(tmp, lock_dir / "owner.json")
+    return meta
+
+
+def _try_acquire_lock(
+    lock_dir: Path,
+    stale_seconds: float = 7200.0,
+    *,
+    squeue_bin: str | None = None,
+    metadata: dict[str, Any] | None = None,
+) -> bool:
+    """Acquire `lock_dir` atomically, reclaiming stale locks left by dead Slurm jobs or dead PIDs."""
+    lock_dir.parent.mkdir(parents=True, exist_ok=True)
+    for _attempt in range(2):
+        try:
+            os.mkdir(lock_dir)
+            _write_lock_owner_metadata(lock_dir, metadata=metadata)
+            return True
+        except FileExistsError:
+            alive, reason, prev_meta = _inspect_lock_owner_liveness(
+                lock_dir, stale_seconds=stale_seconds, squeue_bin=squeue_bin
+            )
+            if alive:
+                return False
+            msg = (
+                f"[Wave8][WARN] Reclaiming stale seed lock {lock_dir} "
+                f"(reason={reason}, previous_owner={prev_meta})"
+            )
+            LOGGER.warning(msg)
+            warnings.warn(msg, RuntimeWarning, stacklevel=2)
+            print(msg, flush=True)
+            tomb = lock_dir.with_name(f"{lock_dir.name}.stale.{os.getpid()}.{time.time_ns()}")
+            try:
+                os.replace(lock_dir, tomb)
+            except OSError:
+                # Another concurrent worker already moved or removed the stale lock; retry mkdir once.
+                continue
+            _remove_lock_path_quietly(tomb)
+    return False
 
 
 def _release_lock(lock_dir: Path) -> None:
-    try:
-        if lock_dir.is_dir():
-            for ch in lock_dir.iterdir():
-                ch.unlink(missing_ok=True)
-            lock_dir.rmdir()
-    except OSError:
-        pass
+    _remove_lock_path_quietly(lock_dir)
 
 
 def _mean_std(vals: list[float]) -> dict[str, float]:
@@ -922,6 +1169,7 @@ def evaluate_multimodal_dpo_val(
     *,
     beta: float = 0.35,
     average_logprobs: bool = True,
+    chunk_tokens: int = 256,
     smoke: bool = False,
 ) -> dict[str, Any]:
     """Evaluate held-out 4D-packed multimodal DPO preference accuracy, margin, and `k3` KL to SFT."""
@@ -938,24 +1186,36 @@ def evaluate_multimodal_dpo_val(
         device=dev,
         mask_dtype=m_dtype,
     )
-    ref_c, ref_r = packed_dpo_pair_logprobs(
-        reference, batches, n_pairs=len(val_pairs), average_logprobs=average_logprobs, frozen=True
+    ref_c, ref_r = packed_chunked_dpo_pair_logprobs(
+        reference,
+        batches,
+        n_pairs=len(val_pairs),
+        average_logprobs=average_logprobs,
+        frozen=True,
+        chunk_tokens=chunk_tokens,
     )
-    pi_c, pi_r = packed_dpo_pair_logprobs(
-        model, batches, n_pairs=len(val_pairs), average_logprobs=average_logprobs, frozen=True
+    pi_c, pi_r = packed_chunked_dpo_pair_logprobs(
+        model,
+        batches,
+        n_pairs=len(val_pairs),
+        average_logprobs=average_logprobs,
+        frozen=True,
+        chunk_tokens=chunk_tokens,
     )
     val_loss, stats = dpo_loss(pi_c.float(), pi_r.float(), ref_c.float(), ref_r.float(), beta=beta)
 
     kl_sum = 0.0
     kl_cnt = 0
     for b in batches:
-        out_pi = forward_model_batch(model, b)
-        out_ref = forward_model_batch(reference, b)
-        lp_pi = token_logprobs(out_pi.logits.float(), b["input_ids"])
-        lp_ref = token_logprobs(out_ref.logits.float(), b["input_ids"])
         mask = shifted_protocol_completion_mask(b["completion_mask"], b["protocol_ids"])
         active = (mask > 0) & ((b["global_protocol_ids"][:, 1:] % 2) == 0)
         if bool(active.any()):
+            lp_pi = model_chunked_token_logprobs(
+                model, b, active_mask=active, chunk_tokens=chunk_tokens
+            )
+            lp_ref = model_chunked_token_logprobs(
+                reference, b, active_mask=active, chunk_tokens=chunk_tokens
+            )
             tok_kl = kl_k3(lp_pi[active], lp_ref[active])
             kl_sum += float(tok_kl.sum().item())
             kl_cnt += int(tok_kl.numel())
@@ -1107,9 +1367,12 @@ def run_single_seed(
     group_size: int = 4,
     lora_r: int = 16,
     lora_alpha: int = 32,
+    gradient_checkpointing: bool = True,
+    chunk_tokens: int = 256,
     n_bpb_eval: int = 60,
     eval_batch_size: int = 32,
     resume: bool = True,
+    release_base_cpu_cb: Any = None,
 ) -> dict[str, Any]:
     seed_report_path = out_dir / f"seed_{seed}_report.json"
     seed_lock = out_dir / f"seed_{seed}.lock"
@@ -1127,6 +1390,7 @@ def run_single_seed(
         use_cuda = torch.cuda.is_available()
         is_real_lm = resolved_model_name != "tiny"
         use_lora = is_real_lm
+        use_grad_ckpt = bool(gradient_checkpointing and is_real_lm)
 
         # Adapt bin micro-batching to detected VRAM so both 16GB and 80GB GPUs run cleanly
         vram_gib = (
@@ -1161,6 +1425,8 @@ def run_single_seed(
             use_lora=use_lora,
             lora_r=lora_r,
             lora_alpha=lora_alpha,
+            gradient_checkpointing=use_grad_ckpt,
+            chunk_tokens=chunk_tokens,
             seed=seed,
             model=m_text,
             tokenizer=tokenizer,
@@ -1194,6 +1460,10 @@ def run_single_seed(
         # ---------------- Arm 3: `mm_packed_sft` (50% Matched / 25% Distractor / 25% Plain) ----------------
         print(f"\n=== [Seed {seed} | Arm 3: mm_packed_sft] ===", flush=True)
         m_mm = fresh_model_on_target(base_cpu, use_cuda=use_cuda)
+        if release_base_cpu_cb is not None:
+            del base_cpu
+            release_base_cpu_cb()
+            gc.collect()
         sft_mm_out = train_multimodal_sft_packed(
             seed_splits["mm_sft_train"],
             mode="protocol_pack_seq_norm",
@@ -1208,6 +1478,8 @@ def run_single_seed(
             use_lora=use_lora,
             lora_r=lora_r,
             lora_alpha=lora_alpha,
+            gradient_checkpointing=use_grad_ckpt,
+            chunk_tokens=chunk_tokens,
             seed=seed,
             model=m_mm,
             tokenizer=tokenizer,
@@ -1238,13 +1510,13 @@ def run_single_seed(
             "eval": ev_mm_sft,
         }
 
-        # Retain ONLY `dpo_policy` + single frozen `sft_anchor_gpu` (`2` copies total, zero extra CPU clone)
-        sft_anchor_gpu = clone_frozen(sft_mm_out["model"])
-        dpo_policy = safe_deepcopy_model(sft_mm_out["model"])
+        # Reuse `sft_mm_out["model"]` directly as `dpo_policy` + one frozen `sft_anchor_gpu` (zero redundant clone)
+        dpo_policy = sft_mm_out.pop("model")
         del m_mm, sft_mm_out
         gc.collect()
         if use_cuda:
             torch.cuda.empty_cache()
+        sft_anchor_gpu = clone_frozen(dpo_policy)
 
         # ---------------- Arm 4: `mm_packed_sft_dpo_gdpo` ----------------
         print(f"\n=== [Seed {seed} | Arm 4 Stage 2: 4D-Packed Multimodal DPO] ===", flush=True)
@@ -1261,6 +1533,8 @@ def run_single_seed(
             max_seq_len=max_seq,
             pack_seq_len=pack_seq,
             lr=4e-5,
+            gradient_checkpointing=use_grad_ckpt,
+            chunk_tokens=chunk_tokens,
             seed=seed,
             model=dpo_policy,
             tokenizer=tokenizer,
@@ -1275,6 +1549,7 @@ def run_single_seed(
             seed_splits["mm_dpo_val"],
             beta=0.35,
             average_logprobs=True,
+            chunk_tokens=chunk_tokens,
             smoke=smoke,
         )
         dpo_receipt = save_adapter_checkpoint(
@@ -1284,7 +1559,7 @@ def run_single_seed(
             extra={"arm": "mm_packed_sft_dpo_gdpo", "stage": "dpo", "seed": seed},
         )
         dpo_train_clean = _strip_runtime_objects(dpo_out)
-        gdpo_policy = dpo_out["model"]
+        gdpo_policy = dpo_out.pop("model")
         del dpo_policy, dpo_out
         gc.collect()
         if use_cuda:
@@ -1294,7 +1569,7 @@ def run_single_seed(
         reward_fn = make_multimodal_gdpo_reward_fn(base_data["envs_train"])
 
         t_gdpo0 = time.perf_counter()
-        gdpo_out = train_grpo(
+        gdpo_out = train_multimodal_gdpo(
             seed_splits["mm_gdpo_prompts"],
             reward_fn,
             kl_coef=0.02,
@@ -1311,11 +1586,14 @@ def run_single_seed(
             epochs=1,
             steps=(2 if smoke else gdpo_steps),
             lr=1.5e-5,
+            gradient_checkpointing=use_grad_ckpt,
+            chunk_tokens=chunk_tokens,
             seed=seed,
             model=gdpo_policy,
             tokenizer=tokenizer,
             reference=sft_anchor_gpu,
             sft_anchor=sft_anchor_gpu,
+            labbench_guard=labbench_guard,
         )
         gdpo_wall = round(time.perf_counter() - t_gdpo0, 4)
         gdpo_records = [asdict_rec for asdict_rec in gdpo_out["logger"].to_dicts()] if hasattr(gdpo_out["logger"], "to_dicts") else [
@@ -1359,6 +1637,8 @@ def run_single_seed(
                 "steps_completed": (2 if smoke else gdpo_steps),
                 "wall_time_sec": gdpo_wall,
                 "final_loss": round(float(gdpo_out["final_loss"]), 6),
+                "gradient_checkpointing": bool(gdpo_out.get("gradient_checkpointing", False)),
+                "chunk_tokens": int(gdpo_out.get("chunk_tokens", chunk_tokens)),
                 "gdpo_weights": MM_GDPO_WEIGHTS,
                 "step_records_tail": gdpo_records[-5:],
             },
@@ -1613,6 +1893,19 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--eval-batch-size", type=int, default=32)
     p.add_argument("--lora-r", type=int, default=16)
     p.add_argument("--lora-alpha", type=int, default=32)
+    p.add_argument("--logprob-chunk-tokens", type=int, default=256)
+    p.add_argument(
+        "--gradient-checkpointing",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Enable non-reentrant activation checkpointing on multi-billion-parameter LoRA runs.",
+    )
+    p.add_argument(
+        "--benchmark-memory-json",
+        type=Path,
+        default=None,
+        help="Optional path to write deterministic dense vs chunked_selective_logprobs memory/latency receipt.",
+    )
     p.add_argument(
         "--out-dir",
         type=Path,
@@ -1643,7 +1936,25 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
     ckpt_root.mkdir(parents=True, exist_ok=True)
 
     if not torch.cuda.is_available():
-        torch.set_num_threads(min(12, max(1, os.cpu_count() or 4)))
+        env_threads = int(os.environ.get("OMP_NUM_THREADS") or (os.cpu_count() or 4))
+        torch.set_num_threads(min(16, max(1, env_threads)))
+
+    mem_bench: dict[str, Any] | None = None
+    if args.benchmark_memory_json is not None:
+        bench_dev = "cuda" if torch.cuda.is_available() else "cpu"
+        print(f"[Wave8] Running deterministic Before vs After logit-memory benchmark on {bench_dev}...", flush=True)
+        mem_bench = benchmark_chunked_vs_dense_logprobs(
+            batch_size=2,
+            seq_len=1536,
+            hidden_size=2048,
+            vocab_size=151936,
+            completion_tokens_per_seq=192,
+            chunk_tokens=args.logprob_chunk_tokens,
+            dtype_name="bfloat16",
+            device=bench_dev,
+            seed=0,
+        )
+        _atomic_write_json(args.benchmark_memory_json, mem_bench)
 
     audit_snapshot = run_bioenvs_audit_snapshot(n=200)
     if not audit_snapshot["passed"]:
@@ -1729,11 +2040,19 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
                 torch.cuda.empty_cache()
 
     seeds_to_run = [args.seeds[0]] if smoke else list(args.seeds)
+    base_cpu_holder: list[torch.nn.Module | None] = [base_cpu]
+    del base_cpu
     seed_reports: list[dict[str, Any]] = []
-    for seed in seeds_to_run:
+    for s_idx, seed in enumerate(seeds_to_run):
+        is_last_seed = s_idx == (len(seeds_to_run) - 1)
+
+        def _release_final_base() -> None:
+            base_cpu_holder[0] = None
+
+        assert base_cpu_holder[0] is not None
         rep = run_single_seed(
             seed,
-            base_cpu=base_cpu,
+            base_cpu=base_cpu_holder[0],
             tokenizer=tokenizer,
             resolved_model_name=resolved_model,
             base_data=base_data,
@@ -1749,9 +2068,12 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
             group_size=args.group_size,
             lora_r=args.lora_r,
             lora_alpha=args.lora_alpha,
+            gradient_checkpointing=bool(args.gradient_checkpointing),
+            chunk_tokens=int(args.logprob_chunk_tokens),
             n_bpb_eval=args.eval_n_per_task,
             eval_batch_size=args.eval_batch_size,
             resume=resume,
+            release_base_cpu_cb=(_release_final_base if is_last_seed else None),
         )
         seed_reports.append(rep)
 
@@ -1763,6 +2085,8 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
         smoke=smoke,
         extra_zeroshot=extra_zeroshot,
     )
+    if mem_bench is not None:
+        summary["logit_memory_benchmark"] = mem_bench
     _atomic_write_json(out_dir / "summary.json", summary)
     (out_dir / "summary.md").write_text(render_summary_markdown(summary), encoding="utf-8")
     print(f"\n[Wave8] Completed! Summary written to {out_dir / 'summary.json'}", flush=True)
