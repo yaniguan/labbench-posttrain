@@ -166,10 +166,14 @@ def _run_eval_llm(
 
 def build_track_markdown(track: str, summary: dict[str, Any]) -> str:
     hw = summary["hardware"]
+    gpu_name = hw.get("primary_gpu") or hw.get("gpu_name") or "CPU"
+    vram_gib = hw.get("primary_vram_gib", hw.get("vram_gib", 0.0))
+    cuda_ver = hw.get("cuda_runtime_version") or hw.get("cuda_version")
+    node_info = f", Slurm `{hw['slurm_nodelist']}` job `{hw['slurm_job_id']}`" if hw.get("slurm_nodelist") else ""
     lines = [
         f"# {track.capitalize()} Track Real GPU Results (`data/v0`)",
         "",
-        f"- **Device**: `{hw.get('gpu_name', 'CPU')}` (`{hw.get('vram_gib', 0.0)} GiB` VRAM, CUDA `{hw.get('cuda_version')}`, PyTorch `{hw.get('torch_version')}`)",
+        f"- **Device**: `{gpu_name}` (`{vram_gib} GiB` VRAM, CUDA `{cuda_ver}`, PyTorch `{hw.get('torch_version')}`{node_info})",
         f"- **Scratch Checkpoint Root**: `{summary['scratch_dir']}` (SHA-256 receipts archived; raw weights kept outside git)",
         "",
         "## 1. Training Jobs Summary",

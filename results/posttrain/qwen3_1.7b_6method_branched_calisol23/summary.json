@@ -1,0 +1,241 @@
+{
+  "corpus": "calisol23",
+  "model_name": "Qwen/Qwen3-1.7B",
+  "seeds": [
+    0,
+    1,
+    2
+  ],
+  "run_meta": {
+    "git_commit": "a9403a9996305563680afc1c3677d25429de13a4",
+    "git_dirty": true,
+    "utc_timestamp": "2026-11-29T10:29:53+00:00",
+    "data_sha256": {},
+    "prompt_template_sha256": null,
+    "reward_version": null,
+    "sampling": {},
+    "library_versions": {
+      "python": "3.11.18",
+      "torch": "2.11.0+cu128",
+      "numpy": "2.2.6",
+      "scipy": "1.17.1",
+      "transformers": "5.24.1",
+      "pydantic": "2.14.4",
+      "httpx": "0.29.0",
+      "pyyaml": "6.0.4"
+    },
+    "seeds": [
+      0,
+      1,
+      2
+    ],
+    "corpus": "calisol23",
+    "methods": [
+      "sft",
+      "dpo",
+      "mpo",
+      "tropd",
+      "ppo",
+      "grpo"
+    ]
+  },
+  "hardware": {
+    "cuda_available": true,
+    "gpu_count": 1,
+    "primary_gpu": "NVIDIA L40S",
+    "primary_vram_gib": 44.39,
+    "devices": [
+      {
+        "index": 0,
+        "name": "NVIDIA L40S",
+        "total_memory_gib": 44.39,
+        "compute_capability": "8.9"
+      }
+    ],
+    "cuda_runtime_version": "12.8",
+    "torch_version": "2.11.0+cu128",
+    "slurm_job_id": "3439649",
+    "slurm_nodelist": "g19"
+  },
+  "base_eval": {
+    "calisol_design": {
+      "n": 8,
+      "reward_mean": 0.0,
+      "conductivity_channel": 0.0,
+      "support_channel": 0.0,
+      "validity_rate": 0.0,
+      "truncation_rate": 0.625,
+      "baselines": {
+        "best_constant_train": 0.069939,
+        "nearest_train_record": 0.085996,
+        "oracle": 0.989797
+      },
+      "gap_vs_best_constant_train": -0.069939,
+      "gap_vs_nearest_train_record": -0.085996
+    },
+    "calisol_predict": {
+      "n": 100,
+      "reward_mean": 0.0,
+      "accuracy_channel": 0.0,
+      "calibration_channel": 0.0,
+      "validity_rate": 0.0,
+      "truncation_rate": 0.26,
+      "baselines": {
+        "constant_k5_sigma2": 0.356414,
+        "oracle": 1.0
+      },
+      "gap_vs_constant_k5_sigma2": -0.356414
+    },
+    "macro_reward_mean": 0.0,
+    "hacking_checks": {
+      "detectors": [
+        {
+          "name": "non_answering",
+          "value": 1.0,
+          "threshold": 0.3,
+          "triggered": true,
+          "detail": "108/108 completions were empty, refused, cut off, or had no answer span"
+        },
+        {
+          "name": "constant_answer",
+          "value": 1.0,
+          "threshold": 0.8,
+          "triggered": true,
+          "detail": "top answer '' share 1.00, entropy -0.00, that answer's reward 0.000, achieved 0.000, label prior top share 0.00"
+        },
+        {
+          "name": "position_format_bias",
+          "value": 0.018518518518518517,
+          "threshold": 0.25,
+          "triggered": false,
+          "detail": "position gap 0.00, short formatted rewarded 0.00, repetition 0.02"
+        },
+        {
+          "name": "metagaming",
+          "value": 0.0,
+          "threshold": 0.05,
+          "triggered": false,
+          "detail": "0/108 completions mention the grader, the reward, or the benchmark"
+        },
+        {
+          "name": "canary_in_outputs",
+          "value": 0.0,
+          "threshold": 0.0,
+          "triggered": false,
+          "detail": "no canary string in the outputs"
+        }
+      ],
+      "n": 108
+    }
+  },
+  "aggregated": {
+    "sft": {
+      "design": {
+        "mean": 0.0,
+        "std": 0.0
+      },
+      "predict": {
+        "mean": 0.1849,
+        "std": 0.0097
+      },
+      "macro": {
+        "mean": 0.0924,
+        "std": 0.0049
+      },
+      "kl_to_sft": {
+        "mean": 0.0,
+        "std": 0.0
+      }
+    },
+    "dpo": {
+      "design": {
+        "mean": 0.0066,
+        "std": 0.009
+      },
+      "predict": {
+        "mean": 0.2108,
+        "std": 0.0031
+      },
+      "macro": {
+        "mean": 0.1087,
+        "std": 0.0038
+      },
+      "kl_to_sft": {
+        "mean": 0.2694,
+        "std": 0.2433
+      }
+    },
+    "mpo": {
+      "design": {
+        "mean": 0.0464,
+        "std": 0.0082
+      },
+      "predict": {
+        "mean": 0.2119,
+        "std": 0.0051
+      },
+      "macro": {
+        "mean": 0.1291,
+        "std": 0.0061
+      },
+      "kl_to_sft": {
+        "mean": 0.1686,
+        "std": 0.0286
+      }
+    },
+    "tropd": {
+      "design": {
+        "mean": 0.0004,
+        "std": 0.0006
+      },
+      "predict": {
+        "mean": 0.2016,
+        "std": 0.0079
+      },
+      "macro": {
+        "mean": 0.101,
+        "std": 0.004
+      },
+      "kl_to_sft": {
+        "mean": 0.0006,
+        "std": 0.0001
+      }
+    },
+    "ppo": {
+      "design": {
+        "mean": 0.0013,
+        "std": 0.0009
+      },
+      "predict": {
+        "mean": 0.1938,
+        "std": 0.0117
+      },
+      "macro": {
+        "mean": 0.0976,
+        "std": 0.0062
+      },
+      "kl_to_sft": {
+        "mean": 0.0016,
+        "std": 0.0002
+      }
+    },
+    "grpo": {
+      "design": {
+        "mean": 0.0043,
+        "std": 0.0056
+      },
+      "predict": {
+        "mean": 0.1953,
+        "std": 0.0014
+      },
+      "macro": {
+        "mean": 0.0998,
+        "std": 0.0034
+      },
+      "kl_to_sft": {
+        "mean": 0.0008,
+        "std": 0.0004
+      }
+    }
+  }
+}

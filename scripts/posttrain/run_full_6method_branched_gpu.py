@@ -163,21 +163,35 @@ def _mean_std(vals: list[float]) -> dict[str, float]:
 
 def _render_summary_md(corpus_name: str, summary: dict[str, Any]) -> str:
     hw = summary["hardware"]
+    gpu_name = hw.get("primary_gpu") or hw.get("gpu_name") or "CPU"
+    vram_gib = hw.get("primary_vram_gib", hw.get("vram_gib", 0.0))
+    cuda_ver = hw.get("cuda_runtime_version") or hw.get("cuda_version")
+    node_info = f", Slurm `{hw['slurm_nodelist']}` job `{hw['slurm_job_id']}`" if hw.get("slurm_nodelist") else ""
     lines = [
         f"# 6-Method Branched Post-Training GPU Benchmark — `{corpus_name}` (`{summary['model_name']}`)",
         "",
-        f"- **Hardware**: `{hw.get('gpu_name', 'CPU')}` (`{hw.get('vram_gib', 0.0)} GiB` VRAM, CUDA `{hw.get('cuda_version')}`, PyTorch `{hw.get('torch_version')}`)",
+        f"- **Hardware**: `{gpu_name}` (`{vram_gib} GiB` VRAM, CUDA `{cuda_ver}`, PyTorch `{hw.get('torch_version')}`{node_info})",
         f"- **Seeds**: `{summary['seeds']}` | **Handoff Invariant**: All 5 downstream branches (`dpo`, `mpo`, `tropd`, `ppo`, `grpo`) fork from the identical per-seed frozen `SFT` checkpoint (`branch_from_sft=True`).",
         "",
     ]
     base = summary["base_eval"]
     agg = summary["aggregated"]
     if corpus_name == "calisol23":
+        cal_baselines = base["calisol_design"].get("baselines", {})
+        best_const = cal_baselines.get(
+            "best_constant_train",
+            base["calisol_design"].get("best_constant_train_baseline", 0.0),
+        )
+        nearest_tr = cal_baselines.get(
+            "nearest_train_record",
+            base["calisol_design"].get("nearest_train_record_baseline", 0.0),
+        )
+        pred_const = base["calisol_predict"].get("baselines", {}).get("constant_k5_sigma2", 0.0)
         lines.extend([
             "| Method | `calisol_design` Test (`mean +/- std`) | `calisol_predict` Test (`mean +/- std`) | Macro Test (`mean +/- std`) | Mean KL to Frozen SFT |",
             "|---|---:|---:|---:|---:|",
-            f"| `best_constant_train` (lookup) | `{base['calisol_design'].get('best_constant_train_baseline', 0.0):.4f}` | -- | -- | -- |",
-            f"| `nearest_train_record` (lookup) | `{base['calisol_design'].get('nearest_train_record_baseline', 0.0):.4f}` | -- | -- | -- |",
+            f"| `best_constant_train` / `k=5,sigma=2` (lookup) | `{best_const:.4f}` | `{pred_const:.4f}` | -- | -- |",
+            f"| `nearest_train_record` (lookup) | `{nearest_tr:.4f}` | -- | -- | -- |",
             f"| Base `{summary['model_name']}` | `{base['calisol_design']['reward_mean']:.4f}` | `{base['calisol_predict']['reward_mean']:.4f}` | `{base['macro_reward_mean']:.4f}` | `0.0000` |",
         ])
         for m in ALL_STAGE_NAMES:

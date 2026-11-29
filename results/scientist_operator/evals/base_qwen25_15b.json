@@ -1,0 +1,46 @@
+{
+  "model": "Qwen/Qwen2.5-1.5B-Instruct",
+  "adapter": null,
+  "device": "cuda",
+  "results": {
+    "property_qa": {
+      "json_valid": 1.0,
+      "exact_match": 0.0,
+      "reward": 0.0611,
+      "provenance_acc": 0.0,
+      "n": 60
+    },
+    "provenance": {
+      "json_valid": 0.7833,
+      "exact_match": 0.6167,
+      "reward": 0.9333,
+      "provenance_acc": 0.6167,
+      "unit_consistent": 0.6333,
+      "n": 60
+    },
+    "protocol2actions": {
+      "json_valid": 1.0,
+      "exact_match": 0.0,
+      "reward": 0.0258,
+      "schema_valid": 0.0,
+      "action_f1": 0.0258,
+      "n": 60
+    },
+    "safety_failure": {
+      "json_valid": 0.0,
+      "exact_match": 0.0,
+      "reward": 0.0,
+      "n": 60
+    },
+    "outcome": {
+      "json_valid": 1.0,
+      "exact_match": 0.6667,
+      "reward": 0.6667,
+      "success_acc": 0.6667,
+      "n": 60
+    }
+  },
+  "gen_tokens_per_s": 308.2,
+  "seconds": 34.2,
+  "label": "base_qwen2.5_1.5b"
+}

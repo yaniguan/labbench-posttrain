@@ -222,6 +222,7 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
 
     prof = timer.close()
     student.save_pretrained(out / "student")
+    tok.save_pretrained(out / "student")
     res = {
         "teacher": cfg["teacher"],
         "student": cfg["student"],

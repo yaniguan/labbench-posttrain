@@ -30,7 +30,7 @@ from labpt_nemo_rl.envs.bioprobench_env import BioProBenchEnv  # noqa: E402
 from labpt_nemo_rl.envs.calisol_env import CALiSolEnv  # noqa: E402
 from labpt_nemo_rl.interfaces import NEMO_RL_AVAILABLE  # noqa: E402
 
-PINNED_RL_COMMIT = "a7299bc888e4b001020493d976f722513e57e68c"
+PINNED_RL_COMMIT = "6570bc7d861813ae9212494b04505e6fa9b9f5ad"
 
 ENV_ACTOR_FQNS: dict[str, str] = {
     "labbench_bioprobench": "labpt_nemo_rl.envs.bioprobench_env.BioProBenchEnv",

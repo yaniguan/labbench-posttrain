@@ -16,7 +16,7 @@ jobs:
         run: |
           git init /tmp/rl_pin
           git -C /tmp/rl_pin remote add origin https://github.com/yaniguan/RL.git
-          git -C /tmp/rl_pin fetch --depth 1 origin a7299bc888e4b001020493d976f722513e57e68c
+          git -C /tmp/rl_pin fetch --depth 1 origin 6570bc7d861813ae9212494b04505e6fa9b9f5ad
           git -C /tmp/rl_pin checkout FETCH_HEAD
           .venv/bin/python scripts/posttrain/check_rl_fork_contract.py --fork-src /tmp/rl_pin
       - run: .venv/bin/labrl list

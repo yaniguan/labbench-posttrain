@@ -96,7 +96,8 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
     prof = timer.close()
 
     # Open-loop rollouts on chronologically sorted held-out episodes
-    te = df[df.split == "test"]
+    eval_split = "test" if len(df[df.split == "test"]) > 0 else "val"
+    te = df[df.split == eval_split]
     k = int(cfg.get("rollout_k", 10))
     errs: list[float] = []
     base: list[float] = []
@@ -129,6 +130,7 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
         ckpt_path,
     )
     res = {
+        "eval_split": eval_split,
         "rollout_k": k,
         "rollout_norm_mse": round(float(np.mean(errs)), 5) if errs else None,
         "copy_state_baseline": round(float(np.mean(base)), 5) if base else None,

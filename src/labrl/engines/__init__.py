@@ -662,7 +662,7 @@ class NeMoRLEngine(ExecutionEngine):
         if method == "mpo":
             raise NotImplementedError(
                 "Hybrid MPO (DPO + BCO + EMA reward-shift) is not implemented in pinned "
-                "yaniguan/RL@a7299bc888e4b001020493d976f722513e57e68c; use TorchLocalEngine for MPO "
+                "yaniguan/RL@6570bc7d861813ae9212494b04505e6fa9b9f5ad; use TorchLocalEngine for MPO "
                 "or method='dpo' on NeMoRLEngine (#52)."
             )
         algo_map = {
