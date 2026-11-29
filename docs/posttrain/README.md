@@ -2,7 +2,7 @@
 
 This is the entry point for `posttrain/`. The code trains a policy on text that an automated lab can check. The docs say how to read a reward curve before you trust it.
 
-Nothing in this folder was trained on a GPU. Smoke logs are CPU runs of a tiny random model. Every other number is **not run yet**.
+Controlled single-GPU post-training baselines on `Qwen/Qwen3-1.7B` (`#18`) and `Qwen/Qwen3-8B` (`#49`) were executed in BF16 + LoRA on UCLA Hoffman2 (`1x NVIDIA RTX PRO 6000 Blackwell Server Edition`, `94.97 GiB` VRAM) and archived under [`results/posttrain/`](../../results/posttrain/README.md). Smoke logs remain CPU code checks on a tiny random model; multi-GPU NeMo-RL Ray jobs and cross-family Llama/OLMo sweeps remain **not run yet**.
 
 ## The pipeline
 
@@ -79,7 +79,8 @@ Each line is **implemented** (the trainer or the function runs), **config only**
 | On-policy distillation (`TROPD`) | implemented (local) / config only (NeMo) | `posttrain/distill_opd.py`; NeMo YAML in `configs/posttrain/nemo_rl/distillation.yaml` |
 | Reward-model training | not implemented | NeMo trains a Bradley-Terry RM (`docs/guides/rm.md`). We use code checkers. |
 | NeMo RL launch YAML & `yaniguan/RL` launcher | implemented (launcher + dry-run), GPU not run | `scripts/posttrain/run_nemo_rl.py` + `configs/recipes/` |
-| 3-seed GRPO vs GSPO + random/format controls | configs + runner committed, GPU not run | `configs/posttrain/experiments/` + `scripts/run_grpo_vs_gspo_3seeds.py` |
+| 3-seed `Qwen3-1.7B` GRPO vs GSPO + random/format controls (`#18`) | implemented & GPU run completed (`1x RTX PRO 6000 Blackwell`) | `scripts/run_grpo_vs_gspo_3seeds.py --gpu` + `results/posttrain/exp18_summary.md` |
+| 3-seed `Qwen3-8B` sequential `SFT -> MPO -> GDPO` (`#49`) | implemented & GPU run completed (`1x RTX PRO 6000 Blackwell`) | `scripts/posttrain/run_qwen3_8b_sequential_3seeds.py` + `results/posttrain/qwen3_8b_sft_mpo_gdpo_*/` |
 
 ## How to run the CPU checks
 

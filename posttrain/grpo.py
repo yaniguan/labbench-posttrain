@@ -12,6 +12,7 @@ docs/posttrain/losses_and_gradients.md.
 from __future__ import annotations
 
 import argparse
+import random
 
 import torch
 
@@ -24,8 +25,23 @@ from posttrain.advantages import (
 )
 from posttrain.batching import clone_frozen, model_device, model_max_length, snapshot_state, states_equal
 from posttrain.checkpoint import save_checkpoint
-from posttrain.kl import DEFAULT_KL_COEF, DEFAULT_KL_ESTIMATOR, AdaptiveKLController, kl_term
-from posttrain.losses import completion_mask_shifted, compute_is_weights, reduce_token_values, sft_nll, token_logprobs
+from posttrain.kl import (
+    DEFAULT_KL_COEF,
+    DEFAULT_KL_ESTIMATOR,
+    AdaptiveKLController,
+    kl_term,
+    reverse_kl_loss_term,
+    sequence_reverse_kl_loss_term,
+)
+from posttrain.losses import (
+    completion_mask_shifted,
+    compute_is_weights,
+    entropy_from_logits,
+    policy_surrogate,
+    reduce_token_values,
+    sft_nll,
+    token_logprobs,
+)
 from posttrain.metrics import StepLogger, StepRecord, clip_fraction_by_bucket, grad_norm, grad_norms_by_group
 from posttrain.rewards import toy_protocol_reward
 from posttrain.rl_common import (
@@ -104,6 +120,9 @@ def train_grpo(
     reward_mode: str = "ground_truth",
     entropy_coef: float = 0.0,
     group_size: int = 4,
+    prompts_per_step: int | None = None,
+    batched_group: bool = False,
+    micro_batch_size: int | None = None,
     max_new_tokens: int = 8,
     temperature: float = 1.0,
     epochs: int = 1,
@@ -133,23 +152,44 @@ def train_grpo(
     if reference is None:
         reference = clone_frozen(model)
     if sft_anchor is None:
-        sft_anchor = clone_frozen(reference)
+        sft_anchor = reference if not refresh_reference_every else clone_frozen(reference)
     ref_before = snapshot_state(reference)
-    anchor_before = snapshot_state(sft_anchor)
-    opt = torch.optim.AdamW(model.parameters(), lr=lr)
+    anchor_before = ref_before if (sft_anchor is reference) else snapshot_state(sft_anchor)
+    trainable_params = [p for p in model.parameters() if p.requires_grad]
+    opt = torch.optim.AdamW(trainable_params or list(model.parameters()), lr=lr)
     controller = None
     if adaptive_kl_target is not None and kl_coef > 0:
         controller = AdaptiveKLController(kl_coef, adaptive_kl_target)
     logger = logger or StepLogger()
     losses = []
     kl_anchor_violations: list[dict] = []
-    texts = [p["prompt"] for p in prompts]
+    n_all_prompts = len(prompts)
+    use_prompt_minibatch = bool(prompts_per_step and 0 < int(prompts_per_step) < n_all_prompts)
+    prompt_epoch_orders: dict[int, list[int]] = {}
+
+    def _step_prompts(step_idx: int) -> list[dict]:
+        if not use_prompt_minibatch or not n_all_prompts:
+            return prompts
+        pps = int(prompts_per_step)  # type: ignore[arg-type]
+        out_p: list[dict] = []
+        for j in range(pps):
+            pos = step_idx * pps + j
+            ep, rem = divmod(pos, n_all_prompts)
+            if ep not in prompt_epoch_orders:
+                order = list(range(n_all_prompts))
+                random.Random(f"grpo:{seed}:{ep}").shuffle(order)
+                prompt_epoch_orders[ep] = order
+            out_p.append(prompts[prompt_epoch_orders[ep][rem]])
+        return out_p
+
     for step in range(steps):
         if refresh_reference_every and step > 0 and step % refresh_reference_every == 0:
             reference.load_state_dict(model.state_dict())
             for p in reference.parameters():
                 p.requires_grad_(False)
-        target_groups = len(prompts)
+        step_prompts = _step_prompts(step)
+        texts = [p["prompt"] for p in step_prompts]
+        target_groups = len(step_prompts)
         max_rounds = max(1, int(dynamic_sampling_max_rounds)) if dynamic_sampling else 1
         kept_rows: list = []
         all_first_round_rows: list = []
@@ -162,7 +202,15 @@ def train_grpo(
             rounds_run += 1
             round_seed = seed + step * 97 + round_idx * 13
             cand_rows = generate_rollouts(
-                model, tokenizer, texts, prompts, group_size, max_new_tokens, temperature, round_seed,
+                model,
+                tokenizer,
+                texts,
+                step_prompts,
+                group_size,
+                max_new_tokens,
+                temperature,
+                round_seed,
+                batched_group=batched_group,
             )
             for r_row in cand_rows:
                 r_row.group_id += group_offset
@@ -220,8 +268,9 @@ def train_grpo(
                     b0 = collate_rollouts(tokenizer, obs, device=dev)
                     sm0 = completion_mask_shifted(b0["completion_mask"])
                     if float(sm0.sum()) > 0:
-                        lp0 = token_logprobs(model(input_ids=b0["input_ids"], attention_mask=b0["attention_mask"]).logits, b0["input_ids"]).detach()
-                        alp0, _ = _ref_lp(sft_anchor, b0)
+                        mb0 = int(micro_batch_size) if (micro_batch_size and int(micro_batch_size) > 0) else b0["input_ids"].shape[0]
+                        lp0 = _chunked_model_logprobs(model, b0, mb0)
+                        alp0 = _chunked_ref_logprobs(sft_anchor, b0, mb0)
                         obs_kl = float(reduce_token_values(kl_term(lp0, alp0, "k3"), sm0, token_level=True))
             losses.append(0.0)
             step_kl_viol = _eval_kl_anchor_guard(
@@ -264,8 +313,9 @@ def train_grpo(
                 b0 = collate_rollouts(tokenizer, rows, device=dev)
                 sm0 = completion_mask_shifted(b0["completion_mask"])
                 if float(sm0.sum()) > 0:
-                    lp0 = token_logprobs(model(input_ids=b0["input_ids"], attention_mask=b0["attention_mask"]).logits, b0["input_ids"]).detach()
-                    alp0, _ = _ref_lp(sft_anchor, b0)
+                    mb0 = int(micro_batch_size) if (micro_batch_size and int(micro_batch_size) > 0) else b0["input_ids"].shape[0]
+                    lp0 = _chunked_model_logprobs(model, b0, mb0)
+                    alp0 = _chunked_ref_logprobs(sft_anchor, b0, mb0)
                     obs_kl = float(reduce_token_values(kl_term(lp0, alp0, "k3"), sm0, token_level=True))
             obs_mean = float(task_rewards_t.mean())
             obs_gold = sum(float(r.gold or 0.0) for r in rows) / len(rows)
@@ -304,12 +354,12 @@ def train_grpo(
         shift_mask = completion_mask_shifted(batch["completion_mask"])
         truncated = torch.tensor([r.truncated for r in rows], device=dev)
         shift_mask = apply_loss_mask(shift_mask, truncated, overlong_filtering)
+        mb_sz = int(micro_batch_size) if (micro_batch_size and int(micro_batch_size) > 0) else batch["input_ids"].shape[0]
         model.eval()
         with torch.no_grad():
-            old_out = model(input_ids=batch["input_ids"], attention_mask=batch["attention_mask"])
-            old_lp = token_logprobs(old_out.logits, batch["input_ids"]).detach()
-            ref_lp, _ = _ref_lp(reference, batch)
-            anchor_lp, _ = _ref_lp(sft_anchor, batch)
+            old_lp = _chunked_model_logprobs(model, batch, mb_sz)
+            ref_lp = _chunked_ref_logprobs(reference, batch, mb_sz)
+            anchor_lp = ref_lp if (sft_anchor is reference) else _chunked_ref_logprobs(sft_anchor, batch, mb_sz)
         if kl_in_reward and kl_coef:
             # Apply detached token-KL penalty AFTER task-reward group-std normalization (#44)
             # and mask out zero-variance groups so KL noise never amplifies to unit variance.
@@ -338,52 +388,166 @@ def train_grpo(
         groups_g = {}
         bind = torch.zeros_like(shift_mask, dtype=torch.bool)
         ran = False
+        n_rows_batch = batch["input_ids"].shape[0]
         for _epoch in range(epochs):
-            model.train()
-            out = model(input_ids=batch["input_ids"], attention_mask=batch["attention_mask"])
-            logp = token_logprobs(out.logits, batch["input_ids"])
-            ent = masked_entropy(out.logits, batch["completion_mask"])
-            loss, last_parts, approx = policy_loss(
-                logp, old_lp, ref_lp, adv_tokens, shift_mask,
-                kl_coef=0.0 if kl_in_reward else kl_coef,
-                kl_estimator=kl_estimator,
-                kl_in_loss=not kl_in_reward,
-                eps_low=eps_low, eps_high=eps_high,
-                dual_clip_c=dual_clip_c,
-                clip=clip, cispo=use_cispo, token_level=token_level,
-                entropy=ent, entropy_coef=entropy_coef,
-                on_policy_kl=on_policy_kl, is_weight=is_weight,
-                sequence_level_ratios=sequence_level_ratios,
-                kl_mode=kl_mode,
-            )
-            if is_metrics:
-                last_parts.update(is_metrics)
-            last_parts["resample_rounds"] = float(rounds_run)
-            last_parts["dropped_groups"] = float(n_dropped)
-            if sft_coef and sft_examples:
-                extra = _sft_extra(
-                    model,
-                    tokenizer,
-                    sft_examples,
-                    step=step,
-                    batch_size=sft_batch_size,
-                    max_length=sft_max_length,
-                )
-                loss = loss + sft_coef * extra
-                last_parts["sft"] = float(extra.detach())
-            if not torch.isfinite(loss):
-                raise RuntimeError(f"GRPO loss is not finite at step {step}")
             if float(shift_mask.sum()) == 0:
                 break
-            opt.zero_grad(set_to_none=True)
-            loss.backward()
-            g = grad_norm(model.parameters())
-            groups_g = grad_norms_by_group(model)
-            opt.step()
-            ran = True
-            ran_loss = float(loss.detach())
-            ent_value = float(ent.detach())
-            bind = bind_mask(logp, old_lp, adv_tokens, eps_low, eps_high, clip and not use_cispo)
+            model.train()
+            if mb_sz >= n_rows_batch:
+                out = model(input_ids=batch["input_ids"], attention_mask=batch["attention_mask"])
+                logp = token_logprobs(out.logits, batch["input_ids"])
+                ent = masked_entropy(out.logits, batch["completion_mask"])
+                loss, last_parts, approx = policy_loss(
+                    logp, old_lp, ref_lp, adv_tokens, shift_mask,
+                    kl_coef=0.0 if kl_in_reward else kl_coef,
+                    kl_estimator=kl_estimator,
+                    kl_in_loss=not kl_in_reward,
+                    eps_low=eps_low, eps_high=eps_high,
+                    dual_clip_c=dual_clip_c,
+                    clip=clip, cispo=use_cispo, token_level=token_level,
+                    entropy=ent, entropy_coef=entropy_coef,
+                    on_policy_kl=on_policy_kl, is_weight=is_weight,
+                    sequence_level_ratios=sequence_level_ratios,
+                    kl_mode=kl_mode,
+                )
+                if is_metrics:
+                    last_parts.update(is_metrics)
+                last_parts["resample_rounds"] = float(rounds_run)
+                last_parts["dropped_groups"] = float(n_dropped)
+                if sft_coef and sft_examples:
+                    extra = _sft_extra(
+                        model,
+                        tokenizer,
+                        sft_examples,
+                        step=step,
+                        batch_size=sft_batch_size,
+                        max_length=sft_max_length,
+                    )
+                    loss = loss + sft_coef * extra
+                    last_parts["sft"] = float(extra.detach())
+                if not torch.isfinite(loss):
+                    raise RuntimeError(f"GRPO loss is not finite at step {step}")
+                opt.zero_grad(set_to_none=True)
+                loss.backward()
+                g = grad_norm(model.parameters())
+                groups_g = grad_norms_by_group(model)
+                opt.step()
+                ran = True
+                ran_loss = float(loss.detach())
+                ent_value = float(ent.detach())
+                bind = bind_mask(logp, old_lp, adv_tokens, eps_low, eps_high, clip and not use_cispo)
+            else:
+                opt.zero_grad(set_to_none=True)
+                total_mask_tokens = shift_mask.to(torch.float32).sum().clamp(min=1.0)
+                total_valid_seqs = (shift_mask.sum(dim=-1) > 0).to(torch.float32).sum().clamp(min=1.0)
+                kl_in_loss_flag = not kl_in_reward
+                eff_kl_coef = 0.0 if kl_in_reward else kl_coef
+                pg_acc = 0.0
+                kl_acc = 0.0
+                approx_tok_num = 0.0
+                ent_tok_num = 0.0
+                loss_acc = 0.0
+                bind_chunks: list[torch.Tensor] = []
+                for s_i in range(0, n_rows_batch, mb_sz):
+                    e_i = min(n_rows_batch, s_i + mb_sz)
+                    inp_mb = batch["input_ids"][s_i:e_i]
+                    attn_mb = batch["attention_mask"][s_i:e_i]
+                    sm_mb = shift_mask[s_i:e_i]
+                    old_mb = old_lp[s_i:e_i]
+                    ref_mb = ref_lp[s_i:e_i]
+                    adv_mb = adv_tokens[s_i:e_i]
+                    is_mb = is_weight[s_i:e_i] if is_weight is not None else None
+
+                    out_mb = model(input_ids=inp_mb, attention_mask=attn_mb)
+                    logp_mb = token_logprobs(out_mb.logits, inp_mb)
+                    ent_tok_mb = entropy_from_logits(out_mb.logits)[:, :-1]
+                    ent_mb = (ent_tok_mb * sm_mb.to(ent_tok_mb.dtype)).sum() / total_mask_tokens
+                    ent_tok_num += float((ent_tok_mb.detach() * sm_mb.to(ent_tok_mb.dtype)).sum().item())
+
+                    per_mb = policy_surrogate(
+                        logp_mb, old_mb, adv_mb,
+                        eps_low=eps_low, eps_high=eps_high, clip=clip, cispo=use_cispo,
+                        dual_clip_c=dual_clip_c,
+                        sequence_level_ratios=sequence_level_ratios,
+                        mask=sm_mb,
+                    )
+                    if is_mb is not None:
+                        per_mb = per_mb * is_mb.detach()
+                    pg_mb = _reduce_with_global_denom(
+                        per_mb, sm_mb, token_level=token_level,
+                        total_mask_tokens=total_mask_tokens, total_valid_seqs=total_valid_seqs,
+                    )
+                    loss_mb = pg_mb
+                    pg_acc += float(pg_mb.detach().item())
+
+                    if ref_mb is not None and float(sm_mb.sum()) > 0:
+                        if kl_mode == "sequence_exact":
+                            kl_surr_mb = sequence_reverse_kl_loss_term(
+                                logp_mb, ref_mb, sm_mb,
+                                estimator=kl_estimator,
+                                logp_behavior=old_mb if on_policy_kl else None,
+                            )
+                            approx_tok_num += float((kl_surr_mb.detach() * sm_mb.to(kl_surr_mb.dtype)).sum().item())
+                            if kl_in_loss_flag and eff_kl_coef:
+                                kl_loss_mb = kl_surr_mb.sum() / total_valid_seqs
+                                loss_mb = loss_mb + eff_kl_coef * kl_loss_mb
+                                kl_acc += float(kl_loss_mb.detach().item())
+                        else:
+                            kl_surr_mb = reverse_kl_loss_term(
+                                logp_mb, ref_mb,
+                                estimator=kl_estimator,
+                                logp_behavior=old_mb if on_policy_kl else None,
+                            )
+                            approx_tok_num += float((kl_surr_mb.detach() * sm_mb.to(kl_surr_mb.dtype)).sum().item())
+                            if kl_in_loss_flag and eff_kl_coef:
+                                kl_loss_mb = _reduce_with_global_denom(
+                                    kl_surr_mb, sm_mb, token_level=token_level,
+                                    total_mask_tokens=total_mask_tokens, total_valid_seqs=total_valid_seqs,
+                                )
+                                loss_mb = loss_mb + eff_kl_coef * kl_loss_mb
+                                kl_acc += float(kl_loss_mb.detach().item())
+
+                    if entropy_coef:
+                        loss_mb = loss_mb - entropy_coef * ent_mb
+
+                    if not torch.isfinite(loss_mb):
+                        raise RuntimeError(f"GRPO micro-batch loss is not finite at step {step}")
+                    if float(sm_mb.sum()) > 0:
+                        loss_mb.backward()
+                    loss_acc += float(loss_mb.detach().item())
+                    bind_chunks.append(bind_mask(logp_mb, old_mb, adv_mb, eps_low, eps_high, clip and not use_cispo))
+
+                last_parts = {"policy": pg_acc}
+                if kl_in_loss_flag and eff_kl_coef:
+                    last_parts["kl"] = kl_acc
+                if entropy_coef:
+                    last_parts["entropy"] = ent_tok_num / float(total_mask_tokens.item())
+                if is_metrics:
+                    last_parts.update(is_metrics)
+                last_parts["resample_rounds"] = float(rounds_run)
+                last_parts["dropped_groups"] = float(n_dropped)
+                if sft_coef and sft_examples:
+                    extra = _sft_extra(
+                        model,
+                        tokenizer,
+                        sft_examples,
+                        step=step,
+                        batch_size=sft_batch_size,
+                        max_length=sft_max_length,
+                    )
+                    sft_term = sft_coef * extra
+                    sft_term.backward()
+                    loss_acc += float(sft_term.detach().item())
+                    last_parts["sft"] = float(extra.detach())
+                last_parts["loss"] = loss_acc
+                approx = approx_tok_num / float(total_mask_tokens.item())
+                g = grad_norm(model.parameters())
+                groups_g = grad_norms_by_group(model)
+                opt.step()
+                ran = True
+                ran_loss = loss_acc
+                ent_value = ent_tok_num / float(total_mask_tokens.item())
+                bind = torch.cat(bind_chunks, dim=0) if bind_chunks else torch.zeros_like(shift_mask, dtype=torch.bool)
         losses.append(ran_loss if ran else 0.0)
         with torch.no_grad():
             anchor_kl = float(reduce_token_values(kl_term(old_lp, anchor_lp, "k3"), shift_mask, token_level=True)) if float(shift_mask.sum()) else 0.0
@@ -521,6 +685,53 @@ def _advantages(rows, rewards_t, groups, mode, baseline, normalize_std, gdpo_wei
             return base_adv + torch.where(comp_eff, centered_delta, torch.zeros_like(centered_delta))
         return base_adv
     raise ValueError(f"unknown advantage_mode {mode}")
+
+
+def _reduce_with_global_denom(
+    values: torch.Tensor,
+    mask: torch.Tensor,
+    *,
+    token_level: bool,
+    total_mask_tokens: torch.Tensor,
+    total_valid_seqs: torch.Tensor,
+) -> torch.Tensor:
+    m = mask.to(values.dtype)
+    if token_level:
+        return (values * m).sum() / total_mask_tokens.to(values.dtype)
+    lengths = m.sum(dim=-1).clamp(min=1.0)
+    seq = (values * m).sum(dim=-1) / lengths
+    valid = (m.sum(dim=-1) > 0).to(values.dtype)
+    return (seq * valid).sum() / total_valid_seqs.to(values.dtype)
+
+
+@torch.no_grad()
+def _chunked_model_logprobs(model, batch: dict[str, torch.Tensor], mb_sz: int) -> torch.Tensor:
+    n = batch["input_ids"].shape[0]
+    if mb_sz >= n:
+        out = model(input_ids=batch["input_ids"], attention_mask=batch["attention_mask"])
+        return token_logprobs(out.logits, batch["input_ids"]).detach()
+    parts = []
+    for s_i in range(0, n, mb_sz):
+        e_i = min(n, s_i + mb_sz)
+        out = model(input_ids=batch["input_ids"][s_i:e_i], attention_mask=batch["attention_mask"][s_i:e_i])
+        parts.append(token_logprobs(out.logits, batch["input_ids"][s_i:e_i]).detach())
+    return torch.cat(parts, dim=0)
+
+
+@torch.no_grad()
+def _chunked_ref_logprobs(model, batch: dict[str, torch.Tensor], mb_sz: int) -> torch.Tensor:
+    n = batch["input_ids"].shape[0]
+    was = model.training
+    model.eval()
+    parts = []
+    step = max(1, int(mb_sz))
+    for s_i in range(0, n, step):
+        e_i = min(n, s_i + step)
+        out = model(input_ids=batch["input_ids"][s_i:e_i], attention_mask=batch["attention_mask"][s_i:e_i])
+        parts.append(token_logprobs(out.logits, batch["input_ids"][s_i:e_i]).detach())
+    if was:
+        model.train()
+    return torch.cat(parts, dim=0)
 
 
 def _ref_lp(model, batch):

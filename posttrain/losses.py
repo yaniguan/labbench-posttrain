@@ -36,9 +36,18 @@ def reduce_token_values(values: torch.Tensor, mask: torch.Tensor, token_level: b
 
 def token_logprobs(logits: torch.Tensor, input_ids: torch.Tensor) -> torch.Tensor:
     """Log-prob of input_ids[t+1] under logits[t]. Shape [B, T-1]."""
-    logp = F.log_softmax(logits[:, :-1, :], dim=-1)
-    target = input_ids[:, 1:].unsqueeze(-1)
-    return logp.gather(-1, target).squeeze(-1)
+    shifted = logits[:, :-1, :]
+    target = input_ids[:, 1:]
+    if shifted.shape[-1] > 4096:
+        b, t_m1, vocab = shifted.shape
+        nll = F.cross_entropy(
+            shifted.contiguous().view(-1, vocab),
+            target.contiguous().view(-1),
+            reduction="none",
+        )
+        return (-nll).view(b, t_m1)
+    logp = F.log_softmax(shifted, dim=-1)
+    return logp.gather(-1, target.unsqueeze(-1)).squeeze(-1)
 
 
 def completion_mask_shifted(completion_mask: torch.Tensor) -> torch.Tensor:
@@ -275,6 +284,13 @@ def value_loss(
 
 def entropy_from_logits(logits: torch.Tensor) -> torch.Tensor:
     """Categorical entropy at each position. Shape [B, T]."""
+    if logits.shape[-1] > 4096 and logits.shape[1] > 128:
+        chunks = []
+        for s in range(0, logits.shape[1], 128):
+            sub = logits[:, s : s + 128, :]
+            lp = F.log_softmax(sub, dim=-1)
+            chunks.append(-(lp.exp() * lp).sum(dim=-1))
+        return torch.cat(chunks, dim=1)
     logp = F.log_softmax(logits, dim=-1)
     p = logp.exp()
     return -(p * logp).sum(dim=-1)

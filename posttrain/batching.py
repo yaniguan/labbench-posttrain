@@ -11,9 +11,34 @@ import copy
 import torch
 
 
+def _is_grad_ckpt_enabled(model: torch.nn.Module) -> bool:
+    if hasattr(model, "is_activation_checkpointing"):
+        return bool(model.is_activation_checkpointing)
+    return bool(getattr(model, "is_gradient_checkpointing", False))
+
+
+def safe_deepcopy_model(model: torch.nn.Module, *, enable_grad_ckpt: bool = False) -> torch.nn.Module:
+    """Deep-copy `model` cleanly even when HF gradient checkpointing hooks are active."""
+    was_gc = _is_grad_ckpt_enabled(model)
+    if was_gc and hasattr(model, "gradient_checkpointing_disable"):
+        model.gradient_checkpointing_disable()
+    try:
+        copied = copy.deepcopy(model)
+    finally:
+        if was_gc and hasattr(model, "gradient_checkpointing_enable"):
+            model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
+            if hasattr(model, "enable_input_require_grads"):
+                model.enable_input_require_grads()
+    if enable_grad_ckpt and hasattr(copied, "gradient_checkpointing_enable"):
+        copied.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
+        if hasattr(copied, "enable_input_require_grads"):
+            copied.enable_input_require_grads()
+    return copied
+
+
 def clone_frozen(model: torch.nn.Module) -> torch.nn.Module:
     """A reference policy. No gradient, no dropout difference (dropout is 0)."""
-    ref = copy.deepcopy(model)
+    ref = safe_deepcopy_model(model, enable_grad_ckpt=False)
     ref.eval()
     for p in ref.parameters():
         p.requires_grad_(False)
@@ -21,7 +46,30 @@ def clone_frozen(model: torch.nn.Module) -> torch.nn.Module:
 
 
 def snapshot_state(model: torch.nn.Module) -> dict[str, torch.Tensor]:
-    return {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
+    sd = model.state_dict()
+    total_numel = sum(v.numel() for v in sd.values())
+    if total_numel <= 5_000_000:
+        return {k: v.detach().cpu().clone() for k, v in sd.items()}
+    snap: dict[str, torch.Tensor] = {}
+    with torch.no_grad():
+        for k, v in sd.items():
+            t = v.detach()
+            if t.numel() <= 65_536 or "lora_" in k or not t.is_floating_point():
+                snap[k] = t.cpu().clone()
+            else:
+                flat = t.reshape(-1)
+                f32 = flat.float()
+                snap[k] = torch.tensor(
+                    [
+                        float(t.numel()),
+                        float(f32.sum().item()),
+                        float(torch.linalg.vector_norm(f32).item()),
+                        float(flat[0].float().item()),
+                        float(flat[-1].float().item()),
+                    ],
+                    dtype=torch.float64,
+                )
+    return snap
 
 
 def states_equal(a: dict, b: dict) -> bool:

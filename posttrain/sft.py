@@ -32,6 +32,8 @@ def train_sft(
     lr: float = 1e-3,
     token_level: bool = True,
     use_lora: bool = False,
+    lora_r: int | None = None,
+    lora_alpha: int | None = None,
     seed: int = 0,
     max_length: int = 48,
     model=None,
@@ -45,7 +47,7 @@ def train_sft(
         from posttrain.tiny import build_tiny_lm
 
         model, tokenizer = build_tiny_lm(seed=seed)
-    model = maybe_lora(model, use_lora)
+    model = maybe_lora(model, use_lora, r=lora_r, lora_alpha=lora_alpha)
     model.train()
     opt = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], lr=lr)
     logger = logger or StepLogger()

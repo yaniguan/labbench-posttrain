@@ -1,5 +1,5 @@
 # Experiment Arm 2 (#18): GSPO (sequence-level geometric-mean importance ratios) with verified v3 true rewards.
-# GPU results: PENDING (not run on A100 yet).
+# Hoffman2 GPU results: COMPLETED on 1x NVIDIA RTX PRO 6000 Blackwell Server Edition (94.97 GiB); see results/posttrain/exp18_summary.md.
 arm: gspo_true
 method: grpo
 advantage_mode: gspo
@@ -21,10 +21,10 @@ token_level_loss: false
 eps_low: 3.0e-4
 eps_high: 4.0e-4
 rollout_budget:
-  total_steps: 200
-  prompts_per_step: 16
-  group_size: 8
-  max_new_tokens: 1024
+  total_steps: 30
+  prompts_per_step: 6
+  group_size: 6
+  max_new_tokens: 192
 recipe:
   algo: gspo_longcot
   domain: bioenvs_pqa_ord_err

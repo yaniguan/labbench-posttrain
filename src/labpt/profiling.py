@@ -5,7 +5,7 @@ Use ProfileCallback with any HF/TRL Trainer, or StepTimer in a plain PyTorch loo
 from __future__ import annotations
 
 import json
-import os
+import platform
 import time
 from pathlib import Path
 
@@ -119,5 +119,5 @@ class ProfileCallback(TrainerCallback):
         tps = [r["tokens_per_s"] for r in rows if r["tokens_per_s"]]
         s = {"steps": len(self.rows), "mean_step_time_s": round(sum(r["step_time_s"] for r in rows) / max(len(rows), 1), 4),
              "mean_tokens_per_s": round(sum(tps) / len(tps), 1) if tps else None, **gpu_mem(),
-             "torch": torch.__version__, "cuda": torch.version.cuda, "host": os.uname().nodename}
+             "torch": torch.__version__, "cuda": torch.version.cuda, "host": platform.node()}
         json.dump(s, open(self.dir / "summary.json", "w"), indent=1)

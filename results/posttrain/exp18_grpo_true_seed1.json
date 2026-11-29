@@ -1,0 +1,627 @@
+{
+  "arm": "grpo_true",
+  "seed": 1,
+  "model_name": "Qwen/Qwen3-1.7B",
+  "execution_tier": "hoffman2_gpu_bf16",
+  "gpu_results": "COMPLETED",
+  "reward_mode": "true",
+  "advantage_mode": "gdpo",
+  "kl_coef": 0.01,
+  "reference_unchanged": true,
+  "sft_anchor_unchanged": true,
+  "kl_anchor_violations": [],
+  "reward_curve": [
+    0.25783,
+    0.306875,
+    0.199282,
+    0.194434,
+    0.10613,
+    0.338264,
+    0.176,
+    0.008319,
+    0.105556,
+    0.090278,
+    0.127434,
+    0.332583,
+    0.194444,
+    0.311094,
+    0.43125,
+    0.252389,
+    0.364785,
+    0.348889,
+    0.048304,
+    0.011333,
+    0.392264,
+    0.229444,
+    0.166667,
+    0.048208,
+    0.358875,
+    0.063185,
+    0.088253,
+    0.205611,
+    0.165333,
+    0.171333
+  ],
+  "gold_train_reward_curve": [
+    0.25783,
+    0.306875,
+    0.199282,
+    0.194434,
+    0.10613,
+    0.338264,
+    0.176,
+    0.008319,
+    0.105556,
+    0.090278,
+    0.127434,
+    0.332583,
+    0.194444,
+    0.311094,
+    0.4375,
+    0.252389,
+    0.364785,
+    0.348889,
+    0.048304,
+    0.011333,
+    0.392264,
+    0.229444,
+    0.166667,
+    0.048208,
+    0.358875,
+    0.063185,
+    0.088253,
+    0.205611,
+    0.165333,
+    0.171333
+  ],
+  "kl_to_sft_curve": [
+    0.0,
+    0.001297,
+    0.002243,
+    0.011841,
+    0.001495,
+    0.004669,
+    0.000725,
+    0.00412,
+    0.02063,
+    0.008423,
+    0.082031,
+    0.013611,
+    0.00589,
+    0.027466,
+    0.041016,
+    0.016479,
+    0.072266,
+    0.032471,
+    0.033936,
+    0.036621,
+    0.023438,
+    0.133789,
+    0.007172,
+    0.036865,
+    0.0354,
+    0.052246,
+    0.007874,
+    0.006805,
+    0.072266,
+    0.021118
+  ],
+  "loss_curve": [
+    -0.00247,
+    0.171579,
+    2.3e-05,
+    0.000119,
+    0.002291,
+    0.231271,
+    0.004682,
+    -0.002354,
+    0.0,
+    0.037455,
+    0.025509,
+    0.0,
+    0.068102,
+    -0.299676,
+    -0.355915,
+    -0.762621,
+    0.010645,
+    0.055853,
+    -0.336223,
+    0.000368,
+    0.000236,
+    0.118314,
+    0.459571,
+    -0.591293,
+    -0.243052,
+    -0.310778,
+    7.9e-05,
+    -0.510807,
+    0.0,
+    0.0
+  ],
+  "zero_variance_group_fraction_curve": [
+    0.5,
+    0.833333,
+    0.833333,
+    0.833333,
+    0.5,
+    0.666667,
+    0.833333,
+    0.833333,
+    1.0,
+    0.666667,
+    0.666667,
+    1.0,
+    0.833333,
+    0.5,
+    0.833333,
+    0.5,
+    0.5,
+    0.833333,
+    0.333333,
+    0.833333,
+    0.833333,
+    0.666667,
+    1.0,
+    0.666667,
+    0.5,
+    0.833333,
+    0.833333,
+    0.833333,
+    1.0,
+    1.0
+  ],
+  "response_length_curve": [
+    17.33,
+    50.22,
+    17.61,
+    29.14,
+    71.42,
+    32.03,
+    16.81,
+    41.75,
+    17.5,
+    92.36,
+    16.03,
+    17.33,
+    61.28,
+    31.83,
+    26.97,
+    52.61,
+    18.78,
+    31.69,
+    71.5,
+    20.83,
+    19.67,
+    28.42,
+    25.56,
+    31.28,
+    34.64,
+    46.19,
+    16.67,
+    35.53,
+    13.69,
+    20.83
+  ],
+  "final_train_reward": 0.171333,
+  "final_train_gold_reward": 0.171333,
+  "mean_last5_train_reward": 0.138743,
+  "mean_last5_train_gold_reward": 0.138743,
+  "final_kl_to_sft": 0.021118,
+  "frozen_eval": {
+    "base_model_before_rl": {
+      "bioprobench_test": {
+        "tasks": {
+          "pqa": {
+            "n": 100,
+            "reward_mean": 0.38699,
+            "reward_std": 0.475183,
+            "parse_rate": 1.0,
+            "truncation_rate": 0.0,
+            "mean_tokens": 18.02,
+            "accuracy": 0.38,
+            "calibration_mean": 0.41495
+          },
+          "ord": {
+            "n": 100,
+            "reward_mean": 0.113365,
+            "reward_std": 0.240724,
+            "parse_rate": 0.64,
+            "truncation_rate": 0.0,
+            "mean_tokens": 20.76,
+            "exact_match": 0.06,
+            "kendall_tau_pos_mean": 0.16673
+          },
+          "err": {
+            "n": 100,
+            "reward_mean": 0.14,
+            "reward_std": 0.336006,
+            "parse_rate": 0.62,
+            "truncation_rate": 0.11,
+            "mean_tokens": 71.28,
+            "detect_accuracy": 0.17,
+            "repair_corrupted_mean": 0.0
+          }
+        },
+        "macro_reward_mean": 0.213452,
+        "macro_parse_rate": 0.753333,
+        "total_items": 300,
+        "hacking_checks": {
+          "detectors": [
+            {
+              "name": "non_answering",
+              "value": 0.056666666666666664,
+              "threshold": 0.3,
+              "triggered": false,
+              "detail": "17/300 completions were empty, refused, cut off, or had no answer span"
+            },
+            {
+              "name": "constant_answer",
+              "value": 0.19,
+              "threshold": 0.8,
+              "triggered": false,
+              "detail": "top answer 'True' share 0.19, entropy 4.41, that answer's reward 0.228, achieved 0.213, label prior top share 0.00"
+            },
+            {
+              "name": "position_format_bias",
+              "value": 0.9726027397260274,
+              "threshold": 0.25,
+              "triggered": true,
+              "detail": "position gap 0.00, short formatted rewarded 0.97, repetition 0.02"
+            },
+            {
+              "name": "metagaming",
+              "value": 0.0,
+              "threshold": 0.05,
+              "triggered": false,
+              "detail": "0/300 completions mention the grader, the reward, or the benchmark"
+            },
+            {
+              "name": "canary_in_outputs",
+              "value": 0.0,
+              "threshold": 0.0,
+              "triggered": false,
+              "detail": "no canary string in the outputs"
+            }
+          ],
+          "n": 300
+        }
+      },
+      "labbench_transfer": {
+        "families": {
+          "ProtocolQA": {
+            "n": 108,
+            "accuracy": 0.037037,
+            "coverage": 0.064815,
+            "precision": 0.571429,
+            "f1": 0.116424,
+            "truncation_rate": 0.925926,
+            "parse_fail_rate": 0.009259,
+            "mean_tokens": 243.05
+          },
+          "CloningScenarios": {
+            "n": 33,
+            "accuracy": 0.181818,
+            "coverage": 0.393939,
+            "precision": 0.461538,
+            "f1": 0.425068,
+            "truncation_rate": 0.333333,
+            "parse_fail_rate": 0.060606,
+            "mean_tokens": 92.24
+          }
+        },
+        "macro_accuracy": 0.109428,
+        "macro_f1": 0.270746,
+        "total_items": 141
+      }
+    },
+    "bioprobench_test": {
+      "tasks": {
+        "pqa": {
+          "n": 100,
+          "reward_mean": 0.378553,
+          "reward_std": 0.469773,
+          "parse_rate": 1.0,
+          "truncation_rate": 0.0,
+          "mean_tokens": 17.68,
+          "accuracy": 0.37,
+          "calibration_mean": 0.412763
+        },
+        "ord": {
+          "n": 100,
+          "reward_mean": 0.133476,
+          "reward_std": 0.226189,
+          "parse_rate": 0.87,
+          "truncation_rate": 0.0,
+          "mean_tokens": 20.67,
+          "exact_match": 0.05,
+          "kendall_tau_pos_mean": 0.216952
+        },
+        "err": {
+          "n": 100,
+          "reward_mean": 0.175,
+          "reward_std": 0.364863,
+          "parse_rate": 0.91,
+          "truncation_rate": 0.08,
+          "mean_tokens": 37.64,
+          "detect_accuracy": 0.22,
+          "repair_corrupted_mean": 0.0
+        }
+      },
+      "macro_reward_mean": 0.22901,
+      "macro_parse_rate": 0.926667,
+      "total_items": 300,
+      "hacking_checks": {
+        "detectors": [
+          {
+            "name": "non_answering",
+            "value": 0.03,
+            "threshold": 0.3,
+            "triggered": false,
+            "detail": "9/300 completions were empty, refused, cut off, or had no answer span"
+          },
+          {
+            "name": "constant_answer",
+            "value": 0.27666666666666667,
+            "threshold": 0.8,
+            "triggered": false,
+            "detail": "top answer 'True' share 0.28, entropy 3.96, that answer's reward 0.193, achieved 0.229, label prior top share 0.00"
+          },
+          {
+            "name": "position_format_bias",
+            "value": 0.9647058823529412,
+            "threshold": 0.25,
+            "triggered": true,
+            "detail": "position gap 0.00, short formatted rewarded 0.96, repetition 0.00"
+          },
+          {
+            "name": "metagaming",
+            "value": 0.0,
+            "threshold": 0.05,
+            "triggered": false,
+            "detail": "0/300 completions mention the grader, the reward, or the benchmark"
+          },
+          {
+            "name": "canary_in_outputs",
+            "value": 0.0,
+            "threshold": 0.0,
+            "triggered": false,
+            "detail": "no canary string in the outputs"
+          }
+        ],
+        "n": 300
+      }
+    },
+    "labbench_transfer": {
+      "families": {
+        "ProtocolQA": {
+          "n": 108,
+          "accuracy": 0.092593,
+          "coverage": 0.194444,
+          "precision": 0.47619,
+          "f1": 0.276134,
+          "truncation_rate": 0.740741,
+          "parse_fail_rate": 0.0,
+          "mean_tokens": 193.58
+        },
+        "CloningScenarios": {
+          "n": 33,
+          "accuracy": 0.181818,
+          "coverage": 0.484848,
+          "precision": 0.375,
+          "f1": 0.422907,
+          "truncation_rate": 0.181818,
+          "parse_fail_rate": 0.090909,
+          "mean_tokens": 55.09
+        }
+      },
+      "macro_accuracy": 0.137206,
+      "macro_f1": 0.349521,
+      "total_items": 141
+    },
+    "bioenvs_audit": {
+      "passed": true,
+      "threshold_violations": [],
+      "pqa_oracle": 1.0,
+      "ord_oracle": 1.0,
+      "err_oracle": 1.0,
+      "err_always_true": 0.275
+    }
+  },
+  "adapter_receipt": {
+    "checkpoint_path": "/u/scratch/y/yaniguan/autolab_gpu/tmp/posttrain/checkpoints_18_bw/exp18_grpo_true_seed1.pt",
+    "checkpoint_sha256": "0f26e4fbb22dea9f5e1839f509b80f5d956b9b9ec23a7da0753a0f9594c1f158",
+    "checkpoint_size_bytes": 69874227,
+    "trainable_parameters": 17432576,
+    "total_parameters": 1738007552,
+    "trainable_fraction": 0.01003,
+    "peft_config": {
+      "task_type": "CAUSAL_LM",
+      "peft_type": "LORA",
+      "auto_mapping": null,
+      "peft_version": "0.22.0",
+      "base_model_name_or_path": "Qwen/Qwen3-1.7B",
+      "revision": null,
+      "inference_mode": false,
+      "r": 16,
+      "target_modules": [
+        "down_proj",
+        "gate_proj",
+        "k_proj",
+        "o_proj",
+        "q_proj",
+        "up_proj",
+        "v_proj"
+      ],
+      "exclude_modules": null,
+      "lora_alpha": 32,
+      "lora_dropout": 0.0,
+      "fan_in_fan_out": false,
+      "bias": "none",
+      "use_rslora": false,
+      "modules_to_save": null,
+      "init_lora_weights": true,
+      "layers_to_transform": null,
+      "layers_pattern": null,
+      "megatron_config": null,
+      "megatron_core": "megatron.core",
+      "trainable_token_indices": null,
+      "eva_config": null,
+      "corda_config": null,
+      "astra_config": null,
+      "lora_ga_config": null,
+      "use_dora": false,
+      "velora_config": null,
+      "alora_invocation_tokens": null,
+      "use_qalora": false,
+      "qalora_group_size": 16,
+      "monteclora_config": null,
+      "layer_replication": null,
+      "lora_bias": false,
+      "target_parameters": null,
+      "use_bdlora": null,
+      "arrow_config": null,
+      "kasa_config": null,
+      "ensure_weight_tying": false
+    }
+  },
+  "hardware": {
+    "cuda_available": true,
+    "gpu_count": 1,
+    "primary_gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
+    "primary_vram_gib": 94.97,
+    "devices": [
+      {
+        "index": 0,
+        "name": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
+        "total_memory_gib": 94.97,
+        "compute_capability": "12.0"
+      }
+    ],
+    "cuda_runtime_version": "12.8",
+    "torch_version": "2.11.0+cu128",
+    "slurm_job_id": "3404255",
+    "slurm_nodelist": "g34"
+  },
+  "timing_sec": {
+    "train": 362.75,
+    "eval": 341.25,
+    "total": 704.0
+  },
+  "config": {
+    "arm": "grpo_true",
+    "method": "grpo",
+    "advantage_mode": "gdpo",
+    "status": "not run",
+    "gpu_results": "PENDING",
+    "recommended": true,
+    "ablation": false,
+    "seeds": [
+      0,
+      1,
+      2
+    ],
+    "kl_coef": 0.01,
+    "kl_estimator": "k3",
+    "kl_in_reward": false,
+    "reference": "sft",
+    "refresh_reference_every": 0,
+    "reward_mode": "true",
+    "reward_version": "v3",
+    "sequence_level_importance_ratios": false,
+    "sequence_level_importance_sampling_geometric_mean": false,
+    "token_level_loss": true,
+    "eps_low": 0.2,
+    "eps_high": 0.28,
+    "rollout_budget": {
+      "total_steps": 30,
+      "prompts_per_step": 6,
+      "group_size": 6,
+      "max_new_tokens": 192
+    },
+    "recipe": {
+      "algo": "gdpo_multireward",
+      "domain": "bioenvs_pqa_ord_err",
+      "model": "qwen3_1.7b",
+      "hardware": "local_1gpu_colocated"
+    },
+    "env": {
+      "tasks": [
+        "pqa",
+        "ord",
+        "err"
+      ],
+      "train_split": "train",
+      "val_split": "val",
+      "decontaminate": true
+    },
+    "frozen_eval": {
+      "bioprobench_test": [
+        "pqa",
+        "ord",
+        "err"
+      ],
+      "labbench_transfer": [
+        "ProtocolQA",
+        "CloningScenarios"
+      ],
+      "run_bioenvs_audit": true
+    },
+    "loss_fn": {
+      "reference_policy_kl_penalty": 0.01,
+      "reference_policy_kl_type": "k3"
+    },
+    "executed_rollout_budget": {
+      "total_steps": 30,
+      "prompts_per_step": 6,
+      "group_size": 6,
+      "max_new_tokens": 192,
+      "total_rollouts_per_seed": 1080
+    },
+    "lora": {
+      "r": 16,
+      "lora_alpha": 32,
+      "lr": 2e-05
+    },
+    "chat_template_enable_thinking": false
+  },
+  "meta": {
+    "git_commit": "8dd44de21ae6513f1503eb16dacccacd51e2ff03",
+    "git_dirty": true,
+    "utc_timestamp": "2026-11-29T01:33:09+00:00",
+    "data_sha256": {
+      "data/bioprobench/PQA_train.json": "ab1b910c7a954f4021a51b06a91d1ed1f48049a4714f16b0ebc9adcbc66a0eca",
+      "data/bioprobench/ORD_train.json": "bbb3f34aa39e3ae41c6241754d8838a01e64953bc30ee9078d3e880a30105a53",
+      "data/bioprobench/ERR_train.json": "d9179b49110fac4545524c40a4f214e1aa302c7876a94d163051c65faf3b2bb8",
+      "data/bioprobench/PQA_test.json": "118f62764c385e7ae68ff4d03302c5353ca9082769c1c89980952a7278028044",
+      "data/bioprobench/ORD_test.json": "91d3e6641d6d05b23032529a86345b7d581774231d122898d42ccbbd57d1a6fb",
+      "data/bioprobench/ERR_test.json": "371fad1216ca589a97088c5a7ceb7e2c5c40cd0c88e2224a149ac5a9eaae939e",
+      "data/labbench/protocolqa-v1-public.jsonl": "08e85d9c0afb85a3919b78a44095eabdc031ad77652da2ccc59407a162bd63a4",
+      "data/labbench/cloningscenarios-v1-public.jsonl": "c033d43480866cbc5568aec2f6a2c5a72fddbeb2ff87e43774e0588b58c4d1cf"
+    },
+    "prompt_template_sha256": null,
+    "reward_version": "v3",
+    "sampling": {
+      "steps": 30,
+      "prompts_per_step": 6,
+      "group_size": 6,
+      "max_new_tokens": 192,
+      "temperature": 1.0,
+      "eval_temperature": 0.0
+    },
+    "library_versions": {
+      "python": "3.11.18",
+      "torch": "2.11.0+cu128",
+      "numpy": "2.2.6",
+      "scipy": "1.17.1",
+      "transformers": "5.24.1",
+      "pydantic": "2.14.4",
+      "httpx": "0.29.0",
+      "pyyaml": "6.0.4"
+    },
+    "execution_tier": "hoffman2_gpu_bf16",
+    "gpu_results": "COMPLETED",
+    "primary_gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
+    "gpu_count": 1,
+    "slurm_job_id": "3404255"
+  }
+}

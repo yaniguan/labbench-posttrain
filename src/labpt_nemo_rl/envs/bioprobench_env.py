@@ -88,6 +88,7 @@ class BioProBenchEnv(EnvironmentInterface[dict[str, Any]]):
         self.reward_version = str(cfg.get("reward_version", reward_version))
         raw_rm = cfg.get("reward_mode", reward_mode)
         self.reward_mode = "true" if raw_rm is True else str(raw_rm).lower()
+        self.random_p = float(cfg.get("random_p", 0.5))
         self.multi_reward = bool(cfg.get("multi_reward", multi_reward))
         self.channel_schema = cfg.get("channel_schema", channel_schema)
         max_items = cfg.get("max_items_per_task", max_items_per_task)
@@ -99,6 +100,7 @@ class BioProBenchEnv(EnvironmentInterface[dict[str, Any]]):
                 seed=self.seed,
                 max_items=max_items,
                 reward_mode=self.reward_mode,
+                random_p=self.random_p,
                 reward_version=self.reward_version,
             )
             for t in self.tasks
@@ -160,7 +162,12 @@ class BioProBenchEnv(EnvironmentInterface[dict[str, Any]]):
                 info = json.loads(info)
             env = self.envs[task]
             sample = Sample(id=str(meta.get("id", "")), prompt=prompt, info=info)
-            return env.reward(sample, completion)
+            r = env.reward(sample, completion)
+            if self.channel_schema == "unified" and self.reward_mode == "true":
+                aligned = _map_to_unified_channels(task, r.components, r.value, r.parsed)
+                extra = {k: v for k, v in r.components.items() if not k.startswith("reward/")}
+                return type(r)(r.value, r.parsed, {**aligned, **extra})
+            return r
         return fn
 
     def step(
