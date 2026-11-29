@@ -1,0 +1,62 @@
+{
+  "sft_test_nll": {
+    "overall": {
+      "token_nll": 1.840371,
+      "seq_nll": 1.113595,
+      "n_examples": 200,
+      "completion_tokens": 8003
+    },
+    "by_task": {
+      "protocol2actions": {
+        "token_nll": 2.131428,
+        "seq_nll": 2.349551,
+        "n_examples": 80,
+        "completion_tokens": 6743
+      },
+      "safety_failure": {
+        "token_nll": 0.276508,
+        "seq_nll": 0.276508,
+        "n_examples": 60,
+        "completion_tokens": 900
+      },
+      "outcome": {
+        "token_nll": 0.298771,
+        "seq_nll": 0.298771,
+        "n_examples": 60,
+        "completion_tokens": 360
+      }
+    }
+  },
+  "sft_test_generation": {
+    "protocol2actions": {
+      "n": 80,
+      "json_valid_rate": 0.9875,
+      "reward_mean": 0.0,
+      "schema_valid_pass_rate": 0.0,
+      "ordered_action_f1": 0.0,
+      "ordered_action_score": 0.0
+    },
+    "safety_failure": {
+      "n": 60,
+      "json_valid_rate": 1.0,
+      "reward_mean": 0.733333
+    },
+    "outcome": {
+      "n": 60,
+      "json_valid_rate": 1.0,
+      "reward_mean": 0.616667
+    }
+  },
+  "check_constraints_eval": {
+    "n": 48,
+    "json_valid_rate": 0.4375,
+    "physical_validity_pass_rate": 0.4375,
+    "violation_breakdown": {
+      "schema_or_json": 27,
+      "workspace": 0,
+      "joint_limits": 0,
+      "collision": 0
+    }
+  },
+  "combined_physical_validity_rate": 0.21875
+}
