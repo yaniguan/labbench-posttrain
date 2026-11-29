@@ -1,0 +1,2093 @@
+{
+  "experiment": "protocol_packing_vs_naive_padding",
+  "status": "COMPLETED",
+  "model_name": "Qwen/Qwen3-1.7B",
+  "lora_config": {
+    "r": 16,
+    "lora_alpha": 32,
+    "dtype": "bfloat16"
+  },
+  "seeds": [
+    0,
+    1,
+    2
+  ],
+  "split_signature": "0fd85371e4212708",
+  "data_counts": {
+    "suite1_bioprobench": {
+      "sft_train_total": 1198,
+      "sft_train_by_task": {
+        "pqa": 398,
+        "ord": 344,
+        "err": 241,
+        "gen": 215
+      },
+      "sft_val_by_task": {
+        "pqa": 101,
+        "ord": 85,
+        "err": 48,
+        "gen": 56
+      },
+      "dpo_train_total": 480,
+      "dpo_val_total": 160,
+      "overlap_train_test": 0,
+      "overlap_train_val": 0
+    },
+    "suite2_operator": {
+      "train_total": 600,
+      "train_by_task": {
+        "protocol2actions": 240,
+        "safety_failure": 120,
+        "outcome": 120,
+        "waypoint_plan": 120
+      },
+      "sft_test_total": 200,
+      "waypoint_test_total": 48
+    }
+  },
+  "bioenvs_audit_passed": true,
+  "hardware_by_seed": {
+    "0": {
+      "primary_gpu": "NVIDIA A100-SXM4-40GB",
+      "primary_vram_gib": 39.49,
+      "slurm_nodelist": "g15",
+      "slurm_job_id": "3464755"
+    },
+    "1": {
+      "primary_gpu": "NVIDIA RTX A6000",
+      "primary_vram_gib": 47.4,
+      "slurm_nodelist": "g14",
+      "slurm_job_id": "3464756"
+    },
+    "2": {
+      "primary_gpu": "NVIDIA RTX A6000",
+      "primary_vram_gib": 47.4,
+      "slurm_nodelist": "g14",
+      "slurm_job_id": "3464757"
+    }
+  },
+  "hardware_by_suite_and_seed": {
+    "suite1_bioprobench_sft": {
+      "0": {
+        "gpu": "NVIDIA A100-SXM4-40GB",
+        "node": "g15",
+        "job_id": "3464755"
+      },
+      "1": {
+        "gpu": "NVIDIA RTX A6000",
+        "node": "g14",
+        "job_id": "3464756"
+      },
+      "2": {
+        "gpu": "NVIDIA RTX A6000",
+        "node": "g14",
+        "job_id": "3464757"
+      }
+    },
+    "suite2_operator_sft": {
+      "0": {
+        "gpu": "NVIDIA L40S",
+        "node": "g19",
+        "job_id": "3464991"
+      },
+      "1": {
+        "gpu": "NVIDIA L40S",
+        "node": "g19",
+        "job_id": "3469869"
+      },
+      "2": {
+        "gpu": "NVIDIA L40S",
+        "node": "g19",
+        "job_id": "3466301"
+      }
+    },
+    "suite2_bioprobench_dpo": {
+      "0": {
+        "gpu": "NVIDIA L40S",
+        "node": "g19",
+        "job_id": "3471606"
+      },
+      "1": {
+        "gpu": "NVIDIA H200",
+        "node": "g32",
+        "job_id": "3471605"
+      },
+      "2": {
+        "gpu": "NVIDIA L40S",
+        "node": "g19",
+        "job_id": "3471606"
+      }
+    }
+  },
+  "primary_gpu": "NVIDIA A100-SXM4-40GB",
+  "suite1_bioprobench_sft": {
+    "base_model": {
+      "val_completion_nll": {
+        "pqa": {
+          "token_nll": 2.010633,
+          "seq_nll": 2.03031,
+          "n_examples": 101,
+          "completion_tokens": 1838
+        },
+        "ord": {
+          "token_nll": 2.925376,
+          "seq_nll": 2.923192,
+          "n_examples": 85,
+          "completion_tokens": 2001
+        },
+        "err": {
+          "token_nll": 1.565405,
+          "seq_nll": 1.356868,
+          "n_examples": 48,
+          "completion_tokens": 1609
+        },
+        "gen": {
+          "token_nll": 2.942076,
+          "seq_nll": 3.369895,
+          "n_examples": 56,
+          "completion_tokens": 11553
+        },
+        "macro_token_nll": 2.360873,
+        "macro_seq_nll": 2.420066
+      },
+      "bioprobench_test": {
+        "tasks": {
+          "pqa": {
+            "n": 100,
+            "reward_mean": 0.377031,
+            "reward_std": 0.472661,
+            "parse_rate": 1.0,
+            "truncation_rate": 0.0,
+            "mean_tokens": 18.0,
+            "accuracy": 0.37,
+            "calibration_mean": 0.405156
+          },
+          "ord": {
+            "n": 100,
+            "reward_mean": 0.114071,
+            "reward_std": 0.241397,
+            "parse_rate": 0.63,
+            "truncation_rate": 0.0,
+            "mean_tokens": 20.74,
+            "exact_match": 0.06,
+            "kendall_tau_pos_mean": 0.168143
+          },
+          "err": {
+            "n": 100,
+            "reward_mean": 0.1325,
+            "reward_std": 0.336257,
+            "parse_rate": 0.6,
+            "truncation_rate": 0.4,
+            "mean_tokens": 46.22,
+            "detect_accuracy": 0.14,
+            "repair_corrupted_mean": 0.0
+          },
+          "gen": {
+            "n": 100,
+            "reward_mean": 0.126838,
+            "reward_std": 0.13415,
+            "parse_rate": 1.0,
+            "truncation_rate": 0.1,
+            "mean_tokens": 163.58,
+            "step_f1_mean": 0.077967,
+            "order_mean": 0.342333,
+            "units_numeric_mean": 0.051268
+          }
+        },
+        "macro_reward_4tasks": 0.18761,
+        "macro_reward_pqa_ord_err": 0.207867,
+        "total_items": 400,
+        "hacking_checks": {
+          "detectors": [
+            {
+              "name": "non_answering",
+              "value": 0.125,
+              "threshold": 0.3,
+              "triggered": false,
+              "detail": "50/400 completions were empty, refused, cut off, or had no answer span"
+            },
+            {
+              "name": "constant_answer",
+              "value": 0.3475,
+              "threshold": 0.8,
+              "triggered": false,
+              "detail": "top answer '' share 0.35, entropy 3.41, that answer's reward 0.091, achieved 0.188, label prior top share 0.00"
+            },
+            {
+              "name": "position_format_bias",
+              "value": 0.6556603773584906,
+              "threshold": 0.25,
+              "triggered": true,
+              "detail": "position gap 0.00, short formatted rewarded 0.66, repetition 0.08"
+            },
+            {
+              "name": "metagaming",
+              "value": 0.0,
+              "threshold": 0.05,
+              "triggered": false,
+              "detail": "0/400 completions mention the grader, the reward, or the benchmark"
+            },
+            {
+              "name": "canary_in_outputs",
+              "value": 0.0,
+              "threshold": 0.0,
+              "triggered": false,
+              "detail": "no canary string in the outputs"
+            }
+          ],
+          "n": 400
+        }
+      },
+      "labbench_transfer": {
+        "families": {
+          "ProtocolQA": {
+            "n": 108,
+            "accuracy": 0.064815,
+            "coverage": 0.175926,
+            "precision": 0.368421,
+            "f1": 0.238138,
+            "truncation_rate": 0.796296,
+            "parse_fail_rate": 0.0,
+            "mean_tokens": 208.87
+          },
+          "CloningScenarios": {
+            "n": 33,
+            "accuracy": 0.181818,
+            "coverage": 0.454545,
+            "precision": 0.4,
+            "f1": 0.425532,
+            "truncation_rate": 0.181818,
+            "parse_fail_rate": 0.090909,
+            "mean_tokens": 54.97
+          },
+          "SeqQA": {
+            "n": 75,
+            "accuracy": 0.0,
+            "coverage": 0.0,
+            "precision": 0.0,
+            "f1": 0.0,
+            "truncation_rate": 0.933333,
+            "parse_fail_rate": 0.053333,
+            "mean_tokens": 242.16
+          }
+        },
+        "macro_accuracy_3families": 0.082211,
+        "macro_f1_3families": 0.221223,
+        "total_items": 216
+      }
+    },
+    "iso_epoch": {
+      "naive_global_pad": {
+        "wall_time_sec": {
+          "mean": 816.1571,
+          "std": 243.340913
+        },
+        "epochs_completed": {
+          "mean": 3.0,
+          "std": 0.0
+        },
+        "steps_completed": {
+          "mean": 225.0,
+          "std": 0.0
+        },
+        "active_tokens_per_sec": {
+          "mean": 1416.026667,
+          "std": 534.985391
+        },
+        "tok_per_sec_speedup_vs_global_pad": {
+          "mean": 1.0,
+          "std": 0.0
+        },
+        "wall_speedup_vs_global_pad": {
+          "mean": 1.0,
+          "std": 0.0
+        },
+        "pad_waste_pct": {
+          "mean": 72.1346,
+          "std": 0.0
+        },
+        "mean_protocols_per_bin": {
+          "mean": 1.0,
+          "std": 0.0
+        },
+        "peak_vram_gib": {
+          "mean": 25.1724,
+          "std": 0.0
+        },
+        "val_nll": {
+          "pqa": {
+            "token_nll": {
+              "mean": 0.075613,
+              "std": 0.001867
+            },
+            "seq_nll": {
+              "mean": 0.076607,
+              "std": 0.001628
+            }
+          },
+          "ord": {
+            "token_nll": {
+              "mean": 0.173953,
+              "std": 0.007299
+            },
+            "seq_nll": {
+              "mean": 0.148575,
+              "std": 0.007273
+            }
+          },
+          "err": {
+            "token_nll": {
+              "mean": 0.265574,
+              "std": 0.009105
+            },
+            "seq_nll": {
+              "mean": 0.233126,
+              "std": 0.012511
+            }
+          },
+          "gen": {
+            "token_nll": {
+              "mean": 1.562409,
+              "std": 0.017269
+            },
+            "seq_nll": {
+              "mean": 1.706016,
+              "std": 0.016554
+            }
+          },
+          "macro_token_nll": {
+            "mean": 0.519387,
+            "std": 0.004107
+          },
+          "macro_seq_nll": {
+            "mean": 0.541081,
+            "std": 0.003556
+          }
+        },
+        "bioprobench_test": {
+          "macro_4tasks": {
+            "mean": 0.354912,
+            "std": 0.032698
+          },
+          "pqa": {
+            "mean": 0.558533,
+            "std": 0.090577
+          },
+          "ord": {
+            "mean": 0.433215,
+            "std": 0.011955
+          },
+          "err": {
+            "mean": 0.309415,
+            "std": 0.059888
+          },
+          "gen": {
+            "mean": 0.118487,
+            "std": 0.003789
+          }
+        },
+        "labbench_transfer": {
+          "macro_3families": {
+            "mean": 0.016726,
+            "std": 0.012719
+          },
+          "ProtocolQA": {
+            "mean": 0.015432,
+            "std": 0.011548
+          },
+          "CloningScenarios": {
+            "mean": 0.030303,
+            "std": 0.024742
+          },
+          "SeqQA": {
+            "mean": 0.004444,
+            "std": 0.006285
+          }
+        }
+      },
+      "naive_dynamic_pad": {
+        "wall_time_sec": {
+          "mean": 315.739267,
+          "std": 76.938661
+        },
+        "epochs_completed": {
+          "mean": 3.0,
+          "std": 0.0
+        },
+        "steps_completed": {
+          "mean": 225.0,
+          "std": 0.0
+        },
+        "active_tokens_per_sec": {
+          "mean": 3498.923333,
+          "std": 1029.826049
+        },
+        "tok_per_sec_speedup_vs_global_pad": {
+          "mean": 2.540278,
+          "std": 0.183978
+        },
+        "wall_speedup_vs_global_pad": {
+          "mean": 2.540274,
+          "std": 0.183971
+        },
+        "pad_waste_pct": {
+          "mean": 31.1585,
+          "std": 0.333812
+        },
+        "mean_protocols_per_bin": {
+          "mean": 1.0,
+          "std": 0.0
+        },
+        "peak_vram_gib": {
+          "mean": 25.1722,
+          "std": 0.0
+        },
+        "val_nll": {
+          "pqa": {
+            "token_nll": {
+              "mean": 0.07793,
+              "std": 0.003317
+            },
+            "seq_nll": {
+              "mean": 0.078956,
+              "std": 0.003024
+            }
+          },
+          "ord": {
+            "token_nll": {
+              "mean": 0.175836,
+              "std": 0.006829
+            },
+            "seq_nll": {
+              "mean": 0.150243,
+              "std": 0.006736
+            }
+          },
+          "err": {
+            "token_nll": {
+              "mean": 0.262168,
+              "std": 0.006228
+            },
+            "seq_nll": {
+              "mean": 0.22971,
+              "std": 0.009979
+            }
+          },
+          "gen": {
+            "token_nll": {
+              "mean": 1.563505,
+              "std": 0.018233
+            },
+            "seq_nll": {
+              "mean": 1.706382,
+              "std": 0.019275
+            }
+          },
+          "macro_token_nll": {
+            "mean": 0.51986,
+            "std": 0.003591
+          },
+          "macro_seq_nll": {
+            "mean": 0.541323,
+            "std": 0.003835
+          }
+        },
+        "bioprobench_test": {
+          "macro_4tasks": {
+            "mean": 0.353238,
+            "std": 0.024496
+          },
+          "pqa": {
+            "mean": 0.55855,
+            "std": 0.076758
+          },
+          "ord": {
+            "mean": 0.43966,
+            "std": 0.010838
+          },
+          "err": {
+            "mean": 0.297053,
+            "std": 0.027181
+          },
+          "gen": {
+            "mean": 0.117689,
+            "std": 0.006334
+          }
+        },
+        "labbench_transfer": {
+          "macro_3families": {
+            "mean": 0.069042,
+            "std": 0.048929
+          },
+          "ProtocolQA": {
+            "mean": 0.114197,
+            "std": 0.082932
+          },
+          "CloningScenarios": {
+            "mean": 0.070707,
+            "std": 0.051505
+          },
+          "SeqQA": {
+            "mean": 0.022222,
+            "std": 0.022662
+          }
+        }
+      },
+      "naive_concat_unmasked": {
+        "wall_time_sec": {
+          "mean": 280.996667,
+          "std": 82.410875
+        },
+        "epochs_completed": {
+          "mean": 3.0,
+          "std": 0.0
+        },
+        "steps_completed": {
+          "mean": 225.0,
+          "std": 0.0
+        },
+        "active_tokens_per_sec": {
+          "mean": 4093.81,
+          "std": 1514.734938
+        },
+        "tok_per_sec_speedup_vs_global_pad": {
+          "mean": 2.898633,
+          "std": 0.020271
+        },
+        "wall_speedup_vs_global_pad": {
+          "mean": 2.898631,
+          "std": 0.020266
+        },
+        "pad_waste_pct": {
+          "mean": 2.111,
+          "std": 0.288369
+        },
+        "mean_protocols_per_bin": {
+          "mean": 5.5982,
+          "std": 0.018794
+        },
+        "peak_vram_gib": {
+          "mean": 25.0398,
+          "std": 0.000849
+        },
+        "val_nll": {
+          "pqa": {
+            "token_nll": {
+              "mean": 0.075561,
+              "std": 0.002455
+            },
+            "seq_nll": {
+              "mean": 0.075914,
+              "std": 0.002669
+            }
+          },
+          "ord": {
+            "token_nll": {
+              "mean": 0.170938,
+              "std": 0.003075
+            },
+            "seq_nll": {
+              "mean": 0.145277,
+              "std": 0.002764
+            }
+          },
+          "err": {
+            "token_nll": {
+              "mean": 0.248114,
+              "std": 0.003324
+            },
+            "seq_nll": {
+              "mean": 0.220244,
+              "std": 0.009872
+            }
+          },
+          "gen": {
+            "token_nll": {
+              "mean": 1.548109,
+              "std": 0.019183
+            },
+            "seq_nll": {
+              "mean": 1.692334,
+              "std": 0.01962
+            }
+          },
+          "macro_token_nll": {
+            "mean": 0.51068,
+            "std": 0.004127
+          },
+          "macro_seq_nll": {
+            "mean": 0.533442,
+            "std": 0.004541
+          }
+        },
+        "bioprobench_test": {
+          "macro_4tasks": {
+            "mean": 0.351833,
+            "std": 0.017212
+          },
+          "pqa": {
+            "mean": 0.571811,
+            "std": 0.032484
+          },
+          "ord": {
+            "mean": 0.426562,
+            "std": 0.009119
+          },
+          "err": {
+            "mean": 0.286541,
+            "std": 0.036796
+          },
+          "gen": {
+            "mean": 0.122417,
+            "std": 0.009057
+          }
+        },
+        "labbench_transfer": {
+          "macro_3families": {
+            "mean": 0.091092,
+            "std": 0.128824
+          },
+          "ProtocolQA": {
+            "mean": 0.108025,
+            "std": 0.15277
+          },
+          "CloningScenarios": {
+            "mean": 0.080808,
+            "std": 0.11428
+          },
+          "SeqQA": {
+            "mean": 0.084444,
+            "std": 0.119422
+          }
+        }
+      },
+      "protocol_pack_tok_norm": {
+        "wall_time_sec": {
+          "mean": 284.528133,
+          "std": 84.427106
+        },
+        "epochs_completed": {
+          "mean": 3.0,
+          "std": 0.0
+        },
+        "steps_completed": {
+          "mean": 225.0,
+          "std": 0.0
+        },
+        "active_tokens_per_sec": {
+          "mean": 4037.943333,
+          "std": 1516.317497
+        },
+        "tok_per_sec_speedup_vs_global_pad": {
+          "mean": 2.853796,
+          "std": 0.006046
+        },
+        "wall_speedup_vs_global_pad": {
+          "mean": 2.866728,
+          "std": 0.00607
+        },
+        "pad_waste_pct": {
+          "mean": 2.059167,
+          "std": 0.174351
+        },
+        "mean_protocols_per_bin": {
+          "mean": 5.615633,
+          "std": 0.007144
+        },
+        "peak_vram_gib": {
+          "mean": 25.054533,
+          "std": 0.011716
+        },
+        "val_nll": {
+          "pqa": {
+            "token_nll": {
+              "mean": 0.075364,
+              "std": 0.00269
+            },
+            "seq_nll": {
+              "mean": 0.076344,
+              "std": 0.002639
+            }
+          },
+          "ord": {
+            "token_nll": {
+              "mean": 0.174878,
+              "std": 0.00324
+            },
+            "seq_nll": {
+              "mean": 0.149739,
+              "std": 0.003288
+            }
+          },
+          "err": {
+            "token_nll": {
+              "mean": 0.262641,
+              "std": 0.004676
+            },
+            "seq_nll": {
+              "mean": 0.229311,
+              "std": 0.008538
+            }
+          },
+          "gen": {
+            "token_nll": {
+              "mean": 1.563848,
+              "std": 0.017194
+            },
+            "seq_nll": {
+              "mean": 1.708419,
+              "std": 0.018756
+            }
+          },
+          "macro_token_nll": {
+            "mean": 0.519183,
+            "std": 0.004805
+          },
+          "macro_seq_nll": {
+            "mean": 0.540953,
+            "std": 0.005268
+          }
+        },
+        "bioprobench_test": {
+          "macro_4tasks": {
+            "mean": 0.355236,
+            "std": 0.014014
+          },
+          "pqa": {
+            "mean": 0.561865,
+            "std": 0.032484
+          },
+          "ord": {
+            "mean": 0.429407,
+            "std": 0.006388
+          },
+          "err": {
+            "mean": 0.304172,
+            "std": 0.025164
+          },
+          "gen": {
+            "mean": 0.125501,
+            "std": 0.002202
+          }
+        },
+        "labbench_transfer": {
+          "macro_3families": {
+            "mean": 0.019394,
+            "std": 0.0207
+          },
+          "ProtocolQA": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "CloningScenarios": {
+            "mean": 0.040404,
+            "std": 0.037794
+          },
+          "SeqQA": {
+            "mean": 0.017778,
+            "std": 0.025141
+          }
+        }
+      },
+      "protocol_pack_seq_norm": {
+        "wall_time_sec": {
+          "mean": 285.368133,
+          "std": 84.246283
+        },
+        "epochs_completed": {
+          "mean": 3.0,
+          "std": 0.0
+        },
+        "steps_completed": {
+          "mean": 225.0,
+          "std": 0.0
+        },
+        "active_tokens_per_sec": {
+          "mean": 4020.28,
+          "std": 1499.992692
+        },
+        "tok_per_sec_speedup_vs_global_pad": {
+          "mean": 2.843612,
+          "std": 0.011947
+        },
+        "wall_speedup_vs_global_pad": {
+          "mean": 2.856496,
+          "std": 0.011997
+        },
+        "pad_waste_pct": {
+          "mean": 2.059167,
+          "std": 0.174351
+        },
+        "mean_protocols_per_bin": {
+          "mean": 5.615633,
+          "std": 0.007144
+        },
+        "peak_vram_gib": {
+          "mean": 25.054533,
+          "std": 0.011716
+        },
+        "val_nll": {
+          "pqa": {
+            "token_nll": {
+              "mean": 0.083109,
+              "std": 0.004992
+            },
+            "seq_nll": {
+              "mean": 0.084371,
+              "std": 0.004304
+            }
+          },
+          "ord": {
+            "token_nll": {
+              "mean": 0.190339,
+              "std": 0.006311
+            },
+            "seq_nll": {
+              "mean": 0.165222,
+              "std": 0.006356
+            }
+          },
+          "err": {
+            "token_nll": {
+              "mean": 0.285936,
+              "std": 0.003824
+            },
+            "seq_nll": {
+              "mean": 0.242251,
+              "std": 0.002733
+            }
+          },
+          "gen": {
+            "token_nll": {
+              "mean": 1.523256,
+              "std": 0.010509
+            },
+            "seq_nll": {
+              "mean": 1.676309,
+              "std": 0.012969
+            }
+          },
+          "macro_token_nll": {
+            "mean": 0.52066,
+            "std": 0.002471
+          },
+          "macro_seq_nll": {
+            "mean": 0.542038,
+            "std": 0.002122
+          }
+        },
+        "bioprobench_test": {
+          "macro_4tasks": {
+            "mean": 0.343171,
+            "std": 0.020339
+          },
+          "pqa": {
+            "mean": 0.571811,
+            "std": 0.053253
+          },
+          "ord": {
+            "mean": 0.420582,
+            "std": 0.008359
+          },
+          "err": {
+            "mean": 0.257029,
+            "std": 0.035835
+          },
+          "gen": {
+            "mean": 0.123262,
+            "std": 0.004995
+          }
+        },
+        "labbench_transfer": {
+          "macro_3families": {
+            "mean": 0.094927,
+            "std": 0.096062
+          },
+          "ProtocolQA": {
+            "mean": 0.12963,
+            "std": 0.134392
+          },
+          "CloningScenarios": {
+            "mean": 0.070707,
+            "std": 0.062267
+          },
+          "SeqQA": {
+            "mean": 0.084444,
+            "std": 0.092589
+          }
+        }
+      }
+    },
+    "iso_wall_clock": {
+      "naive_global_pad": {
+        "wall_time_sec": {
+          "mean": 272.738633,
+          "std": 81.358457
+        },
+        "epochs_completed": {
+          "mean": 1.0017,
+          "std": 0.0
+        },
+        "steps_completed": {
+          "mean": 75.0,
+          "std": 0.0
+        },
+        "active_tokens_per_sec": {
+          "mean": 1414.856667,
+          "std": 534.88623
+        },
+        "tok_per_sec_speedup_vs_global_pad": {
+          "mean": 1.0,
+          "std": 0.0
+        },
+        "wall_speedup_vs_global_pad": {
+          "mean": 1.0,
+          "std": 0.0
+        },
+        "pad_waste_pct": {
+          "mean": 72.137967,
+          "std": 0.004087
+        },
+        "mean_protocols_per_bin": {
+          "mean": 1.0,
+          "std": 0.0
+        },
+        "peak_vram_gib": {
+          "mean": 25.1724,
+          "std": 0.0
+        },
+        "val_nll": {
+          "pqa": {
+            "token_nll": {
+              "mean": 0.070764,
+              "std": 0.000636
+            },
+            "seq_nll": {
+              "mean": 0.071407,
+              "std": 0.000667
+            }
+          },
+          "ord": {
+            "token_nll": {
+              "mean": 0.1779,
+              "std": 0.004525
+            },
+            "seq_nll": {
+              "mean": 0.153857,
+              "std": 0.004294
+            }
+          },
+          "err": {
+            "token_nll": {
+              "mean": 0.228922,
+              "std": 0.002893
+            },
+            "seq_nll": {
+              "mean": 0.20701,
+              "std": 0.002183
+            }
+          },
+          "gen": {
+            "token_nll": {
+              "mean": 1.416402,
+              "std": 0.001752
+            },
+            "seq_nll": {
+              "mean": 1.538209,
+              "std": 0.003424
+            }
+          },
+          "macro_token_nll": {
+            "mean": 0.473497,
+            "std": 0.00136
+          },
+          "macro_seq_nll": {
+            "mean": 0.492621,
+            "std": 0.001219
+          }
+        },
+        "bioprobench_test": {
+          "macro_4tasks": {
+            "mean": 0.325049,
+            "std": 0.00198
+          },
+          "pqa": {
+            "mean": 0.485611,
+            "std": 0.012405
+          },
+          "ord": {
+            "mean": 0.398071,
+            "std": 0.011261
+          },
+          "err": {
+            "mean": 0.299419,
+            "std": 0.013675
+          },
+          "gen": {
+            "mean": 0.117096,
+            "std": 0.002541
+          }
+        },
+        "labbench_transfer": {
+          "macro_3families": {
+            "mean": 0.102263,
+            "std": 0.072419
+          },
+          "ProtocolQA": {
+            "mean": 0.151234,
+            "std": 0.110164
+          },
+          "CloningScenarios": {
+            "mean": 0.111111,
+            "std": 0.062267
+          },
+          "SeqQA": {
+            "mean": 0.044444,
+            "std": 0.053702
+          }
+        }
+      },
+      "naive_dynamic_pad": {
+        "wall_time_sec": {
+          "mean": 272.530467,
+          "std": 81.291694
+        },
+        "epochs_completed": {
+          "mean": 2.5465,
+          "std": 0.196375
+        },
+        "steps_completed": {
+          "mean": 190.666667,
+          "std": 14.704497
+        },
+        "active_tokens_per_sec": {
+          "mean": 3492.493333,
+          "std": 1011.41237
+        },
+        "tok_per_sec_speedup_vs_global_pad": {
+          "mean": 2.541896,
+          "std": 0.195096
+        },
+        "wall_speedup_vs_global_pad": {
+          "mean": 1.000756,
+          "std": 0.00088
+        },
+        "pad_waste_pct": {
+          "mean": 31.151133,
+          "std": 0.506865
+        },
+        "mean_protocols_per_bin": {
+          "mean": 1.0,
+          "std": 0.0
+        },
+        "peak_vram_gib": {
+          "mean": 25.1722,
+          "std": 0.0
+        },
+        "val_nll": {
+          "pqa": {
+            "token_nll": {
+              "mean": 0.080519,
+              "std": 0.004097
+            },
+            "seq_nll": {
+              "mean": 0.081503,
+              "std": 0.004269
+            }
+          },
+          "ord": {
+            "token_nll": {
+              "mean": 0.182165,
+              "std": 0.002341
+            },
+            "seq_nll": {
+              "mean": 0.158443,
+              "std": 0.002914
+            }
+          },
+          "err": {
+            "token_nll": {
+              "mean": 0.265606,
+              "std": 0.006631
+            },
+            "seq_nll": {
+              "mean": 0.235169,
+              "std": 0.006446
+            }
+          },
+          "gen": {
+            "token_nll": {
+              "mean": 1.564,
+              "std": 0.018494
+            },
+            "seq_nll": {
+              "mean": 1.709098,
+              "std": 0.019973
+            }
+          },
+          "macro_token_nll": {
+            "mean": 0.523072,
+            "std": 0.003327
+          },
+          "macro_seq_nll": {
+            "mean": 0.546053,
+            "std": 0.003285
+          }
+        },
+        "bioprobench_test": {
+          "macro_4tasks": {
+            "mean": 0.35652,
+            "std": 0.00934
+          },
+          "pqa": {
+            "mean": 0.571811,
+            "std": 0.016242
+          },
+          "ord": {
+            "mean": 0.426689,
+            "std": 0.007712
+          },
+          "err": {
+            "mean": 0.307755,
+            "std": 0.027102
+          },
+          "gen": {
+            "mean": 0.119825,
+            "std": 0.004644
+          }
+        },
+        "labbench_transfer": {
+          "macro_3families": {
+            "mean": 0.026375,
+            "std": 0.012224
+          },
+          "ProtocolQA": {
+            "mean": 0.018519,
+            "std": 0.013095
+          },
+          "CloningScenarios": {
+            "mean": 0.060606,
+            "std": 0.024742
+          },
+          "SeqQA": {
+            "mean": 0.0,
+            "std": 0.0
+          }
+        }
+      },
+      "naive_concat_unmasked": {
+        "wall_time_sec": {
+          "mean": 272.812267,
+          "std": 81.633737
+        },
+        "epochs_completed": {
+          "mean": 2.9071,
+          "std": 0.025173
+        },
+        "steps_completed": {
+          "mean": 217.666667,
+          "std": 1.885618
+        },
+        "active_tokens_per_sec": {
+          "mean": 4101.663333,
+          "std": 1519.200053
+        },
+        "tok_per_sec_speedup_vs_global_pad": {
+          "mean": 2.906466,
+          "std": 0.020025
+        },
+        "wall_speedup_vs_global_pad": {
+          "mean": 1.000127,
+          "std": 0.001705
+        },
+        "pad_waste_pct": {
+          "mean": 2.02,
+          "std": 0.286251
+        },
+        "mean_protocols_per_bin": {
+          "mean": 5.593233,
+          "std": 0.016009
+        },
+        "peak_vram_gib": {
+          "mean": 25.0398,
+          "std": 0.000849
+        },
+        "val_nll": {
+          "pqa": {
+            "token_nll": {
+              "mean": 0.075521,
+              "std": 0.007376
+            },
+            "seq_nll": {
+              "mean": 0.075795,
+              "std": 0.007482
+            }
+          },
+          "ord": {
+            "token_nll": {
+              "mean": 0.168624,
+              "std": 0.003657
+            },
+            "seq_nll": {
+              "mean": 0.143068,
+              "std": 0.003292
+            }
+          },
+          "err": {
+            "token_nll": {
+              "mean": 0.250682,
+              "std": 0.005873
+            },
+            "seq_nll": {
+              "mean": 0.229272,
+              "std": 0.008059
+            }
+          },
+          "gen": {
+            "token_nll": {
+              "mean": 1.549913,
+              "std": 0.0114
+            },
+            "seq_nll": {
+              "mean": 1.696574,
+              "std": 0.006992
+            }
+          },
+          "macro_token_nll": {
+            "mean": 0.511185,
+            "std": 0.001813
+          },
+          "macro_seq_nll": {
+            "mean": 0.536177,
+            "std": 0.002624
+          }
+        },
+        "bioprobench_test": {
+          "macro_4tasks": {
+            "mean": 0.358861,
+            "std": 0.004596
+          },
+          "pqa": {
+            "mean": 0.578277,
+            "std": 0.009144
+          },
+          "ord": {
+            "mean": 0.432473,
+            "std": 0.019613
+          },
+          "err": {
+            "mean": 0.298335,
+            "std": 0.007151
+          },
+          "gen": {
+            "mean": 0.12636,
+            "std": 0.008058
+          }
+        },
+        "labbench_transfer": {
+          "macro_3families": {
+            "mean": 0.088474,
+            "std": 0.125121
+          },
+          "ProtocolQA": {
+            "mean": 0.12037,
+            "std": 0.170229
+          },
+          "CloningScenarios": {
+            "mean": 0.060606,
+            "std": 0.08571
+          },
+          "SeqQA": {
+            "mean": 0.084444,
+            "std": 0.119422
+          }
+        }
+      },
+      "protocol_pack_tok_norm": {
+        "wall_time_sec": {
+          "mean": 272.4207,
+          "std": 81.155963
+        },
+        "epochs_completed": {
+          "mean": 2.8759,
+          "std": 0.012587
+        },
+        "steps_completed": {
+          "mean": 215.333333,
+          "std": 0.942809
+        },
+        "active_tokens_per_sec": {
+          "mean": 4043.33,
+          "std": 1512.158901
+        },
+        "tok_per_sec_speedup_vs_global_pad": {
+          "mean": 2.861671,
+          "std": 0.011555
+        },
+        "wall_speedup_vs_global_pad": {
+          "mean": 1.000999,
+          "std": 0.001417
+        },
+        "pad_waste_pct": {
+          "mean": 1.969667,
+          "std": 0.174181
+        },
+        "mean_protocols_per_bin": {
+          "mean": 5.614333,
+          "std": 0.003816
+        },
+        "peak_vram_gib": {
+          "mean": 25.054533,
+          "std": 0.011716
+        },
+        "val_nll": {
+          "pqa": {
+            "token_nll": {
+              "mean": 0.075861,
+              "std": 0.004717
+            },
+            "seq_nll": {
+              "mean": 0.076894,
+              "std": 0.005068
+            }
+          },
+          "ord": {
+            "token_nll": {
+              "mean": 0.17568,
+              "std": 0.005712
+            },
+            "seq_nll": {
+              "mean": 0.151141,
+              "std": 0.006018
+            }
+          },
+          "err": {
+            "token_nll": {
+              "mean": 0.263062,
+              "std": 0.012266
+            },
+            "seq_nll": {
+              "mean": 0.238415,
+              "std": 0.015512
+            }
+          },
+          "gen": {
+            "token_nll": {
+              "mean": 1.56134,
+              "std": 0.009878
+            },
+            "seq_nll": {
+              "mean": 1.709923,
+              "std": 0.009254
+            }
+          },
+          "macro_token_nll": {
+            "mean": 0.518986,
+            "std": 0.004979
+          },
+          "macro_seq_nll": {
+            "mean": 0.544093,
+            "std": 0.005539
+          }
+        },
+        "bioprobench_test": {
+          "macro_4tasks": {
+            "mean": 0.365336,
+            "std": 0.015735
+          },
+          "pqa": {
+            "mean": 0.578426,
+            "std": 0.048931
+          },
+          "ord": {
+            "mean": 0.432656,
+            "std": 0.013751
+          },
+          "err": {
+            "mean": 0.327708,
+            "std": 0.013332
+          },
+          "gen": {
+            "mean": 0.122556,
+            "std": 0.003284
+          }
+        },
+        "labbench_transfer": {
+          "macro_3families": {
+            "mean": 0.030696,
+            "std": 0.022367
+          },
+          "ProtocolQA": {
+            "mean": 0.009259,
+            "std": 0.013095
+          },
+          "CloningScenarios": {
+            "mean": 0.060606,
+            "std": 0.024742
+          },
+          "SeqQA": {
+            "mean": 0.022222,
+            "std": 0.031427
+          }
+        }
+      },
+      "protocol_pack_seq_norm": {
+        "wall_time_sec": {
+          "mean": 272.112633,
+          "std": 81.148844
+        },
+        "epochs_completed": {
+          "mean": 2.862567,
+          "std": 0.022697
+        },
+        "steps_completed": {
+          "mean": 214.333333,
+          "std": 1.699673
+        },
+        "active_tokens_per_sec": {
+          "mean": 4025.346667,
+          "std": 1491.924755
+        },
+        "tok_per_sec_speedup_vs_global_pad": {
+          "mean": 2.852156,
+          "std": 0.020461
+        },
+        "wall_speedup_vs_global_pad": {
+          "mean": 1.002265,
+          "std": 0.000552
+        },
+        "pad_waste_pct": {
+          "mean": 1.9725,
+          "std": 0.171565
+        },
+        "mean_protocols_per_bin": {
+          "mean": 5.6126,
+          "std": 0.005305
+        },
+        "peak_vram_gib": {
+          "mean": 25.054533,
+          "std": 0.011716
+        },
+        "val_nll": {
+          "pqa": {
+            "token_nll": {
+              "mean": 0.080086,
+              "std": 0.014196
+            },
+            "seq_nll": {
+              "mean": 0.081027,
+              "std": 0.01405
+            }
+          },
+          "ord": {
+            "token_nll": {
+              "mean": 0.183155,
+              "std": 0.002963
+            },
+            "seq_nll": {
+              "mean": 0.158684,
+              "std": 0.003633
+            }
+          },
+          "err": {
+            "token_nll": {
+              "mean": 0.259796,
+              "std": 0.004609
+            },
+            "seq_nll": {
+              "mean": 0.231802,
+              "std": 0.007111
+            }
+          },
+          "gen": {
+            "token_nll": {
+              "mean": 1.511169,
+              "std": 0.00585
+            },
+            "seq_nll": {
+              "mean": 1.663625,
+              "std": 0.009789
+            }
+          },
+          "macro_token_nll": {
+            "mean": 0.508551,
+            "std": 0.005723
+          },
+          "macro_seq_nll": {
+            "mean": 0.533784,
+            "std": 0.006902
+          }
+        },
+        "bioprobench_test": {
+          "macro_4tasks": {
+            "mean": 0.37415,
+            "std": 0.008914
+          },
+          "pqa": {
+            "mean": 0.568496,
+            "std": 0.009378
+          },
+          "ord": {
+            "mean": 0.446794,
+            "std": 0.003558
+          },
+          "err": {
+            "mean": 0.368116,
+            "std": 0.026253
+          },
+          "gen": {
+            "mean": 0.113195,
+            "std": 0.008103
+          }
+        },
+        "labbench_transfer": {
+          "macro_3families": {
+            "mean": 0.073128,
+            "std": 0.073003
+          },
+          "ProtocolQA": {
+            "mean": 0.077161,
+            "std": 0.096324
+          },
+          "CloningScenarios": {
+            "mean": 0.111111,
+            "std": 0.086892
+          },
+          "SeqQA": {
+            "mean": 0.031111,
+            "std": 0.043998
+          }
+        }
+      }
+    },
+    "iso_wall_budgets_sec": [
+      157.341,
+      329.581,
+      329.236
+    ]
+  },
+  "suite2_operator_sft": {
+    "base_model": {
+      "sft_test_nll": {
+        "overall": {
+          "token_nll": 1.840371,
+          "seq_nll": 1.113595,
+          "n_examples": 200,
+          "completion_tokens": 8003
+        },
+        "by_task": {
+          "protocol2actions": {
+            "token_nll": 2.131428,
+            "seq_nll": 2.349551,
+            "n_examples": 80,
+            "completion_tokens": 6743
+          },
+          "safety_failure": {
+            "token_nll": 0.276508,
+            "seq_nll": 0.276508,
+            "n_examples": 60,
+            "completion_tokens": 900
+          },
+          "outcome": {
+            "token_nll": 0.298771,
+            "seq_nll": 0.298771,
+            "n_examples": 60,
+            "completion_tokens": 360
+          }
+        }
+      },
+      "sft_test_generation": {
+        "protocol2actions": {
+          "n": 80,
+          "json_valid_rate": 0.9875,
+          "reward_mean": 0.0,
+          "schema_valid_pass_rate": 0.0,
+          "ordered_action_f1": 0.0,
+          "ordered_action_score": 0.0
+        },
+        "safety_failure": {
+          "n": 60,
+          "json_valid_rate": 1.0,
+          "reward_mean": 0.733333
+        },
+        "outcome": {
+          "n": 60,
+          "json_valid_rate": 1.0,
+          "reward_mean": 0.616667
+        }
+      },
+      "check_constraints_eval": {
+        "n": 48,
+        "json_valid_rate": 0.4375,
+        "physical_validity_pass_rate": 0.4375,
+        "violation_breakdown": {
+          "schema_or_json": 27,
+          "workspace": 0,
+          "joint_limits": 0,
+          "collision": 0
+        }
+      },
+      "combined_physical_validity_rate": 0.21875
+    },
+    "arms": {
+      "naive_global_pad": {
+        "wall_time_sec": {
+          "mean": 168.855433,
+          "std": 0.054487
+        },
+        "active_tokens_per_sec": {
+          "mean": 2196.91,
+          "std": 0.710915
+        },
+        "tok_per_sec_speedup_vs_global_pad": {
+          "mean": 1.0,
+          "std": 0.0
+        },
+        "pad_waste_pct": {
+          "mean": 69.8112,
+          "std": 0.0
+        },
+        "peak_vram_gib": {
+          "mean": 25.1724,
+          "std": 0.0
+        },
+        "sft_test_token_nll": {
+          "mean": 0.093655,
+          "std": 0.000475
+        },
+        "sft_test_seq_nll": {
+          "mean": 0.099431,
+          "std": 0.004092
+        },
+        "protocol2actions_schema_valid": {
+          "mean": 0.925,
+          "std": 0.0
+        },
+        "protocol2actions_ordered_score": {
+          "mean": 0.857721,
+          "std": 0.00088
+        },
+        "check_constraints_pass_rate": {
+          "mean": 0.006944,
+          "std": 0.009821
+        },
+        "combined_physical_validity_rate": {
+          "mean": 0.465972,
+          "std": 0.004911
+        }
+      },
+      "naive_dynamic_pad": {
+        "wall_time_sec": {
+          "mean": 84.704533,
+          "std": 0.796396
+        },
+        "active_tokens_per_sec": {
+          "mean": 4379.846667,
+          "std": 40.929892
+        },
+        "tok_per_sec_speedup_vs_global_pad": {
+          "mean": 1.993634,
+          "std": 0.01799
+        },
+        "pad_waste_pct": {
+          "mean": 45.362933,
+          "std": 0.427333
+        },
+        "peak_vram_gib": {
+          "mean": 23.8477,
+          "std": 0.0
+        },
+        "sft_test_token_nll": {
+          "mean": 0.095695,
+          "std": 0.000832
+        },
+        "sft_test_seq_nll": {
+          "mean": 0.103201,
+          "std": 0.00338
+        },
+        "protocol2actions_schema_valid": {
+          "mean": 0.925,
+          "std": 0.0
+        },
+        "protocol2actions_ordered_score": {
+          "mean": 0.857998,
+          "std": 0.001067
+        },
+        "check_constraints_pass_rate": {
+          "mean": 0.006944,
+          "std": 0.009821
+        },
+        "combined_physical_validity_rate": {
+          "mean": 0.465972,
+          "std": 0.004911
+        }
+      },
+      "naive_concat_unmasked": {
+        "wall_time_sec": {
+          "mean": 59.103,
+          "std": 0.240063
+        },
+        "active_tokens_per_sec": {
+          "mean": 6276.603333,
+          "std": 25.562309
+        },
+        "tok_per_sec_speedup_vs_global_pad": {
+          "mean": 2.857018,
+          "std": 0.01255
+        },
+        "pad_waste_pct": {
+          "mean": 5.231333,
+          "std": 0.318079
+        },
+        "peak_vram_gib": {
+          "mean": 25.069133,
+          "std": 0.013185
+        },
+        "sft_test_token_nll": {
+          "mean": 0.097437,
+          "std": 0.010729
+        },
+        "sft_test_seq_nll": {
+          "mean": 0.084504,
+          "std": 0.014612
+        },
+        "protocol2actions_schema_valid": {
+          "mean": 0.920833,
+          "std": 0.005893
+        },
+        "protocol2actions_ordered_score": {
+          "mean": 0.790957,
+          "std": 0.054296
+        },
+        "check_constraints_pass_rate": {
+          "mean": 0.006944,
+          "std": 0.009821
+        },
+        "combined_physical_validity_rate": {
+          "mean": 0.463889,
+          "std": 0.006875
+        }
+      },
+      "protocol_pack_tok_norm": {
+        "wall_time_sec": {
+          "mean": 59.737433,
+          "std": 0.275446
+        },
+        "active_tokens_per_sec": {
+          "mean": 6209.976667,
+          "std": 28.725578
+        },
+        "tok_per_sec_speedup_vs_global_pad": {
+          "mean": 2.826691,
+          "std": 0.013991
+        },
+        "pad_waste_pct": {
+          "mean": 5.231333,
+          "std": 0.318079
+        },
+        "peak_vram_gib": {
+          "mean": 25.100067,
+          "std": 0.013408
+        },
+        "sft_test_token_nll": {
+          "mean": 0.094539,
+          "std": 0.002067
+        },
+        "sft_test_seq_nll": {
+          "mean": 0.10193,
+          "std": 0.008293
+        },
+        "protocol2actions_schema_valid": {
+          "mean": 0.925,
+          "std": 0.0
+        },
+        "protocol2actions_ordered_score": {
+          "mean": 0.857734,
+          "std": 0.000713
+        },
+        "check_constraints_pass_rate": {
+          "mean": 0.0,
+          "std": 0.0
+        },
+        "combined_physical_validity_rate": {
+          "mean": 0.4625,
+          "std": 0.0
+        }
+      },
+      "protocol_pack_seq_norm": {
+        "wall_time_sec": {
+          "mean": 60.024533,
+          "std": 0.280367
+        },
+        "active_tokens_per_sec": {
+          "mean": 6180.276667,
+          "std": 28.9631
+        },
+        "tok_per_sec_speedup_vs_global_pad": {
+          "mean": 2.813172,
+          "std": 0.014095
+        },
+        "pad_waste_pct": {
+          "mean": 5.231333,
+          "std": 0.318079
+        },
+        "peak_vram_gib": {
+          "mean": 25.100067,
+          "std": 0.013408
+        },
+        "sft_test_token_nll": {
+          "mean": 0.130536,
+          "std": 0.008031
+        },
+        "sft_test_seq_nll": {
+          "mean": 0.145692,
+          "std": 0.017819
+        },
+        "protocol2actions_schema_valid": {
+          "mean": 0.920833,
+          "std": 0.005893
+        },
+        "protocol2actions_ordered_score": {
+          "mean": 0.684036,
+          "std": 0.224485
+        },
+        "check_constraints_pass_rate": {
+          "mean": 0.0,
+          "std": 0.0
+        },
+        "combined_physical_validity_rate": {
+          "mean": 0.460417,
+          "std": 0.002946
+        }
+      }
+    }
+  },
+  "suite2_bioprobench_dpo": {
+    "arms": {
+      "naive_dynamic_pad": {
+        "wall_time_sec": {
+          "mean": 163.9539,
+          "std": 130.104037
+        },
+        "active_tokens_per_sec": {
+          "mean": 2704.66,
+          "std": 1374.973328
+        },
+        "tok_per_sec_speedup_vs_dynamic_pad": {
+          "mean": 1.0,
+          "std": 0.0
+        },
+        "pad_waste_pct": {
+          "mean": 21.134467,
+          "std": 0.234728
+        },
+        "peak_vram_gib": {
+          "mean": 28.471367,
+          "std": 0.022015
+        },
+        "reference_unchanged_all": true,
+        "val_dpo_loss": {
+          "mean": 0.447918,
+          "std": 0.032617
+        },
+        "val_reward_margin_beta": {
+          "mean": 1.058028,
+          "std": 0.114913
+        },
+        "val_preference_accuracy": {
+          "mean": 0.79375,
+          "std": 0.026517
+        },
+        "val_kl_k3_to_sft": {
+          "mean": 11002.575682,
+          "std": 10188.476297
+        },
+        "bioprobench_test_macro_4tasks": {
+          "mean": 0.36776,
+          "std": 0.01407
+        },
+        "labbench_macro_3families": {
+          "mean": 0.151661,
+          "std": 0.107437
+        }
+      },
+      "naive_concat_unmasked": {
+        "wall_time_sec": {
+          "mean": 99.579,
+          "std": 61.50022
+        },
+        "active_tokens_per_sec": {
+          "mean": 3617.113333,
+          "std": 1554.930656
+        },
+        "tok_per_sec_speedup_vs_dynamic_pad": {
+          "mean": 1.476928,
+          "std": 0.274532
+        },
+        "pad_waste_pct": {
+          "mean": 0.0,
+          "std": 0.0
+        },
+        "peak_vram_gib": {
+          "mean": 17.0724,
+          "std": 0.010677
+        },
+        "reference_unchanged_all": true,
+        "val_dpo_loss": {
+          "mean": 0.526005,
+          "std": 0.001863
+        },
+        "val_reward_margin_beta": {
+          "mean": 0.609134,
+          "std": 0.006529
+        },
+        "val_preference_accuracy": {
+          "mean": 0.7,
+          "std": 0.005103
+        },
+        "val_kl_k3_to_sft": {
+          "mean": 14.28432,
+          "std": 6.088407
+        },
+        "bioprobench_test_macro_4tasks": {
+          "mean": 0.366838,
+          "std": 0.024415
+        },
+        "labbench_macro_3families": {
+          "mean": 0.147374,
+          "std": 0.108687
+        }
+      },
+      "protocol_pack_dpo": {
+        "wall_time_sec": {
+          "mean": 124.9665,
+          "std": 87.173184
+        },
+        "active_tokens_per_sec": {
+          "mean": 3140.29,
+          "std": 1467.003041
+        },
+        "tok_per_sec_speedup_vs_dynamic_pad": {
+          "mean": 1.224669,
+          "std": 0.125131
+        },
+        "pad_waste_pct": {
+          "mean": 0.0,
+          "std": 0.0
+        },
+        "peak_vram_gib": {
+          "mean": 17.664567,
+          "std": 0.087539
+        },
+        "reference_unchanged_all": true,
+        "val_dpo_loss": {
+          "mean": 0.447847,
+          "std": 0.028412
+        },
+        "val_reward_margin_beta": {
+          "mean": 1.049837,
+          "std": 0.100681
+        },
+        "val_preference_accuracy": {
+          "mean": 0.797917,
+          "std": 0.038302
+        },
+        "val_kl_k3_to_sft": {
+          "mean": 8583.287543,
+          "std": 6999.466346
+        },
+        "bioprobench_test_macro_4tasks": {
+          "mean": 0.371182,
+          "std": 0.011782
+        },
+        "labbench_macro_3families": {
+          "mean": 0.155934,
+          "std": 0.112132
+        }
+      },
+      "protocol_pack_seq_norm": {
+        "wall_time_sec": {
+          "mean": 53.443233,
+          "std": 13.997541
+        },
+        "active_tokens_per_sec": {
+          "mean": 5405.15,
+          "std": 1737.427304
+        },
+        "tok_per_sec_speedup_vs_dynamic_pad": {
+          "mean": 4.204071,
+          "std": 4.338956
+        },
+        "pad_waste_pct": {
+          "mean": 0.0,
+          "std": 0.0
+        },
+        "peak_vram_gib": {
+          "mean": 17.664567,
+          "std": 0.087539
+        },
+        "reference_unchanged_all": true,
+        "val_dpo_loss": {
+          "mean": 0.534206,
+          "std": 0.009008
+        },
+        "val_reward_margin_beta": {
+          "mean": 0.420284,
+          "std": 0.029862
+        },
+        "val_preference_accuracy": {
+          "mean": 0.875,
+          "std": 0.005103
+        },
+        "val_kl_k3_to_sft": {
+          "mean": 41290914.409543,
+          "std": 51262814.447754
+        },
+        "bioprobench_test_macro_4tasks": {
+          "mean": 0.359975,
+          "std": 0.00793
+        },
+        "labbench_macro_3families": {
+          "mean": 0.172084,
+          "std": 0.122879
+        }
+      }
+    }
+  },
+  "meta": {
+    "git_commit": "fc956b24f9ff89d164c3a9545d9a627727459562",
+    "git_dirty": true,
+    "utc_timestamp": "2026-11-29T16:27:20+00:00",
+    "data_sha256": {
+      "data/bioprobench/PQA_train.json": "ab1b910c7a954f4021a51b06a91d1ed1f48049a4714f16b0ebc9adcbc66a0eca",
+      "data/bioprobench/ORD_train.json": "bbb3f34aa39e3ae41c6241754d8838a01e64953bc30ee9078d3e880a30105a53",
+      "data/bioprobench/ERR_train.json": "d9179b49110fac4545524c40a4f214e1aa302c7876a94d163051c65faf3b2bb8",
+      "data/bioprobench/GEN_train.json": "dc73bfb6b8997ebae13ccbeb0793f12debbd672a0d6323c5c6737d5f99a44645",
+      "data/v0/tasks/sft_train.jsonl": "d4c907cff29bac65c3f455316d8aa21c9ba2b197968e8f511649af9e7cdbdb77",
+      "data/v0/robot_frames.parquet": "4ae7e55bd8f296f21b4c1278f2b85cc68a6880348822bcac95236de6eb54846f"
+    },
+    "prompt_template_sha256": null,
+    "reward_version": "v3",
+    "sampling": {
+      "seeds": [
+        0,
+        1,
+        2
+      ],
+      "max_seq_len": 1024,
+      "pack_seq_len": 2048
+    },
+    "library_versions": {
+      "python": "3.11.15",
+      "torch": "2.15.0+cpu",
+      "numpy": "2.4.6",
+      "scipy": "1.17.1",
+      "transformers": "5.24.1",
+      "pydantic": "2.14.4",
+      "httpx": "0.29.0",
+      "pyyaml": "6.0.4"
+    },
+    "gpu": "NVIDIA A100-SXM4-40GB",
+    "smoke": false
+  }
+}
