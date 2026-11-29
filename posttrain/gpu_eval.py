@@ -18,13 +18,7 @@ from typing import Any
 
 import torch
 
-from bioenvs import audit as bio_audit
-from bioenvs import make_env
-from bioenvs.calisol import best_constant_train_design_answer, nearest_train_design_answer
 from common.run_meta import sha256_file
-from labeval.data import load as load_labbench
-from labeval.run import build_prompt as build_labbench_prompt
-from labeval.run import parse as parse_labbench_choice
 from posttrain.batching import trainable_count
 from posttrain.hacking_checks import run_detectors
 from posttrain.rl_common import batched_greedy_generate
@@ -178,6 +172,8 @@ def evaluate_bioprobench_test(
     seed: int = 0,
 ) -> dict[str, Any]:
     """Evaluate a frozen model on held-out BioProBench `test` tasks (`PQA`, `ORD`, `ERR`)."""
+    from bioenvs import make_env
+
     per_task: dict[str, dict[str, Any]] = {}
     detector_rollouts: list[dict[str, Any]] = []
 
@@ -272,6 +268,10 @@ def evaluate_labbench_transfer(
     seed: int = 0,
 ) -> dict[str, Any]:
     """Zero-shot transfer evaluation on public LAB-Bench (`ProtocolQA` + `CloningScenarios`)."""
+    from labeval.data import load as load_labbench
+    from labeval.run import build_prompt as build_labbench_prompt
+    from labeval.run import parse as parse_labbench_choice
+
     items = load_labbench(seed=seed, families=list(families), limit_per_subset=limit_per_subset)
     raw_prompts = [str(build_labbench_prompt(it)) for it in items]
     prompts = [
@@ -362,6 +362,8 @@ def evaluate_calisol_zero_doi_test(
 ) -> dict[str, Any]:
     """Evaluate a checkpoint on zero-DOI-leakage CALiSol-23 `test` vs lookup/constant baselines."""
     import json
+    from bioenvs import make_env
+    from bioenvs.calisol import best_constant_train_design_answer, nearest_train_design_answer
 
     d_env = make_env("calisol_design", split="test", seed=seed)
     nd = min(int(n_design), len(d_env))
@@ -494,6 +496,8 @@ def evaluate_calisol_zero_doi_test(
 
 def run_bioenvs_audit_snapshot(*, n: int = 200) -> dict[str, Any]:
     """Execute `bioenvs.audit` exploit checks and verify `configs/audit_thresholds.yaml`."""
+    from bioenvs import audit as bio_audit
+
     scores = bio_audit.audit(n=n, split="test")
     thresholds = bio_audit.load_thresholds()
     violations = bio_audit.check_thresholds(scores, thresholds)
