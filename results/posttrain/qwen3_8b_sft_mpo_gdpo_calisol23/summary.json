@@ -1,0 +1,136 @@
+{
+  "corpus": "calisol23",
+  "model_name": "Qwen/Qwen3-8B",
+  "pipeline": "SFT -> MPO -> GDPO (sequential, branch_from_sft=False)",
+  "status": "hoffman2_gpu_bf16",
+  "gpu_results": "COMPLETED",
+  "seeds": [
+    0,
+    1,
+    2
+  ],
+  "split_signature": "0061e119b7e1651a",
+  "all_handoff_invariants_verified": true,
+  "training_metrics": {
+    "sft_final_loss": {
+      "mean": 0.202799,
+      "std": 0.00166
+    },
+    "mpo_final_loss": {
+      "mean": 0.029134,
+      "std": 0.002072
+    },
+    "mpo_final_kl_to_sft": {
+      "mean": 0.02417,
+      "std": 0.001212
+    },
+    "gdpo_final_kl_to_sft": {
+      "mean": 0.074056,
+      "std": 0.019959
+    }
+  },
+  "evaluation": {
+    "base": {
+      "calisol_design_test": 0.089448,
+      "calisol_predict_test": 0.299175,
+      "macro_test": 0.194311
+    },
+    "stages": {
+      "sft": {
+        "calisol_design_test": {
+          "mean": 0.078576,
+          "std": 0.021441
+        },
+        "calisol_predict_test": {
+          "mean": 0.172126,
+          "std": 0.04037
+        },
+        "macro_test": {
+          "mean": 0.125351,
+          "std": 0.025225
+        }
+      },
+      "mpo": {
+        "calisol_design_test": {
+          "mean": 0.084149,
+          "std": 0.011894
+        },
+        "calisol_predict_test": {
+          "mean": 0.254295,
+          "std": 0.037601
+        },
+        "macro_test": {
+          "mean": 0.169222,
+          "std": 0.017102
+        }
+      },
+      "gdpo": {
+        "calisol_design_test": {
+          "mean": 0.085958,
+          "std": 8.7e-05
+        },
+        "calisol_predict_test": {
+          "mean": 0.363687,
+          "std": 0.040325
+        },
+        "macro_test": {
+          "mean": 0.224822,
+          "std": 0.020167
+        }
+      }
+    },
+    "lookup_and_constant_baselines": {
+      "design_best_constant_train": 0.069939,
+      "design_nearest_train_record": 0.085996,
+      "design_oracle": 0.989797,
+      "predict_constant_k5_sigma2": 0.356414,
+      "predict_oracle": 1.0
+    },
+    "gdpo_vs_best_constant_train": 0.016019,
+    "gdpo_vs_nearest_train_record": -3.8e-05,
+    "gdpo_predict_vs_constant_k5_sigma2": 0.007273
+  },
+  "bioenvs_audit_passed": true,
+  "hardware": {
+    "cuda_available": true,
+    "gpu_count": 1,
+    "primary_gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
+    "primary_vram_gib": 94.97,
+    "devices": [
+      {
+        "index": 0,
+        "name": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
+        "total_memory_gib": 94.97,
+        "compute_capability": "12.0"
+      }
+    ],
+    "cuda_runtime_version": "12.8",
+    "torch_version": "2.11.0+cu128",
+    "slurm_job_id": "3389969",
+    "slurm_nodelist": "g34"
+  },
+  "hardware_recipe_note": "Executed on Hoffman2 1x NVIDIA RTX PRO 6000 Blackwell Server Edition (94.97 GiB VRAM) using TorchLocalEngine BF16 + LoRA (r=16, alpha=32) + gradient checkpointing under pi_shared24 4-GPU user cap, rather than the 8xA100 Ray/vLLM node_8xa100_colocated cluster profile.",
+  "meta": {
+    "git_commit": "8dd44de21ae6513f1503eb16dacccacd51e2ff03",
+    "git_dirty": true,
+    "utc_timestamp": "2026-11-28T23:56:28+00:00",
+    "data_sha256": {},
+    "prompt_template_sha256": null,
+    "reward_version": "v2",
+    "sampling": {},
+    "library_versions": {
+      "python": "3.11.18",
+      "torch": "2.11.0+cu128",
+      "numpy": "2.2.6",
+      "scipy": "1.17.1",
+      "transformers": "5.24.1",
+      "pydantic": "2.14.4",
+      "httpx": "0.29.0",
+      "pyyaml": "6.0.4"
+    },
+    "corpus": "calisol23",
+    "gpu_results": "COMPLETED",
+    "primary_gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
+    "gpu_count": 1
+  }
+}

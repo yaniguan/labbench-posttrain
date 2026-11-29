@@ -346,3 +346,96 @@ def test_sequential_sft_mpo_gdpo_handoffs_and_calisol_channel_isolation(tmp_path
             "--hardware", "node_8xa100_colocated",
             "--dry-run",
         ])
+
+
+def test_bioprobench_unified_posttrain_channels_microbatch_parity_and_seq_runner(tmp_path: Path) -> None:
+    """#18, #49: Verify unified BioProBench GDPO channels, exact micro-batch gradients, and sequential smoke runner."""
+    from labpt_nemo_rl.envs.bioprobench_env import BioProBenchEnv
+    from posttrain.batching import clone_frozen
+    from posttrain.grpo import train_grpo
+    from posttrain.rewards import RewardOutput
+    from posttrain.tiny import build_tiny_lm
+    from scripts.posttrain.run_qwen3_8b_sequential_3seeds import main as seq_runner_main
+
+    # 1. BioProBenchEnv.posttrain_reward_fn emits unified 3-channel GDPO keys across PQA, ORD, ERR
+    bio_env = BioProBenchEnv({"tasks": ["pqa", "ord", "err"], "split": "train", "channel_schema": "unified"}, max_items_per_task=2)
+    bio_rows = bio_env.build_dataset(n_per_task=1, include_counterfactuals=False)
+    rf = bio_env.posttrain_reward_fn()
+    for row in bio_rows:
+        rew = rf(row["prompt"], "[ANSWER_START]True[ANSWER_END]", row)
+        assert set(rew.gdpo_channels().keys()) == {"reward/accuracy", "reward/structure", "reward/precision"}
+
+    # 2. Sequential SFT -> MPO -> GDPO on BioProBench chains MPO -> GDPO and pins SFT anchor
+    bio_seq = PostTrainPipeline.from_methods(
+        ["sft", "mpo", "gdpo"],
+        corpus="bioprobench",
+        smoke=True,
+        branch_from_sft=False,
+    ).run(output_dir=tmp_path / "bio_seq")
+    assert bio_seq.artifacts["mpo"].metrics["upstream_stage"] == "sft"
+    assert bio_seq.artifacts["grpo"].metrics["upstream_stage"] == "mpo"
+    assert bio_seq.artifacts["grpo"].sft_anchor_path == bio_seq.artifacts["sft"].sft_anchor_path
+    assert bio_seq.artifacts["grpo"].metrics["sft_anchor_unchanged"] is True
+
+    # 3. Exact loss & weight-update parity between full-batch and micro_batch_size=2 for both GDPO and GSPO
+    def _var_reward(prompt: str, completion: str, meta: dict[str, Any]) -> RewardOutput:
+        val = 1.0 if (sum(ord(c) for c in (completion or "a")) % 2 == 0) else 0.0
+        return RewardOutput(value=val, components={"reward/a": val, "reward/b": 0.5 * val})
+
+    prompts = [{"prompt": "Mix reagent A"}, {"prompt": "Heat tube B"}]
+    for seq_ratios in (False, True):
+        m_full, tok = build_tiny_lm(seed=11)
+        m_mb = clone_frozen(m_full)
+        for p in m_mb.parameters():
+            p.requires_grad_(True)
+        ref = clone_frozen(m_full)
+
+        r_full = train_grpo(
+            prompts,
+            _var_reward,
+            model=m_full,
+            tokenizer=tok,
+            reference=ref,
+            sft_anchor=ref,
+            steps=1,
+            group_size=4,
+            max_new_tokens=5,
+            advantage_mode="gspo" if seq_ratios else "gdpo",
+            sequence_level_ratios=seq_ratios,
+            token_level=not seq_ratios,
+            entropy_coef=0.01,
+            micro_batch_size=None,
+            seed=11,
+        )
+        r_mb = train_grpo(
+            prompts,
+            _var_reward,
+            model=m_mb,
+            tokenizer=tok,
+            reference=ref,
+            sft_anchor=ref,
+            steps=1,
+            group_size=4,
+            max_new_tokens=5,
+            advantage_mode="gspo" if seq_ratios else "gdpo",
+            sequence_level_ratios=seq_ratios,
+            token_level=not seq_ratios,
+            entropy_coef=0.01,
+            micro_batch_size=2,
+            seed=11,
+        )
+        assert r_full["final_loss"] == pytest.approx(r_mb["final_loss"], abs=1e-5)
+        for k, v in m_full.state_dict().items():
+            torch.testing.assert_close(v, m_mb.state_dict()[k], atol=1e-5, rtol=1e-4)
+
+    # 4. End-to-end 3-seed sequential runner smoke test on both calisol23 and bioprobench
+    seq_out = seq_runner_main([
+        "--smoke",
+        "--corpus", "both",
+        "--seeds", "0",
+        "--out-dir", str(tmp_path / "runner_smoke"),
+    ])
+    assert seq_out["calisol23"]["all_handoff_invariants_verified"] is True
+    assert seq_out["bioprobench"]["all_handoff_invariants_verified"] is True
+    assert (tmp_path / "runner_smoke" / "smoke_calisol23" / "seed_0" / "lineage_manifest.json").is_file()
+    assert (tmp_path / "runner_smoke" / "smoke_bioprobench" / "seed_0" / "lineage_manifest.json").is_file()

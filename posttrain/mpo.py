@@ -214,7 +214,8 @@ def train_mpo(
     if reference is None:
         reference = clone_frozen(model)
     ref_before = snapshot_state(reference)
-    opt = torch.optim.AdamW(model.parameters(), lr=lr)
+    trainable_params = [p for p in model.parameters() if p.requires_grad]
+    opt = torch.optim.AdamW(trainable_params or list(model.parameters()), lr=lr)
     logger = logger or StepLogger()
     losses: list[float] = []
     shift_history: list[float] = [float(reward_shift)]

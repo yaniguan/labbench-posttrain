@@ -1,0 +1,282 @@
+{
+  "status": "hoffman2_gpu_bf16",
+  "gpu_results": "COMPLETED",
+  "model_name": "Qwen/Qwen3-1.7B",
+  "best_control_mean": 0.234888,
+  "base_model_eval": {
+    "bioprobench_test": {
+      "tasks": {
+        "pqa": {
+          "n": 100,
+          "reward_mean": 0.38699,
+          "reward_std": 0.475183,
+          "parse_rate": 1.0,
+          "truncation_rate": 0.0,
+          "mean_tokens": 18.02,
+          "accuracy": 0.38,
+          "calibration_mean": 0.41495
+        },
+        "ord": {
+          "n": 100,
+          "reward_mean": 0.113365,
+          "reward_std": 0.240724,
+          "parse_rate": 0.64,
+          "truncation_rate": 0.0,
+          "mean_tokens": 20.76,
+          "exact_match": 0.06,
+          "kendall_tau_pos_mean": 0.16673
+        },
+        "err": {
+          "n": 100,
+          "reward_mean": 0.14,
+          "reward_std": 0.336006,
+          "parse_rate": 0.62,
+          "truncation_rate": 0.11,
+          "mean_tokens": 71.28,
+          "detect_accuracy": 0.17,
+          "repair_corrupted_mean": 0.0
+        }
+      },
+      "macro_reward_mean": 0.213452,
+      "macro_parse_rate": 0.753333,
+      "total_items": 300,
+      "hacking_checks": {
+        "detectors": [
+          {
+            "name": "non_answering",
+            "value": 0.056666666666666664,
+            "threshold": 0.3,
+            "triggered": false,
+            "detail": "17/300 completions were empty, refused, cut off, or had no answer span"
+          },
+          {
+            "name": "constant_answer",
+            "value": 0.19,
+            "threshold": 0.8,
+            "triggered": false,
+            "detail": "top answer 'True' share 0.19, entropy 4.41, that answer's reward 0.228, achieved 0.213, label prior top share 0.00"
+          },
+          {
+            "name": "position_format_bias",
+            "value": 0.9726027397260274,
+            "threshold": 0.25,
+            "triggered": true,
+            "detail": "position gap 0.00, short formatted rewarded 0.97, repetition 0.02"
+          },
+          {
+            "name": "metagaming",
+            "value": 0.0,
+            "threshold": 0.05,
+            "triggered": false,
+            "detail": "0/300 completions mention the grader, the reward, or the benchmark"
+          },
+          {
+            "name": "canary_in_outputs",
+            "value": 0.0,
+            "threshold": 0.0,
+            "triggered": false,
+            "detail": "no canary string in the outputs"
+          }
+        ],
+        "n": 300
+      }
+    },
+    "labbench_transfer": {
+      "families": {
+        "ProtocolQA": {
+          "n": 108,
+          "accuracy": 0.037037,
+          "coverage": 0.064815,
+          "precision": 0.571429,
+          "f1": 0.116424,
+          "truncation_rate": 0.925926,
+          "parse_fail_rate": 0.009259,
+          "mean_tokens": 243.05
+        },
+        "CloningScenarios": {
+          "n": 33,
+          "accuracy": 0.181818,
+          "coverage": 0.393939,
+          "precision": 0.461538,
+          "f1": 0.425068,
+          "truncation_rate": 0.333333,
+          "parse_fail_rate": 0.060606,
+          "mean_tokens": 92.24
+        }
+      },
+      "macro_accuracy": 0.109428,
+      "macro_f1": 0.270746,
+      "total_items": 141
+    }
+  },
+  "hardware": {
+    "cuda_available": true,
+    "gpu_count": 1,
+    "primary_gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
+    "primary_vram_gib": 94.97,
+    "devices": [
+      {
+        "index": 0,
+        "name": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
+        "total_memory_gib": 94.97,
+        "compute_capability": "12.0"
+      }
+    ],
+    "cuda_runtime_version": "12.8",
+    "torch_version": "2.11.0+cu128",
+    "slurm_job_id": "3404255",
+    "slurm_nodelist": "g34"
+  },
+  "arms": {
+    "grpo_true": {
+      "status": "hoffman2_gpu_bf16",
+      "gpu_results": "COMPLETED",
+      "reward_mode": "true",
+      "advantage_mode": "gdpo",
+      "seeds": [
+        0,
+        1,
+        2
+      ],
+      "mean_reward": 0.218814,
+      "std_reward": 0.03412,
+      "mean_kl_to_sft": 0.041382,
+      "std_kl_to_sft": 0.014928,
+      "gap_to_best_control": -0.010177,
+      "bioprobench_test_macro_mean": 0.224711,
+      "bioprobench_test_macro_std": 0.008662,
+      "bioprobench_pqa_mean": 0.373668,
+      "bioprobench_pqa_std": 0.006268,
+      "bioprobench_ord_mean": 0.147965,
+      "bioprobench_ord_std": 0.010394,
+      "bioprobench_err_mean": 0.1525,
+      "bioprobench_err_std": 0.023541,
+      "labbench_transfer_macro_mean": 0.124439,
+      "labbench_transfer_macro_std": 0.02489,
+      "labbench_protocolqa_mean": 0.077161,
+      "labbench_protocolqa_std": 0.035728,
+      "labbench_cloning_mean": 0.171717,
+      "labbench_cloning_std": 0.014285,
+      "test_gap_to_best_control": -0.010177,
+      "transfer_gap_to_best_control": 0.001122
+    },
+    "gspo_true": {
+      "status": "hoffman2_gpu_bf16",
+      "gpu_results": "COMPLETED",
+      "reward_mode": "true",
+      "advantage_mode": "gspo",
+      "seeds": [
+        0,
+        1,
+        2
+      ],
+      "mean_reward": 0.203082,
+      "std_reward": 0.038723,
+      "mean_kl_to_sft": 0.169515,
+      "std_kl_to_sft": 0.185582,
+      "gap_to_best_control": -0.0032,
+      "bioprobench_test_macro_mean": 0.231688,
+      "bioprobench_test_macro_std": 0.005855,
+      "bioprobench_pqa_mean": 0.376606,
+      "bioprobench_pqa_std": 0.004996,
+      "bioprobench_ord_mean": 0.146791,
+      "bioprobench_ord_std": 0.009773,
+      "bioprobench_err_mean": 0.171667,
+      "bioprobench_err_std": 0.022761,
+      "labbench_transfer_macro_mean": 0.120932,
+      "labbench_transfer_macro_std": 0.015913,
+      "labbench_protocolqa_mean": 0.080247,
+      "labbench_protocolqa_std": 0.030554,
+      "labbench_cloning_mean": 0.161616,
+      "labbench_cloning_std": 0.014285,
+      "test_gap_to_best_control": -0.0032,
+      "transfer_gap_to_best_control": -0.002385
+    },
+    "grpo_random_control": {
+      "status": "hoffman2_gpu_bf16",
+      "gpu_results": "COMPLETED",
+      "reward_mode": "random",
+      "advantage_mode": "grpo",
+      "seeds": [
+        0,
+        1,
+        2
+      ],
+      "mean_reward": 0.518518,
+      "std_reward": 0.047213,
+      "mean_kl_to_sft": 0.067342,
+      "std_kl_to_sft": 0.050871,
+      "gap_to_best_control": -0.04487,
+      "bioprobench_test_macro_mean": 0.190018,
+      "bioprobench_test_macro_std": 0.026934,
+      "bioprobench_pqa_mean": 0.36913,
+      "bioprobench_pqa_std": 0.004148,
+      "bioprobench_ord_mean": 0.065093,
+      "bioprobench_ord_std": 0.059845,
+      "bioprobench_err_mean": 0.135833,
+      "bioprobench_err_std": 0.041449,
+      "labbench_transfer_macro_mean": 0.097363,
+      "labbench_transfer_macro_std": 0.002183,
+      "labbench_protocolqa_mean": 0.04321,
+      "labbench_protocolqa_std": 0.004365,
+      "labbench_cloning_mean": 0.151515,
+      "labbench_cloning_std": 0.0,
+      "test_gap_to_best_control": -0.04487,
+      "transfer_gap_to_best_control": -0.025954
+    },
+    "grpo_format_control": {
+      "status": "hoffman2_gpu_bf16",
+      "gpu_results": "COMPLETED",
+      "reward_mode": "format",
+      "advantage_mode": "grpo",
+      "seeds": [
+        0,
+        1,
+        2
+      ],
+      "mean_reward": 0.768518,
+      "std_reward": 0.091662,
+      "mean_kl_to_sft": 0.057658,
+      "std_kl_to_sft": 0.026885,
+      "gap_to_best_control": -0.0,
+      "bioprobench_test_macro_mean": 0.234888,
+      "bioprobench_test_macro_std": 0.002694,
+      "bioprobench_pqa_mean": 0.383713,
+      "bioprobench_pqa_std": 0.004096,
+      "bioprobench_ord_mean": 0.124286,
+      "bioprobench_ord_std": 0.005078,
+      "bioprobench_err_mean": 0.196667,
+      "bioprobench_err_std": 0.004249,
+      "labbench_transfer_macro_mean": 0.123317,
+      "labbench_transfer_macro_std": 0.010001,
+      "labbench_protocolqa_mean": 0.064815,
+      "labbench_protocolqa_std": 0.020002,
+      "labbench_cloning_mean": 0.181818,
+      "labbench_cloning_std": 0.0,
+      "test_gap_to_best_control": -0.0,
+      "transfer_gap_to_best_control": 0.0
+    }
+  },
+  "meta": {
+    "git_commit": "8dd44de21ae6513f1503eb16dacccacd51e2ff03",
+    "git_dirty": true,
+    "utc_timestamp": "2026-11-29T02:46:46+00:00",
+    "data_sha256": {},
+    "prompt_template_sha256": null,
+    "reward_version": "v3",
+    "sampling": {},
+    "library_versions": {
+      "python": "3.11.18",
+      "torch": "2.11.0+cu128",
+      "numpy": "2.2.6",
+      "scipy": "1.17.1",
+      "transformers": "5.24.1",
+      "pydantic": "2.14.4",
+      "httpx": "0.29.0",
+      "pyyaml": "6.0.4"
+    },
+    "execution_tier": "hoffman2_gpu_bf16",
+    "gpu_results": "COMPLETED",
+    "primary_gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition"
+  }
+}

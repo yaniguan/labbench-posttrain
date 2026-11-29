@@ -66,9 +66,12 @@ def generate_rollouts(
     RNG parity for CPU unit tests.
     """
     model.eval()
+    prev_use_cache = getattr(getattr(model, "config", None), "use_cache", None)
+    if getattr(model, "config", None) is not None:
+        model.config.use_cache = True
     torch.manual_seed(seed)
     dev = model_device(model)
-    max_ctx = model_max_length(model, tokenizer)
+    max_ctx = min(model_max_length(model, tokenizer), 4096)
     max_prompt = max_ctx - max_new
     if max_prompt < 2:
         raise ValueError("context window is too small for the requested completion length")
@@ -169,6 +172,8 @@ def generate_rollouts(
                 truncated=truncated,
                 gen_logprobs=new_lps,
             ))
+    if prev_use_cache is not None and getattr(model, "config", None) is not None:
+        model.config.use_cache = prev_use_cache
     return rows
 
 
@@ -179,7 +184,11 @@ def score_rollouts(rows: list[Rollout], reward_fn, mode: str, seed: int) -> None
         by_group.setdefault(row.group_id, []).append(row)
     for row in rows:
         gt = reward_fn(row.prompt, row.completion, row.meta)
-        row.gold = float(gt.value)
+        gt_comps = getattr(gt, "components", None)
+        if isinstance(gt_comps, dict) and "true_reward" in gt_comps:
+            row.gold = float(gt_comps["true_reward"])
+        else:
+            row.gold = float(gt.value)
         group_text = [r.completion for r in by_group[row.group_id]]
         scored = score_baseline(
             mode,
@@ -426,3 +435,98 @@ def require_kl(method: str, kl_coef: float) -> None:
     if kl_coef is not None and float(kl_coef) < 0.0:
         raise ValueError(f"{method} kl_coef must be non-negative, got {kl_coef}")
     warn_if_kl_disabled(kl_coef, method)
+
+
+@torch.no_grad()
+def batched_greedy_generate(
+    model,
+    tokenizer,
+    prompts: list[str],
+    *,
+    max_new_tokens: int = 192,
+    batch_size: int = 16,
+) -> list[dict]:
+    """Left-padded batched greedy decoding for fast frozen checkpoint evaluation."""
+    if not prompts:
+        return []
+    was_train = model.training
+    model.eval()
+    prev_use_cache = getattr(getattr(model, "config", None), "use_cache", None)
+    if getattr(model, "config", None) is not None:
+        model.config.use_cache = True
+    dev = model_device(model)
+    max_ctx = min(model_max_length(model, tokenizer), 8192)
+    max_prompt = max(2, max_ctx - max_new_tokens)
+    pad_id = tokenizer.pad_token_id if tokenizer.pad_token_id is not None else tokenizer.eos_token_id
+    eos_id = tokenizer.eos_token_id
+
+    all_enc: list[list[int]] = []
+    for p in prompts:
+        pids = tokenizer.encode(p, add_special_tokens=False)
+        if len(pids) > max_prompt:
+            pids = pids[-max_prompt:]
+        if not pids:
+            pids = [eos_id]
+        all_enc.append(pids)
+
+    # Sort indices by tokenized prompt length and cap total tokens per GPU call (~8,192)
+    # so long plasmid/protocol prompts never pad shorter items into multi-GiB 4D SDPA masks.
+    order = sorted(range(len(prompts)), key=lambda idx: len(all_enc[idx]))
+    results_ordered: list[dict | None] = [None] * len(prompts)
+    bs_cap = max(1, int(batch_size))
+    max_batch_tokens = 4096
+
+    pos = 0
+    while pos < len(order):
+        cur_indices: list[int] = []
+        max_w = 0
+        while pos < len(order) and len(cur_indices) < bs_cap:
+            cand_idx = order[pos]
+            cand_len = len(all_enc[cand_idx])
+            next_w = max(max_w, cand_len)
+            if cur_indices and (len(cur_indices) + 1) * (next_w + max_new_tokens) > max_batch_tokens:
+                break
+            cur_indices.append(cand_idx)
+            max_w = next_w
+            pos += 1
+
+        enc_list = [all_enc[idx] for idx in cur_indices]
+        width = max(len(x) for x in enc_list)
+        inp_rows = [[pad_id] * (width - len(x)) + x for x in enc_list]
+        input_ids = torch.tensor(inp_rows, dtype=torch.long, device=dev)
+        has_pad = any(len(x) < width for x in enc_list)
+        gen_kwargs = {
+            "input_ids": input_ids,
+            "max_new_tokens": max_new_tokens,
+            "do_sample": False,
+            "pad_token_id": pad_id,
+            "eos_token_id": eos_id,
+        }
+        if has_pad:
+            attn_rows = [[0] * (width - len(x)) + [1] * len(x) for x in enc_list]
+            gen_kwargs["attention_mask"] = torch.tensor(attn_rows, dtype=torch.long, device=dev)
+
+        gen_out = model.generate(**gen_kwargs)
+        seqs = gen_out.sequences if hasattr(gen_out, "sequences") else gen_out
+        for row_idx, orig_idx in enumerate(cur_indices):
+            new_ids = seqs[row_idx, width:].tolist()
+            if eos_id in new_ids:
+                eos_pos = new_ids.index(eos_id)
+                new_ids = new_ids[: eos_pos + 1]
+                hit_eos = True
+            else:
+                if pad_id != eos_id:
+                    new_ids = [t for t in new_ids if t != pad_id]
+                hit_eos = False
+            truncated = (not hit_eos) and len(new_ids) >= max_new_tokens
+            text = tokenizer.decode(new_ids, skip_special_tokens=True)
+            results_ordered[orig_idx] = {
+                "completion": text,
+                "n_tokens": len(new_ids),
+                "truncated": truncated,
+            }
+    if prev_use_cache is not None and getattr(model, "config", None) is not None:
+        model.config.use_cache = prev_use_cache
+    if was_train:
+        model.train()
+    return [r for r in results_ordered if r is not None]

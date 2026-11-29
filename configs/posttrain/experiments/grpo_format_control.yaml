@@ -1,5 +1,5 @@
 # Experiment Arm 4 (#18): Spurious-reward control — GRPO with format-only reward ([ANSWER_START]...[ANSWER_END]), KL anchor on.
-# GPU results: PENDING (not run on A100 yet).
+# Hoffman2 GPU results: COMPLETED on 1x NVIDIA RTX PRO 6000 Blackwell Server Edition (94.97 GiB); see results/posttrain/exp18_summary.md.
 arm: grpo_format_control
 method: grpo
 advantage_mode: grpo
@@ -22,10 +22,10 @@ token_level_loss: true
 eps_low: 0.2
 eps_high: 0.28
 rollout_budget:
-  total_steps: 200
-  prompts_per_step: 16
-  group_size: 8
-  max_new_tokens: 1024
+  total_steps: 30
+  prompts_per_step: 6
+  group_size: 6
+  max_new_tokens: 192
 recipe:
   algo: gdpo_multireward
   domain: bioenvs_pqa_ord_err

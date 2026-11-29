@@ -1,0 +1,178 @@
+{
+  "corpus": "bioprobench",
+  "model_name": "Qwen/Qwen3-8B",
+  "pipeline": "SFT -> MPO -> GDPO (sequential, branch_from_sft=False)",
+  "status": "hoffman2_gpu_bf16",
+  "gpu_results": "COMPLETED",
+  "seeds": [
+    0,
+    1,
+    2
+  ],
+  "split_signature": "d82d270d26430a57",
+  "all_handoff_invariants_verified": true,
+  "training_metrics": {
+    "sft_final_loss": {
+      "mean": 0.146322,
+      "std": 0.043265
+    },
+    "mpo_final_loss": {
+      "mean": 0.02946,
+      "std": 0.009446
+    },
+    "mpo_final_kl_to_sft": {
+      "mean": 0.021322,
+      "std": 0.014104
+    },
+    "gdpo_final_kl_to_sft": {
+      "mean": 0.050924,
+      "std": 0.055326
+    }
+  },
+  "evaluation": {
+    "base": {
+      "bioprobench_test_macro": 0.408161,
+      "pqa_test": 0.542954,
+      "ord_test": 0.378659,
+      "err_test": 0.30287,
+      "labbench_transfer_macro": 0.004629,
+      "labbench_protocolqa": 0.009259,
+      "labbench_cloning": 0.0
+    },
+    "stages": {
+      "sft": {
+        "bioprobench_test_macro": {
+          "mean": 0.460167,
+          "std": 0.008855
+        },
+        "pqa_test": {
+          "mean": 0.518764,
+          "std": 0.018755
+        },
+        "ord_test": {
+          "mean": 0.52099,
+          "std": 0.02347
+        },
+        "err_test": {
+          "mean": 0.340746,
+          "std": 0.004396
+        },
+        "labbench_transfer_macro": {
+          "mean": 0.330247,
+          "std": 0.012679
+        },
+        "labbench_protocolqa": {
+          "mean": 0.438271,
+          "std": 0.008729
+        },
+        "labbench_cloning": {
+          "mean": 0.222222,
+          "std": 0.02857
+        }
+      },
+      "mpo": {
+        "bioprobench_test_macro": {
+          "mean": 0.465561,
+          "std": 0.010774
+        },
+        "pqa_test": {
+          "mean": 0.528711,
+          "std": 0.009378
+        },
+        "ord_test": {
+          "mean": 0.518618,
+          "std": 0.009154
+        },
+        "err_test": {
+          "mean": 0.349354,
+          "std": 0.016549
+        },
+        "labbench_transfer_macro": {
+          "mean": 0.271184,
+          "std": 0.03218
+        },
+        "labbench_protocolqa": {
+          "mean": 0.330247,
+          "std": 0.061108
+        },
+        "labbench_cloning": {
+          "mean": 0.212121,
+          "std": 0.107849
+        }
+      },
+      "gdpo": {
+        "bioprobench_test_macro": {
+          "mean": 0.478605,
+          "std": 0.007055
+        },
+        "pqa_test": {
+          "mean": 0.52208,
+          "std": 0.029281
+        },
+        "ord_test": {
+          "mean": 0.546773,
+          "std": 0.021383
+        },
+        "err_test": {
+          "mean": 0.366963,
+          "std": 0.005716
+        },
+        "labbench_transfer_macro": {
+          "mean": 0.345538,
+          "std": 0.006271
+        },
+        "labbench_protocolqa": {
+          "mean": 0.398148,
+          "std": 0.022681
+        },
+        "labbench_cloning": {
+          "mean": 0.292929,
+          "std": 0.014285
+        }
+      }
+    }
+  },
+  "bioenvs_audit_passed": true,
+  "hardware": {
+    "cuda_available": true,
+    "gpu_count": 1,
+    "primary_gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
+    "primary_vram_gib": 94.97,
+    "devices": [
+      {
+        "index": 0,
+        "name": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
+        "total_memory_gib": 94.97,
+        "compute_capability": "12.0"
+      }
+    ],
+    "cuda_runtime_version": "12.8",
+    "torch_version": "2.11.0+cu128",
+    "slurm_job_id": "3393770",
+    "slurm_nodelist": "g34"
+  },
+  "hardware_recipe_note": "Executed on Hoffman2 1x NVIDIA RTX PRO 6000 Blackwell Server Edition (94.97 GiB VRAM) using TorchLocalEngine BF16 + LoRA (r=16, alpha=32) + gradient checkpointing under pi_shared24 4-GPU user cap, rather than the 8xA100 Ray/vLLM node_8xa100_colocated cluster profile.",
+  "meta": {
+    "git_commit": "8dd44de21ae6513f1503eb16dacccacd51e2ff03",
+    "git_dirty": true,
+    "utc_timestamp": "2026-11-29T00:59:17+00:00",
+    "data_sha256": {},
+    "prompt_template_sha256": null,
+    "reward_version": "v3",
+    "sampling": {},
+    "library_versions": {
+      "python": "3.11.18",
+      "torch": "2.11.0+cu128",
+      "numpy": "2.2.6",
+      "scipy": "1.17.1",
+      "transformers": "5.24.1",
+      "pydantic": "2.14.4",
+      "httpx": "0.29.0",
+      "pyyaml": "6.0.4"
+    },
+    "corpus": "bioprobench",
+    "gpu_results": "COMPLETED",
+    "primary_gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
+    "gpu_count": 1
+  }
+}

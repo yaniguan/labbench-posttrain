@@ -93,9 +93,9 @@ Baseline mean reward on 100 test prompts, greedy:
 
 - At 4 samples per prompt, 84 to 90% of PQA and GEN prompts have reward variance. Only 8 to 34% of ORD and ERR prompts do. Those two need bigger groups or filtering.
 - Spurious rewards (Shao et al., 2026): random rewards raised MATH-500 by 21.4 points on Qwen2.5-Math-7B, against 29.1 for ground truth. They did not help Llama or OLMo. So a gain from training needs a control to compare with.
-- Each env has `reward_mode`: true, random, format, incorrect (a plausible wrong label). Nothing was trained with them.
+- Each env has `reward_mode`: true, random, format, incorrect (a plausible wrong label). Controlled 3-seed `Qwen/Qwen3-1.7B` runs across `true`, `random`, and `format` modes were executed on UCLA Hoffman2 (`#18`; see Section 4b and [`results/posttrain/exp18_summary.md`](../results/posttrain/exp18_summary.md)).
 - `python -m bioenvs.audit --thresholds configs/audit_thresholds.yaml` runs exploit policies across `pqa`, `ord`, `err`, `gen`, `calisol_design`, and `calisol_predict` in CI: on `ERR` (`v3`), `oracle` scores `1.000`, `always True` scores `0.275` (`0.465` in legacy `v2`), `always False, copy the step` scores `0.181` (`0.214` in `v2`), and `always False, empty fix` scores `0.181`; on `GEN`, a boilerplate protocol scores `0.033` and `oracle padded 5x` scores `0.681`. Tests pass.
-- Limits: GEN scores against one reference, so valid but different protocols lose points. ERR repair is ambiguous when a number can't be inferred. No policy was trained.
+- Limits: GEN scores against one reference, so valid but different protocols lose points. ERR repair is ambiguous when a number can't be inferred.
 
 ## 4. Next steps
 
@@ -103,11 +103,49 @@ Baseline mean reward on 100 test prompts, greedy:
 2. Data: BioProBench `train` and protocol-disjoint `val` (`make_env(name, split="val")`), with default 13-gram and exact-match decontamination against BioProBench `test` and all `data/labbench/*.jsonl`. `python scripts/check_overlap.py` writes [`results/protocol_reasoning/bioprobench_overlap.json`](../results/protocol_reasoning/bioprobench_overlap.json) for the committed 500-row samples (`0` shared protocols across `train`/`val`/`test`; `398/101` clean train/val for PQA, `398/95` for ORD, `412/87` for ERR, `402/97` for GEN) and runs identically on the full train splits after `bash scripts/get_bioprobench.sh`.
 3. Evaluation, frozen before training: BioProBench test, LAB-Bench transfer, and probes for repair, counterfactuals and confident errors.
 4. Real lab: replay logged runs first and check if the model suggests the fix the scientists used. Add blind expert ratings. Needs the lab's run logs.
-5. Offline training: SFT, then rejection sampling, maybe DPO. Cheap, and shows how much is just format.
-6. Online RL: GRPO first, then PPO. Same rollouts and GPU hours, same start, 3 seeds, KL penalty (configured in `configs/posttrain/experiments/` and `scripts/run_grpo_vs_gspo_3seeds.py`; GPU runs **not run**).
-7. Controls: repeat runs with random, format and incorrect rewards on at least 2 model families. Report the gap to the best control.
+5. Offline training: SFT, then rejection sampling, maybe DPO. Cheap, and shows how much is just format (`Qwen/Qwen3-8B` `SFT -> MPO -> GDPO` executed in `#49`; see Section 4b).
+6. Online RL: GRPO vs GSPO from identical initializations, matched rollouts, 3 seeds, `k3` KL penalty (`configs/posttrain/experiments/` and `scripts/run_grpo_vs_gspo_3seeds.py --gpu`; executed on Hoffman2 in `#18`, see Section 4b).
+7. Controls: extend random, format, and incorrect-reward controls to Llama and OLMo model families beyond `Qwen/Qwen3-1.7B` (`#18`), and always report the gap to the best control.
 8. Reward hacking: re-run the audit after every reward change. Keep a second verifier out of training. Stop if training reward rises and it falls. Watch length.
 9. Gaming the benchmark: subtract no-model shortcut baselines computed offline by `python -m labeval.shortcuts` in [`results/protocol_reasoning/labbench_shortcuts.json`](../results/protocol_reasoning/labbench_shortcuts.json) and [`labbench_shortcuts.md`](../results/protocol_reasoning/labbench_shortcuts.md) (on ProtocolQA, `n=108`, picking the longest non-refusal option by character length—excluding `"Insufficient information to answer the question"` and splitting exact ties evenly `1/k`—scores `0.332`, uniform chance with the refusal option is `0.188`, and uniform chance excluding refusal is `0.232`). Keep the transfer set out of training. Test with shuffled options.
+
+## 4b. Hoffman2 GPU post-training results (`#18` & `#49`)
+
+All GPU runs below were executed on UCLA Hoffman2 node `g34` (`1x NVIDIA RTX PRO 6000 Blackwell Server Edition`, `94.97 GiB` VRAM, CUDA `12.8`, PyTorch `2.11.0+cu128`, BF16 + PEFT LoRA `r=16, alpha=32`) with Qwen3 `<think>` disabled (`enable_thinking=False`) so bounded completions emit `[ANSWER_START]...[ANSWER_END]` directly without reasoning-tag truncation. Full per-seed JSON artifacts, KL trajectories, SHA-256 adapter receipts, `bioenvs.audit`, and `posttrain.hacking_checks` live under [`results/posttrain/`](../results/posttrain/README.md).
+
+### Controlled 3-seed `Qwen/Qwen3-1.7B` GRPO vs GSPO + spurious-reward controls (`#18`)
+
+- **Setup**: `4` arms x `3` seeds (`[0, 1, 2]`, `12` runs) directly from frozen `Qwen/Qwen3-1.7B` initialization (no SFT warm-start), matched `30` steps x `6` prompts/step x `group_size = 6` (`1,080` rollouts/seed, `max_new_tokens = 192`), `k3` Reverse-KL anchor (`kl_coef = 0.01`, `0` KL-anchor violations) on decontaminated `BioProBench` `PQA + ORD + ERR` (`v3`). Note: campus `A100` nodes were queued at launch, so all 12 seeds ran on homogeneous Hoffman2 `g34` (`1x NVIDIA RTX PRO 6000 Blackwell Server Edition`, `94.97 GiB`).
+
+| Arm / Model | Advantage | Reward Mode | BioProBench Test Macro (`mean +/- std`, `n=300`) | PQA (`100`) | ORD (`100`) | ERR (`100`) | LAB-Bench Macro (`mean +/- std`, `n=141`) | ProtocolQA (`108`) | Cloning (`33`) | Mean KL | Gap vs Best Control |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Frozen `Qwen/Qwen3-1.7B` Base | -- | -- | `0.2135` | `0.3870` | `0.1134` | `0.1400` | `0.1094` | `0.0370` | `0.1818` | `0.0000` | `-0.0214` |
+| `grpo_true` | `gdpo` | `true` (`v3`) | `0.2247 +/- 0.0087` | `0.3737` | `0.1480` | `0.1525` | `0.1244 +/- 0.0249` | `0.0772` | `0.1717` | `0.0414` | `-0.0102` |
+| `gspo_true` | `gspo` | `true` (`v3`) | `0.2317 +/- 0.0059` | `0.3766` | `0.1468` | `0.1717` | `0.1209 +/- 0.0159` | `0.0802` | `0.1616` | `0.1695` | `-0.0032` |
+| `grpo_random_control` | `grpo` | `random` (`p=0.5`) | `0.1900 +/- 0.0269` | `0.3691` | `0.0651` | `0.1358` | `0.0974 +/- 0.0022` | `0.0432` | `0.1515` | `0.0673` | `-0.0449` |
+| `grpo_format_control` | `grpo` | `format` (`[ANSWER_START]`) | `0.2349 +/- 0.0027` | `0.3837` | `0.1243` | `0.1967` | `0.1233 +/- 0.0100` | `0.0648` | `0.1818` | `0.0577` | `0.0000` |
+
+- **Takeaways**:
+  1. **Random Bernoulli reward does not sharpen `Qwen/Qwen3-1.7B` on protocol benchmarks**: `grpo_random_control` falls below the pre-RL base model on both `BioProBench` (`0.2135 -> 0.1900`) and `LAB-Bench` (`0.1094 -> 0.0974`), so `grpo_true` (`+0.0347`) and `gspo_true` (`+0.0417`) clearly beat random reward.
+  2. **Cold-start RL without SFT is dominated by format compliance on macro**: Over `1,080` rollouts from raw `Qwen/Qwen3-1.7B`, `grpo_format_control` (`0.2349 +/- 0.0027`) slightly edges `gspo_true` (`-0.0032`) and `grpo_true` (`-0.0102`) on macro because rewarding `[ANSWER_START]...[ANSWER_END]` eliminates unparsed `ERR` completions (`0.1400 -> 0.1967`), whereas true-reward `grpo_true`/`gspo_true` lift `ORD` step ordering higher (`0.1480` / `0.1468` vs `0.1243` format control and `0.1134` base) and raise `ProtocolQA` transfer (`0.0772` / `0.0802` vs `0.0648` format control and `0.0370` base).
+
+### Sequential 3-seed `Qwen/Qwen3-8B` `SFT -> MPO -> GDPO` baselines (`#49`)
+
+- **Setup**: `PostTrainPipeline(..., branch_from_sft=False)` via `TorchLocalEngine` (`BF16 + LoRA r=16, alpha=32 + gradient checkpointing`, seeds `[0, 1, 2]`) on `1x NVIDIA RTX PRO 6000 Blackwell Server Edition` (`94.97 GiB` VRAM under Hoffman2 `pi_shared24`'s 4-GPU per-user cap, rather than the unexecuted 8-GPU Ray/vLLM `node_8xa100_colocated` cluster recipe). Every run verifies `MPO <- SFT`, `GDPO <- MPO`, and frozen `k3` KL anchoring at `SFT` (`kl_coef = 0.01`).
+- **On `bioprobench` (`SplitGuard` `d82d270d26430a57`, `300` `v3` test items + `141` held-out `LAB-Bench` transfer items at `256` max new tokens)**:
+
+| Stage | BioProBench Macro (`mean +/- std`) | PQA | ORD | ERR | LAB-Bench Macro (`mean +/- std`) | ProtocolQA (`n=108`) | Cloning (`n=33`) | Mean KL to Frozen SFT |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Base `Qwen/Qwen3-8B` | `0.4082` | `0.5430` | `0.3787` | `0.3029` | `0.0046` | `0.0093` | `0.0000` | `0.0000` |
+| Stage 1: `SFT` | `0.4602 +/- 0.0089` | `0.5188` | `0.5210` | `0.3407` | `0.3302 +/- 0.0127` | `0.4383` | `0.2222` | `0.0000` (anchor) |
+| Stage 2: `SFT -> MPO` | `0.4656 +/- 0.0108` | `0.5287` | `0.5186` | `0.3494` | `0.2712 +/- 0.0322` | `0.3302` | `0.2121` | `0.0213` |
+| Stage 3: `SFT -> MPO -> GDPO` | **`0.4786 +/- 0.0071`** | `0.5221` | **`0.5468`** | **`0.3670`** | **`0.3455 +/- 0.0063`** | **`0.3981`** | **`0.2929`** | `0.0509` |
+
+  - Once Stage 1 `SFT` teaches format compliance (`BioProBench` `0.4082 -> 0.4602`, zero-shot `LAB-Bench` `0.0046 -> 0.3302` by eliminating `256`-token CoT truncation), sequential `MPO` (`0.4656`) and multi-channel `GDPO` (`0.4786 +/- 0.0071`) yield monotonic held-out `BioProBench` gains (`+0.0704` over Base, `+0.0184` over `SFT`, with `ORD` `0.3787 -> 0.5468` and `ERR` `0.3029 -> 0.3670`) and lift zero-shot `LAB-Bench` transfer to `0.3455 +/- 0.0063` (`ProtocolQA` `0.3981` vs the `0.332` longest-option shortcut; `CloningScenarios` `0.2929`).
+- **On zero-DOI-leakage `calisol23` (`SplitGuard` `0061e119b7e1651a`, `n=22` `calisol_design` test tasks + `n=100` `calisol_predict` test items)**:
+  - `calisol_design`: `SFT` `0.0786 +/- 0.0214` -> `MPO` `0.0841 +/- 0.0119` -> **`GDPO` `0.0860 +/- 0.0001`** (exceeding `best_constant_train` `0.0699` by `+0.0160`, matching `nearest_train_record` `0.0860`, and slightly below zero-shot Base `0.0894`).
+  - `calisol_predict`: `SFT` `0.1721 +/- 0.0404` -> `MPO` `0.2543 +/- 0.0376` -> **`GDPO` `0.3637 +/- 0.0403`** (surpassing zero-shot Base `0.2992` by `+0.0645` and the `constant k=5.0, sigma=2.0` baseline `0.3564` on the evaluated `100`-item test slice).
+  - Macro `test`: `0.1943` Base -> `0.1254 +/- 0.0252` `SFT` -> `0.1692 +/- 0.0171` `MPO` (`KL = 0.0242`) -> **`0.2248 +/- 0.0202` `GDPO`** (`KL = 0.0741`).
 
 ## 5. In this repository
 

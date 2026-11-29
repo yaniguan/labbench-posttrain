@@ -18,8 +18,11 @@ class SFTStage(Stage):
     name: str = "sft"
     method: str = "sft"
     steps: int = 200
+    batch_size: int = 2
     lr: float = 2e-5
     use_lora: bool = False
+    lora_r: int | None = None
+    lora_alpha: int | None = None
     max_length: int = 1536
     dataset_limit: int = 256
 
@@ -30,6 +33,7 @@ class DPOStage(Stage):
     name: str = "dpo"
     method: str = "dpo"
     steps: int = 150
+    batch_size: int = 2
     lr: float = 5e-6
     beta: float = 0.10
     sft_coef: float = 0.10
@@ -43,6 +47,7 @@ class MPOStage(Stage):
     name: str = "mpo"
     method: str = "mpo"
     steps: int = 150
+    batch_size: int = 4
     lr: float = 5e-6
     beta: float = 0.10
     preference_weight: float = 1.0
@@ -111,6 +116,9 @@ class GRPOStage(Stage):
     sequence_level_ratios: bool = False
     use_is_correction: bool = False
     group_size: int = 8
+    prompts_per_step: int | None = None
+    micro_batch_size: int | None = None
+    batched_group: bool = False
     max_new_tokens: int = 256
     dataset_limit: int = 32
 
