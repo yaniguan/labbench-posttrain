@@ -99,7 +99,7 @@ Install the unified end-to-end SFT-to-RLVR post-training library (`SFT` → `DPO
 
 ```bash
 pip install -e .
-pip install -e ".[nemo]"   # pins yaniguan/RL @ a7299bc888e4b001020493d976f722513e57e68c for Ray GRPO/GSPO
+pip install -e ".[nemo]"   # pins yaniguan/RL @ 6570bc7d861813ae9212494b04505e6fa9b9f5ad (labrl-custom) for Ray GRPO/GSPO
 labrl list
 labrl pipeline --corpus calisol23 --methods sft,dpo,mpo,ppo,grpo --smoke
 labrl pipeline --corpus calisol23 --methods sft,mpo,gdpo --sequential --smoke

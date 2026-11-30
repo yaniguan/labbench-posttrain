@@ -7,6 +7,7 @@ Do not turn the coefficient to 0 unless the run is marked as an ablation.
 from __future__ import annotations
 
 import argparse
+import random
 
 import torch
 from torch import nn
@@ -102,6 +103,8 @@ def train_ppo(
     adaptive_kl_target: float | None = None,
     reward_mode: str = "ground_truth",
     group_size: int = 2,
+    prompts_per_step: int | None = None,
+    batched_group: bool = False,
     max_new_tokens: int = 4,
     temperature: float = 1.0,
     epochs: int = 1,
@@ -133,11 +136,12 @@ def train_ppo(
     anchor_before = snapshot_state(sft_anchor)
     dev = model_device(model)
     if value_head is None:
-        value_head = nn.Linear(model_hidden_size(model), 1).to(dev)
+        value_head = nn.Linear(model_hidden_size(model), 1, dtype=torch.float32).to(dev)
     else:
         value_head = value_head.to(dev)
+    trainable_params = [p for p in model.parameters() if p.requires_grad]
     opt = torch.optim.AdamW(
-        list(model.parameters()) + list(value_head.parameters()),
+        (trainable_params or list(model.parameters())) + list(value_head.parameters()),
         lr=lr,
     )
     start_step = 0
@@ -149,15 +153,43 @@ def train_ppo(
         controller = AdaptiveKLController(kl_coef, adaptive_kl_target)
     logger = logger or StepLogger()
     losses = []
-    texts = [p["prompt"] for p in prompts]
-    metas = [p for p in prompts]
+    n_all_prompts = len(prompts)
+    use_prompt_minibatch = bool(prompts_per_step and 0 < int(prompts_per_step) < n_all_prompts)
+    prompt_epoch_orders: dict[int, list[int]] = {}
+
+    def _step_prompts(step_idx: int) -> list[dict]:
+        if not use_prompt_minibatch or not n_all_prompts:
+            return prompts
+        pps = int(prompts_per_step)  # type: ignore[arg-type]
+        out_p: list[dict] = []
+        for j in range(pps):
+            pos = step_idx * pps + j
+            ep, rem = divmod(pos, n_all_prompts)
+            if ep not in prompt_epoch_orders:
+                order = list(range(n_all_prompts))
+                random.Random(f"ppo:{seed}:{ep}").shuffle(order)
+                prompt_epoch_orders[ep] = order
+            out_p.append(prompts[prompt_epoch_orders[ep][rem]])
+        return out_p
+
     for step in range(start_step, start_step + steps):
         if refresh_reference_every and step > 0 and step % refresh_reference_every == 0:
             reference.load_state_dict(model.state_dict())
             for p in reference.parameters():
                 p.requires_grad_(False)
+        cur_prompts = _step_prompts(step)
+        texts = [p["prompt"] for p in cur_prompts]
+        metas = [p for p in cur_prompts]
         rows = generate_rollouts(
-            model, tokenizer, texts, metas, group_size, max_new_tokens, temperature, seed + step,
+            model,
+            tokenizer,
+            texts,
+            metas,
+            group_size,
+            max_new_tokens,
+            temperature,
+            seed + step,
+            batched_group=batched_group,
         )
         score_rollouts(rows, reward_fn, reward_mode, seed + step)
         if reward_mode == "prior_only":
@@ -182,7 +214,7 @@ def train_ppo(
             old_out = model(input_ids=batch["input_ids"], attention_mask=batch["attention_mask"], output_hidden_states=True)
             old_lp = token_logprobs(old_out.logits, batch["input_ids"]).detach()
             # Causal state s_t = hidden_states[-1][:, t] predicts action x_{t+1}, aligned with old_lp [B, T-1]
-            old_values = value_head(old_out.hidden_states[-1][:, :-1, :]).squeeze(-1).detach()
+            old_values = value_head(old_out.hidden_states[-1][:, :-1, :].float()).squeeze(-1).detach()
             ref_lp, _ = _ref_lp(reference, batch)
             anchor_lp, _ = _ref_lp(sft_anchor, batch)
         shift_mask = completion_mask_shifted(batch["completion_mask"])
@@ -222,7 +254,7 @@ def train_ppo(
             model.train()
             out = model(input_ids=batch["input_ids"], attention_mask=batch["attention_mask"], output_hidden_states=True)
             logp = token_logprobs(out.logits, batch["input_ids"])
-            values = value_head(out.hidden_states[-1][:, :-1, :]).squeeze(-1)
+            values = value_head(out.hidden_states[-1][:, :-1, :].float()).squeeze(-1)
             ent = masked_entropy(out.logits, batch["completion_mask"])
             loss, last_parts, approx = policy_loss(
                 logp, old_lp, ref_lp, adv_shift, shift_mask,

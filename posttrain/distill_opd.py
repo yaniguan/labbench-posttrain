@@ -12,6 +12,7 @@ Matches `OPDAdvantageEstimator` in `yaniguan/RL` (`nemo_rl/algorithms/advantage_
 from __future__ import annotations
 
 import math
+import random
 from typing import Any
 
 import torch
@@ -97,6 +98,8 @@ def train_tropd(
     is_clip_min: float = 0.5,
     is_clip: float = 2.0,
     group_size: int = 4,
+    prompts_per_step: int | None = None,
+    batched_group: bool = False,
     max_new_tokens: int = 8,
     temperature: float = 1.0,
     steps: int = 2,
@@ -127,13 +130,43 @@ def train_tropd(
         teachers = [t_default]
 
     ref_before = snapshot_state(reference)
-    opt = torch.optim.AdamW(model.parameters(), lr=lr)
+    trainable_params = [p for p in model.parameters() if p.requires_grad]
+    opt = torch.optim.AdamW(trainable_params or list(model.parameters()), lr=lr)
     logger = logger or StepLogger()
     losses: list[float] = []
-    texts = [p["prompt"] for p in prompts]
+    n_all_prompts = len(prompts)
+    use_prompt_minibatch = bool(prompts_per_step and 0 < int(prompts_per_step) < n_all_prompts)
+    prompt_epoch_orders: dict[int, list[int]] = {}
+
+    def _step_prompts(step_idx: int) -> list[dict[str, Any]]:
+        if not use_prompt_minibatch or not n_all_prompts:
+            return prompts
+        pps = int(prompts_per_step)  # type: ignore[arg-type]
+        out_p: list[dict[str, Any]] = []
+        for j in range(pps):
+            pos = step_idx * pps + j
+            ep, rem = divmod(pos, n_all_prompts)
+            if ep not in prompt_epoch_orders:
+                order = list(range(n_all_prompts))
+                random.Random(f"tropd:{seed}:{ep}").shuffle(order)
+                prompt_epoch_orders[ep] = order
+            out_p.append(prompts[prompt_epoch_orders[ep][rem]])
+        return out_p
 
     for step in range(steps):
-        rows = generate_rollouts(model, tokenizer, texts, prompts, group_size, max_new_tokens, temperature, seed + step)
+        cur_prompts = _step_prompts(step)
+        texts = [p["prompt"] for p in cur_prompts]
+        rows = generate_rollouts(
+            model,
+            tokenizer,
+            texts,
+            cur_prompts,
+            group_size,
+            max_new_tokens,
+            temperature,
+            seed + step,
+            batched_group=batched_group,
+        )
         score_rollouts(rows, reward_fn, "ground_truth", seed + step)
         batch = collate_rollouts(tokenizer, rows, device=dev)
         shift_mask = completion_mask_shifted(batch["completion_mask"])

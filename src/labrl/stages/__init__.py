@@ -69,6 +69,8 @@ class TROPDStage(Stage):
     distill_weight: float = 0.60
     task_reward_weight: float = 0.40
     group_size: int = 4
+    prompts_per_step: int | None = None
+    batched_group: bool = False
     max_new_tokens: int = 256
     dataset_limit: int = 32
 
@@ -85,6 +87,8 @@ class PPOStage(Stage):
     vapo_length_adaptive_lam: bool = True
     positive_nll_coef: float = 0.05
     group_size: int = 4
+    prompts_per_step: int | None = None
+    batched_group: bool = False
     max_new_tokens: int = 256
     dataset_limit: int = 32
 

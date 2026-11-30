@@ -256,6 +256,12 @@ class TorchLocalEngine(ExecutionEngine):
             receipt = {}
             if self.lora_only_checkpoints and ckpt:
                 receipt = save_adapter_checkpoint(ckpt, out["model"], step=2 if self.smoke else stage.steps, extra={"method": "dpo"})
+            dpo_rows = out["logger"].rows
+            hook_metrics = {}
+            if self.stage_eval_hook is not None:
+                was_gc = self._maybe_disable_grad_ckpt_for_gen(out["model"])
+                hook_metrics = self.stage_eval_hook("dpo", out["model"], tokenizer)
+                self._restore_grad_ckpt_after_gen(out["model"], was_gc)
             return StageArtifact(
                 stage_name=stage.name,
                 method="dpo",
@@ -269,12 +275,16 @@ class TorchLocalEngine(ExecutionEngine):
                 sft_reference=sft_ref,
                 metrics={
                     "final_loss": out["final_loss"],
+                    "loss_curve": [round(float(x), 6) for x in out["losses"]],
+                    "kl_to_sft_curve": [round(float(h.kl_to_sft or 0.0), 6) for h in dpo_rows],
+                    "final_kl_to_sft": round(float(dpo_rows[-1].kl_to_sft or 0.0), 6) if dpo_rows else 0.0,
                     "reference_unchanged": out["reference_unchanged"],
                     "likelihood_displacement": out["likelihood_displacement"],
                     "num_pairs": len(pairs),
                     "upstream_stage": upstream_stage,
                     "upstream_checkpoint": upstream_ckpt,
                     **receipt,
+                    **hook_metrics,
                 },
             )
 
@@ -345,7 +355,9 @@ class TorchLocalEngine(ExecutionEngine):
             )
 
         if method == "tropd":
-            prompts = corpus.to_rl_prompts(split="train", limit=2 if self.smoke else stage.dataset_limit, seed=seed)
+            raw_prompts = corpus.to_rl_prompts(split="train", limit=2 if self.smoke else stage.dataset_limit, seed=seed)
+            prompts = [{**p, "prompt": self._fmt_prompt(tokenizer, str(p["prompt"]))} for p in raw_prompts]
+            self._maybe_enable_grad_ckpt(model)
             out = train_tropd(
                 prompts,
                 env.posttrain_reward_fn(),
@@ -354,6 +366,8 @@ class TorchLocalEngine(ExecutionEngine):
                 distill_weight=stage.distill_weight,
                 task_reward_weight=stage.task_reward_weight,
                 group_size=2 if self.smoke else stage.group_size,
+                prompts_per_step=None if self.smoke else getattr(stage, "prompts_per_step", None),
+                batched_group=False if self.smoke else bool(getattr(stage, "batched_group", False)),
                 max_new_tokens=8 if self.smoke else stage.max_new_tokens,
                 steps=2 if self.smoke else stage.steps,
                 lr=1e-3 if self.smoke else stage.lr,
@@ -361,8 +375,17 @@ class TorchLocalEngine(ExecutionEngine):
                 model=model,
                 tokenizer=tokenizer,
                 reference=sft_ref,
-                checkpoint_path=ckpt,
+                checkpoint_path=None if self.lora_only_checkpoints else ckpt,
             )
+            receipt = {}
+            if self.lora_only_checkpoints and ckpt:
+                receipt = save_adapter_checkpoint(ckpt, out["model"], step=2 if self.smoke else stage.steps, extra={"method": "tropd"})
+            tropd_rows = out["logger"].rows
+            hook_metrics = {}
+            if self.stage_eval_hook is not None:
+                was_gc = self._maybe_disable_grad_ckpt_for_gen(out["model"])
+                hook_metrics = self.stage_eval_hook("tropd", out["model"], tokenizer)
+                self._restore_grad_ckpt_after_gen(out["model"], was_gc)
             return StageArtifact(
                 stage_name=stage.name,
                 method="tropd",
@@ -374,11 +397,24 @@ class TorchLocalEngine(ExecutionEngine):
                 model=out["model"],
                 tokenizer=tokenizer,
                 sft_reference=sft_ref,
-                metrics={"final_loss": out["final_loss"], "reference_unchanged": out["reference_unchanged"]},
+                metrics={
+                    "final_loss": out["final_loss"],
+                    "loss_curve": [round(float(x), 6) for x in out["losses"]],
+                    "reward_curve": [round(float(h.reward_mean or 0.0), 6) for h in tropd_rows],
+                    "approx_kl_curve": [round(float(h.approx_kl or 0.0), 6) for h in tropd_rows],
+                    "final_kl_to_sft": round(float(tropd_rows[-1].approx_kl or 0.0), 6) if tropd_rows else 0.0,
+                    "reference_unchanged": out["reference_unchanged"],
+                    "upstream_stage": upstream_stage,
+                    "upstream_checkpoint": upstream_ckpt,
+                    **receipt,
+                    **hook_metrics,
+                },
             )
 
         if method == "ppo":
-            prompts = corpus.to_rl_prompts(split="train", limit=2 if self.smoke else stage.dataset_limit, seed=seed)
+            raw_prompts = corpus.to_rl_prompts(split="train", limit=2 if self.smoke else stage.dataset_limit, seed=seed)
+            prompts = [{**p, "prompt": self._fmt_prompt(tokenizer, str(p["prompt"]))} for p in raw_prompts]
+            self._maybe_enable_grad_ckpt(model)
             out = train_ppo(
                 prompts,
                 env.posttrain_reward_fn(),
@@ -390,6 +426,8 @@ class TorchLocalEngine(ExecutionEngine):
                 vapo_length_adaptive_lam=stage.vapo_length_adaptive_lam,
                 positive_nll_coef=stage.positive_nll_coef,
                 group_size=2 if self.smoke else stage.group_size,
+                prompts_per_step=None if self.smoke else getattr(stage, "prompts_per_step", None),
+                batched_group=False if self.smoke else bool(getattr(stage, "batched_group", False)),
                 max_new_tokens=8 if self.smoke else stage.max_new_tokens,
                 steps=2 if self.smoke else stage.steps,
                 lr=1e-3 if self.smoke else stage.lr,
@@ -397,9 +435,18 @@ class TorchLocalEngine(ExecutionEngine):
                 model=model,
                 tokenizer=tokenizer,
                 reference=sft_ref,
-                sft_anchor=clone_frozen(sft_ref),
-                checkpoint_path=ckpt,
+                sft_anchor=sft_ref,
+                checkpoint_path=None if self.lora_only_checkpoints else ckpt,
             )
+            receipt = {}
+            if self.lora_only_checkpoints and ckpt:
+                receipt = save_adapter_checkpoint(ckpt, out["model"], step=2 if self.smoke else stage.steps, extra={"method": "ppo"})
+            ppo_rows = out["logger"].rows
+            hook_metrics = {}
+            if self.stage_eval_hook is not None:
+                was_gc = self._maybe_disable_grad_ckpt_for_gen(out["model"])
+                hook_metrics = self.stage_eval_hook("ppo", out["model"], tokenizer)
+                self._restore_grad_ckpt_after_gen(out["model"], was_gc)
             return StageArtifact(
                 stage_name=stage.name,
                 method="ppo",
@@ -413,10 +460,16 @@ class TorchLocalEngine(ExecutionEngine):
                 sft_reference=sft_ref,
                 metrics={
                     "final_loss": out["final_loss"],
+                    "loss_curve": [round(float(x), 6) for x in out["losses"]],
+                    "reward_curve": [round(float(h.reward_mean or 0.0), 6) for h in ppo_rows],
+                    "kl_to_sft_curve": [round(float(h.kl_to_sft or 0.0), 6) for h in ppo_rows],
+                    "final_kl_to_sft": round(float(ppo_rows[-1].kl_to_sft or 0.0), 6) if ppo_rows else 0.0,
                     "reference_unchanged": out["reference_unchanged"],
                     "sft_anchor_unchanged": out["sft_anchor_unchanged"],
                     "upstream_stage": upstream_stage,
                     "upstream_checkpoint": upstream_ckpt,
+                    **receipt,
+                    **hook_metrics,
                 },
             )
 
@@ -609,7 +662,7 @@ class NeMoRLEngine(ExecutionEngine):
         if method == "mpo":
             raise NotImplementedError(
                 "Hybrid MPO (DPO + BCO + EMA reward-shift) is not implemented in pinned "
-                "yaniguan/RL@a7299bc888e4b001020493d976f722513e57e68c; use TorchLocalEngine for MPO "
+                "yaniguan/RL@6570bc7d861813ae9212494b04505e6fa9b9f5ad; use TorchLocalEngine for MPO "
                 "or method='dpo' on NeMoRLEngine (#52)."
             )
         algo_map = {

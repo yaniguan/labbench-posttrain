@@ -31,7 +31,7 @@ vlm = [
     "pillow>=10.0",
 ]
 nemo = [
-    "nemo-rl @ git+https://github.com/yaniguan/RL@a7299bc888e4b001020493d976f722513e57e68c",
+    "nemo-rl @ git+https://github.com/yaniguan/RL@6570bc7d861813ae9212494b04505e6fa9b9f5ad",
 ]
 dev = [
     "pytest>=8.0",

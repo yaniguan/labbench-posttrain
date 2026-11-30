@@ -8,7 +8,10 @@ import os
 import tempfile
 from pathlib import Path
 
-import httpx
+try:
+    import httpx
+except ImportError:  # pragma: no cover - optional when only local prompt/parse helpers are imported
+    httpx = None  # type: ignore[assignment]
 
 URL = "https://openrouter.ai/api/v1/chat/completions"
 CACHE_DIR = Path(os.environ.get("LLM_CACHE_DIR", Path(__file__).resolve().parents[1] / "results" / ".cache"))

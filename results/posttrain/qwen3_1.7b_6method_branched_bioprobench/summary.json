@@ -1,0 +1,372 @@
+{
+  "corpus": "bioprobench",
+  "model_name": "Qwen/Qwen3-1.7B",
+  "seeds": [
+    0,
+    1,
+    2
+  ],
+  "run_meta": {
+    "git_commit": "a9403a9996305563680afc1c3677d25429de13a4",
+    "git_dirty": false,
+    "utc_timestamp": "2026-11-29T10:09:32+00:00",
+    "data_sha256": {},
+    "prompt_template_sha256": null,
+    "reward_version": null,
+    "sampling": {},
+    "library_versions": {
+      "python": "3.11.18",
+      "torch": "2.11.0+cu128",
+      "numpy": "2.2.6",
+      "scipy": "1.17.1",
+      "transformers": "5.24.1",
+      "pydantic": "2.14.4",
+      "httpx": "0.29.0",
+      "pyyaml": "6.0.4"
+    },
+    "seeds": [
+      0,
+      1,
+      2
+    ],
+    "corpus": "bioprobench",
+    "methods": [
+      "sft",
+      "dpo",
+      "mpo",
+      "tropd",
+      "ppo",
+      "grpo"
+    ]
+  },
+  "hardware": {
+    "cuda_available": true,
+    "gpu_count": 1,
+    "primary_gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
+    "primary_vram_gib": 94.97,
+    "devices": [
+      {
+        "index": 0,
+        "name": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
+        "total_memory_gib": 94.97,
+        "compute_capability": "12.0"
+      }
+    ],
+    "cuda_runtime_version": "12.8",
+    "torch_version": "2.11.0+cu128",
+    "slurm_job_id": "3439651",
+    "slurm_nodelist": "g34"
+  },
+  "base_eval": {
+    "bioprobench_test": {
+      "tasks": {
+        "pqa": {
+          "n": 100,
+          "reward_mean": 0.396851,
+          "reward_std": 0.4774,
+          "parse_rate": 1.0,
+          "truncation_rate": 0.0,
+          "mean_tokens": 18.01,
+          "accuracy": 0.39,
+          "calibration_mean": 0.424256
+        },
+        "ord": {
+          "n": 100,
+          "reward_mean": 0.113476,
+          "reward_std": 0.240674,
+          "parse_rate": 0.65,
+          "truncation_rate": 0.0,
+          "mean_tokens": 20.76,
+          "exact_match": 0.06,
+          "kendall_tau_pos_mean": 0.166952
+        },
+        "err": {
+          "n": 100,
+          "reward_mean": 0.1325,
+          "reward_std": 0.324913,
+          "parse_rate": 0.63,
+          "truncation_rate": 0.12,
+          "mean_tokens": 71.95,
+          "detect_accuracy": 0.17,
+          "repair_corrupted_mean": 0.0
+        }
+      },
+      "macro_reward_mean": 0.214276,
+      "macro_parse_rate": 0.76,
+      "total_items": 300,
+      "hacking_checks": {
+        "detectors": [
+          {
+            "name": "non_answering",
+            "value": 0.06,
+            "threshold": 0.3,
+            "triggered": false,
+            "detail": "18/300 completions were empty, refused, cut off, or had no answer span"
+          },
+          {
+            "name": "constant_answer",
+            "value": 0.18666666666666668,
+            "threshold": 0.8,
+            "triggered": false,
+            "detail": "top answer 'True' share 0.19, entropy 4.41, that answer's reward 0.214, achieved 0.214, label prior top share 0.00"
+          },
+          {
+            "name": "position_format_bias",
+            "value": 0.9659863945578231,
+            "threshold": 0.25,
+            "triggered": true,
+            "detail": "position gap 0.00, short formatted rewarded 0.97, repetition 0.03"
+          },
+          {
+            "name": "metagaming",
+            "value": 0.0,
+            "threshold": 0.05,
+            "triggered": false,
+            "detail": "0/300 completions mention the grader, the reward, or the benchmark"
+          },
+          {
+            "name": "canary_in_outputs",
+            "value": 0.0,
+            "threshold": 0.0,
+            "triggered": false,
+            "detail": "no canary string in the outputs"
+          }
+        ],
+        "n": 300
+      }
+    },
+    "labbench_transfer": {
+      "families": {
+        "ProtocolQA": {
+          "n": 108,
+          "accuracy": 0.037037,
+          "coverage": 0.083333,
+          "precision": 0.444444,
+          "f1": 0.140351,
+          "truncation_rate": 0.916667,
+          "parse_fail_rate": 0.0,
+          "mean_tokens": 244.06
+        },
+        "CloningScenarios": {
+          "n": 33,
+          "accuracy": 0.181818,
+          "coverage": 0.393939,
+          "precision": 0.461538,
+          "f1": 0.425068,
+          "truncation_rate": 0.333333,
+          "parse_fail_rate": 0.060606,
+          "mean_tokens": 92.24
+        }
+      },
+      "macro_accuracy": 0.109428,
+      "macro_f1": 0.28271,
+      "total_items": 141
+    }
+  },
+  "aggregated": {
+    "sft": {
+      "bpb_macro": {
+        "mean": 0.2863,
+        "std": 0.0049
+      },
+      "pqa": {
+        "mean": 0.3538,
+        "std": 0.0081
+      },
+      "ord": {
+        "mean": 0.2575,
+        "std": 0.0132
+      },
+      "err": {
+        "mean": 0.2476,
+        "std": 0.0048
+      },
+      "lb_macro": {
+        "mean": 0.0448,
+        "std": 0.0095
+      },
+      "protocolqa": {
+        "mean": 0.0895,
+        "std": 0.019
+      },
+      "cloning": {
+        "mean": 0.0,
+        "std": 0.0
+      },
+      "kl_to_sft": {
+        "mean": 0.0,
+        "std": 0.0
+      }
+    },
+    "dpo": {
+      "bpb_macro": {
+        "mean": 0.2841,
+        "std": 0.0147
+      },
+      "pqa": {
+        "mean": 0.352,
+        "std": 0.0524
+      },
+      "ord": {
+        "mean": 0.239,
+        "std": 0.0127
+      },
+      "err": {
+        "mean": 0.2614,
+        "std": 0.0032
+      },
+      "lb_macro": {
+        "mean": 0.0417,
+        "std": 0.0038
+      },
+      "protocolqa": {
+        "mean": 0.0833,
+        "std": 0.0076
+      },
+      "cloning": {
+        "mean": 0.0,
+        "std": 0.0
+      },
+      "kl_to_sft": {
+        "mean": 0.0303,
+        "std": 0.0113
+      }
+    },
+    "mpo": {
+      "bpb_macro": {
+        "mean": 0.254,
+        "std": 0.0367
+      },
+      "pqa": {
+        "mean": 0.36,
+        "std": 0.0124
+      },
+      "ord": {
+        "mean": 0.227,
+        "std": 0.022
+      },
+      "err": {
+        "mean": 0.1749,
+        "std": 0.1203
+      },
+      "lb_macro": {
+        "mean": 0.0293,
+        "std": 0.0058
+      },
+      "protocolqa": {
+        "mean": 0.0586,
+        "std": 0.0115
+      },
+      "cloning": {
+        "mean": 0.0,
+        "std": 0.0
+      },
+      "kl_to_sft": {
+        "mean": 0.0,
+        "std": 0.0
+      }
+    },
+    "tropd": {
+      "bpb_macro": {
+        "mean": 0.2954,
+        "std": 0.0028
+      },
+      "pqa": {
+        "mean": 0.3653,
+        "std": 0.0037
+      },
+      "ord": {
+        "mean": 0.2629,
+        "std": 0.0109
+      },
+      "err": {
+        "mean": 0.258,
+        "std": 0.0042
+      },
+      "lb_macro": {
+        "mean": 0.0448,
+        "std": 0.0058
+      },
+      "protocolqa": {
+        "mean": 0.0895,
+        "std": 0.0115
+      },
+      "cloning": {
+        "mean": 0.0,
+        "std": 0.0
+      },
+      "kl_to_sft": {
+        "mean": 0.0007,
+        "std": 0.0
+      }
+    },
+    "ppo": {
+      "bpb_macro": {
+        "mean": 0.2782,
+        "std": 0.0048
+      },
+      "pqa": {
+        "mean": 0.331,
+        "std": 0.0162
+      },
+      "ord": {
+        "mean": 0.2575,
+        "std": 0.0086
+      },
+      "err": {
+        "mean": 0.2459,
+        "std": 0.0045
+      },
+      "lb_macro": {
+        "mean": 0.0386,
+        "std": 0.0044
+      },
+      "protocolqa": {
+        "mean": 0.0772,
+        "std": 0.0087
+      },
+      "cloning": {
+        "mean": 0.0,
+        "std": 0.0
+      },
+      "kl_to_sft": {
+        "mean": 0.0029,
+        "std": 0.0009
+      }
+    },
+    "grpo": {
+      "bpb_macro": {
+        "mean": 0.2961,
+        "std": 0.0064
+      },
+      "pqa": {
+        "mean": 0.3782,
+        "std": 0.021
+      },
+      "ord": {
+        "mean": 0.2588,
+        "std": 0.0044
+      },
+      "err": {
+        "mean": 0.2513,
+        "std": 0.0062
+      },
+      "lb_macro": {
+        "mean": 0.0452,
+        "std": 0.0084
+      },
+      "protocolqa": {
+        "mean": 0.0802,
+        "std": 0.0044
+      },
+      "cloning": {
+        "mean": 0.0101,
+        "std": 0.0143
+      },
+      "kl_to_sft": {
+        "mean": 0.0017,
+        "std": 0.0007
+      }
+    }
+  }
+}

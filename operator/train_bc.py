@@ -50,7 +50,8 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
         )
 
     x_tr, y_tr = tensors("train")
-    x_te, y_te = tensors("test")
+    eval_split = "test" if len(df[df.split == "test"]) > 0 else "val"
+    x_te, y_te = tensors(eval_split)
     mu, sd = x_tr.mean(0), x_tr.std(0) + 1e-6
     model = build_bc_model(sd_dim, ad_dim, int(cfg["hidden"])).to(dev)
     opt = torch.optim.AdamW(model.parameters(), lr=cfg["lr"])
@@ -89,6 +90,7 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
         ckpt_path,
     )
     res = {
+        "eval_split": eval_split,
         "test_mse": round(mse, 5),
         "mean_baseline_mse": round(base, 5),
         "n_train": len(x_tr),

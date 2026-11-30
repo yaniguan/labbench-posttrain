@@ -1,0 +1,165 @@
+{
+  "track": "operator",
+  "status": "2/9 jobs COMPLETED on A100 before catching empty test-split bug on lerobot/droid_100 (fixed in operator/train_bc.py & operator/world_model.py)",
+  "hardware": {
+    "cuda_available": true,
+    "primary_gpu": "NVIDIA A100 80GB PCIe",
+    "primary_vram_gib": 79.15,
+    "cuda_runtime_version": "12.8",
+    "torch_version": "2.11.0+cu128",
+    "slurm_job_id": "3439588",
+    "slurm_nodelist": "g13"
+  },
+  "scratch_dir": "/u/scratch/y/yaniguan/autolab_gpu/labrl_runs/checkpoints/operator",
+  "jobs": [
+    {
+      "name": "operator_bc_toto",
+      "command": [
+        "operator/train_bc.py",
+        "configs/operator/bc_a100.yaml",
+        "repo=lerobot/toto",
+        "--output-dir",
+        "/u/scratch/y/yaniguan/autolab_gpu/labrl_runs/checkpoints/operator/operator_bc_toto"
+      ],
+      "returncode": 0,
+      "seconds": 65.56,
+      "first_loss": 0.19266,
+      "final_loss": 1e-05,
+      "n_logged_steps": 20000,
+      "loss_curve_sample": [
+        0.19266,
+        7e-05,
+        0.0001,
+        4e-05,
+        3e-05,
+        3e-05,
+        8e-05,
+        0.00011,
+        2e-05,
+        2e-05,
+        5e-05,
+        2e-05,
+        3e-05,
+        5e-05,
+        3e-05,
+        1e-05,
+        2e-05,
+        1e-05,
+        1e-05,
+        3e-05,
+        2e-05,
+        1e-05,
+        1e-05,
+        1e-05,
+        1e-05
+      ],
+      "metrics": {
+        "test_mse": 0.01574,
+        "mean_baseline_mse": 0.1483,
+        "n_train": 6738,
+        "n_test": 773,
+        "checkpoint": "/u/scratch/y/yaniguan/autolab_gpu/labrl_runs/checkpoints/operator/operator_bc_toto/checkpoint.pt"
+      },
+      "profiles": {
+        "profile/summary.json": {
+          "name": "bc",
+          "steps": 20000,
+          "mean_step_time_s": 0.00242,
+          "mean_items_per_s": 1699958.26,
+          "gpu_mem_alloc_gb": 0.036,
+          "gpu_mem_peak_gb": 0.119,
+          "gpu_name": "NVIDIA A100 80GB PCIe"
+        }
+      },
+      "artifact_receipts": [
+        {
+          "relpath": "checkpoint.pt",
+          "bytes": 4267639,
+          "sha256": "3f80189eae69849996c973a89f86dca9a60f78b21b7ac85860091769c2ce226a"
+        }
+      ],
+      "metrics_json": {
+        "test_mse": 0.01574,
+        "mean_baseline_mse": 0.1483,
+        "n_train": 6738,
+        "n_test": 773,
+        "checkpoint": "/u/scratch/y/yaniguan/autolab_gpu/labrl_runs/checkpoints/operator/operator_bc_toto/checkpoint.pt"
+      }
+    },
+    {
+      "name": "operator_wm_toto",
+      "command": [
+        "operator/world_model.py",
+        "configs/operator/wm_a100.yaml",
+        "repo=lerobot/toto",
+        "--output-dir",
+        "/u/scratch/y/yaniguan/autolab_gpu/labrl_runs/checkpoints/operator/operator_wm_toto"
+      ],
+      "returncode": 0,
+      "seconds": 79.54,
+      "first_loss": 0.00317,
+      "final_loss": 0.0,
+      "n_logged_steps": 20000,
+      "loss_curve_sample": [
+        0.00317,
+        3e-05,
+        2e-05,
+        1e-05,
+        1e-05,
+        1e-05,
+        1e-05,
+        1e-05,
+        1e-05,
+        1e-05,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "metrics": {
+        "rollout_k": 10,
+        "rollout_norm_mse": 0.01713,
+        "copy_state_baseline": 0.01494,
+        "n_rollouts": 76,
+        "checkpoint": "/u/scratch/y/yaniguan/autolab_gpu/labrl_runs/checkpoints/operator/operator_wm_toto/checkpoint.pt"
+      },
+      "profiles": {
+        "profile/summary.json": {
+          "name": "world_model",
+          "steps": 20000,
+          "mean_step_time_s": 0.00254,
+          "mean_items_per_s": 1620377.09,
+          "gpu_mem_alloc_gb": 0.036,
+          "gpu_mem_peak_gb": 0.12,
+          "gpu_name": "NVIDIA A100 80GB PCIe"
+        }
+      },
+      "artifact_receipts": [
+        {
+          "relpath": "checkpoint.pt",
+          "bytes": 4300981,
+          "sha256": "eabcc508c70e031c86e458995e6ba1235e06a6498270b9477981fc2df2d4f726"
+        }
+      ],
+      "metrics_json": {
+        "rollout_k": 10,
+        "rollout_norm_mse": 0.01713,
+        "copy_state_baseline": 0.01494,
+        "n_rollouts": 76,
+        "checkpoint": "/u/scratch/y/yaniguan/autolab_gpu/labrl_runs/checkpoints/operator/operator_wm_toto/checkpoint.pt"
+      }
+    }
+  ],
+  "evaluations": []
+}

@@ -1,0 +1,46 @@
+{
+  "model": "Qwen/Qwen2.5-7B-Instruct",
+  "adapter": "/u/scratch/y/yaniguan/autolab_gpu/labrl_runs/checkpoints/scientist/scientist_dpo/adapter",
+  "device": "cuda",
+  "results": {
+    "property_qa": {
+      "json_valid": 1.0,
+      "exact_match": 0.0,
+      "reward": 0.0667,
+      "provenance_acc": 0.0,
+      "n": 60
+    },
+    "provenance": {
+      "json_valid": 0.8833,
+      "exact_match": 0.85,
+      "reward": 1.3083,
+      "provenance_acc": 0.8833,
+      "unit_consistent": 0.85,
+      "n": 60
+    },
+    "protocol2actions": {
+      "json_valid": 1.0,
+      "exact_match": 0.0,
+      "reward": 0.2928,
+      "schema_valid": 0.1333,
+      "action_f1": 0.1594,
+      "n": 60
+    },
+    "safety_failure": {
+      "json_valid": 0.0,
+      "exact_match": 0.0,
+      "reward": 0.0,
+      "n": 60
+    },
+    "outcome": {
+      "json_valid": 1.0,
+      "exact_match": 0.6667,
+      "reward": 0.6667,
+      "success_acc": 0.6667,
+      "n": 60
+    }
+  },
+  "gen_tokens_per_s": 169.3,
+  "seconds": 45.8,
+  "label": "scientist_dpo"
+}

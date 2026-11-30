@@ -1,0 +1,47 @@
+{
+  "model": "Qwen/Qwen2.5-7B-Instruct",
+  "adapter": "/u/scratch/y/yaniguan/autolab_gpu/labrl_runs/checkpoints/scientist/scientist_grpo/adapter",
+  "device": "cuda",
+  "results": {
+    "property_qa": {
+      "json_valid": 1.0,
+      "exact_match": 0.0,
+      "reward": 0.0556,
+      "provenance_acc": 0.0,
+      "n": 60
+    },
+    "provenance": {
+      "json_valid": 1.0,
+      "exact_match": 0.7833,
+      "reward": 1.3083,
+      "provenance_acc": 0.8333,
+      "unit_consistent": 0.95,
+      "n": 60
+    },
+    "protocol2actions": {
+      "json_valid": 1.0,
+      "exact_match": 0.0,
+      "reward": 0.4926,
+      "schema_valid": 0.3167,
+      "action_f1": 0.1759,
+      "n": 60
+    },
+    "safety_failure": {
+      "json_valid": 0.55,
+      "exact_match": 0.2667,
+      "reward": 0.4083,
+      "safety_level_acc": 0.2667,
+      "n": 60
+    },
+    "outcome": {
+      "json_valid": 1.0,
+      "exact_match": 0.6667,
+      "reward": 0.6667,
+      "success_acc": 0.6667,
+      "n": 60
+    }
+  },
+  "gen_tokens_per_s": 158.4,
+  "seconds": 50.4,
+  "label": "scientist_grpo"
+}
