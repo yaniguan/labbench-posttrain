@@ -132,7 +132,7 @@ All 4 controlled arms are evaluated across **3 context conditions** (`plain`, `m
 
 ---
 
-## 5. Reproducing Locally & on UCLA Hoffman2
+## 5. Reproducing Locally and on a GPU Node
 
 ```bash
 # 1. Run offline unit & differential equivalence tests
@@ -147,5 +147,5 @@ python scripts/posttrain/run_multimodal_packed_gpu.py \
   --compare-zeroshot-models Qwen/Qwen3-4B \
   --seeds 0 1 2 \
   --out-dir results/multimodal_packed \
-  --checkpoint-root /u/scratch/y/yaniguan/autolab_gpu/wave8/checkpoints/posttrain
+  --checkpoint-root $SCRATCH/wave8/checkpoints/posttrain
 ```
