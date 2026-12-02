@@ -157,6 +157,10 @@ python -m posttrain.grpo --smoke
 
 Smoke uses a tiny random model on CPU. Real BF16 + LoRA GPU runs on UCLA Hoffman2 (`1x NVIDIA RTX PRO 6000 Blackwell Server Edition`, `94.97 GiB` VRAM) are archived in [`results/posttrain/README.md`](results/posttrain/README.md) and reproduced via `python scripts/run_grpo_vs_gspo_3seeds.py --gpu` (`#18`, `Qwen/Qwen3-1.7B`) and `python scripts/posttrain/run_qwen3_8b_sequential_3seeds.py` (`#49`, `Qwen/Qwen3-8B` sequential `SFT -> MPO -> GDPO`). Additional Colab sweep templates in `scripts/colab/posttrain_colab.py` and `notebooks/colab_posttrain.ipynb` remain optional/unexecuted. LAB-Bench stays evaluation only. BioProBench is CC BY-NC 4.0.
 
+### Protocol density, interleaved trajectories and `cu_seqlens` packing
+
+`posttrain/protocol_density.py` measures per-1k-token action, quantity, transition and wait density. It removes filler and adds implicit actions. `posttrain/protocol_interleave.py` schedules several protocols on one arm and deck, with time padding on critical steps. `posttrain/varlen_packing.py` packs the result with `cu_seqlens`, per-document `position_ids` and block-diagonal masks, and tests confirm zero cross-document leakage. The builder is `scripts/posttrain/build_interleaved_protocol_dataset.py`. See [docs/PROTOCOL_DENSITY_AND_INTERLEAVED_PACKING.md](docs/PROTOCOL_DENSITY_AND_INTERLEAVED_PACKING.md).
+
 ## Run locally
 
 Use the existing CPU environment, or create a venv and install `requirements.txt`. The checked-in `data/v0` files are sufficient for tests and training smoke runs; no raw-data download is needed.
