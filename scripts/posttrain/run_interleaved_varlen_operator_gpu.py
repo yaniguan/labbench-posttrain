@@ -834,7 +834,7 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
             epochs=1 if smoke else args.sft_epochs,
             batch_size=2 if smoke else 4,
             max_seq_len=256 if smoke else 1536,
-            lr=1e-3 if smoke else 2e-5,
+            lr=1e-3 if smoke else 1.5e-4,
             seed=seed,
         )
         pad_eval = evaluate_operator_checkpoint(m_pad, tokenizer, splits, smoke=smoke, eval_batch_size=args.eval_batch_size)
@@ -857,7 +857,7 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
             epochs=1 if smoke else args.sft_epochs,
             rows_per_step=1 if smoke else 2,
             max_seq_len=256 if smoke else 2048,
-            lr=1e-3 if smoke else 2e-5,
+            lr=1e-3 if smoke else 1.5e-4,
             seed=seed,
         )
         var_eval = evaluate_operator_checkpoint(m_var, tokenizer, splits, smoke=smoke, eval_batch_size=args.eval_batch_size)
@@ -867,8 +867,14 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
             step=int(var_train["steps"]),
         )
 
-        # Arm 3: Online GDPO from Frozen Arm 2 SFT Anchor
+        # Arm 3: Online GDPO from Frozen Arm 2 SFT Anchor (enable gradient checkpointing to cap activation VRAM < 14 GiB)
         sft_ref = clone_frozen(m_var)
+        if not smoke and hasattr(m_var, "gradient_checkpointing_enable"):
+            m_var.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
+            if hasattr(m_var, "enable_input_require_grads"):
+                m_var.enable_input_require_grads()
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
         gdpo_res = train_grpo(
             splits["rl_train_prompts"],
             reward_fn,
@@ -882,20 +888,22 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
             sft_coef=0.10,
             sft_examples=splits["sft_train"],
             sft_batch_size=2,
-            sft_max_length=256 if smoke else 1536,
+            sft_max_length=256 if smoke else 1024,
             group_size=2 if smoke else args.group_size,
             prompts_per_step=2 if smoke else args.prompts_per_step,
             batched_group=not smoke,
-            micro_batch_size=2 if smoke else 8,
-            max_new_tokens=24 if smoke else 384,
+            micro_batch_size=2 if smoke else 4,
+            max_new_tokens=24 if smoke else 320,
             steps=2 if smoke else args.gdpo_steps,
-            lr=5e-4 if smoke else 1e-6,
+            lr=5e-4 if smoke else 1e-5,
             seed=seed,
             model=m_var,
             tokenizer=tokenizer,
             reference=sft_ref,
             sft_anchor=sft_ref,
         )
+        if not smoke and hasattr(m_var, "gradient_checkpointing_disable"):
+            m_var.gradient_checkpointing_disable()
         gdpo_eval = evaluate_operator_checkpoint(m_var, tokenizer, splits, smoke=smoke, eval_batch_size=args.eval_batch_size)
         gdpo_receipt = save_adapter_checkpoint(
             ckpt_root / f"seed_{seed}" / "varlen_cuseqlens_sft_gdpo.pt",
