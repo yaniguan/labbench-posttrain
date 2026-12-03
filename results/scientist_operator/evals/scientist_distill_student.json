@@ -1,0 +1,47 @@
+{
+  "model": "/u/scratch/y/yaniguan/autolab_gpu/labrl_runs/checkpoints/scientist/scientist_distill/student",
+  "adapter": null,
+  "device": "cuda",
+  "results": {
+    "property_qa": {
+      "json_valid": 1.0,
+      "exact_match": 0.0,
+      "reward": 0.6,
+      "provenance_acc": 1.0,
+      "n": 60
+    },
+    "provenance": {
+      "json_valid": 1.0,
+      "exact_match": 1.0,
+      "reward": 1.5,
+      "provenance_acc": 1.0,
+      "unit_consistent": 1.0,
+      "n": 60
+    },
+    "protocol2actions": {
+      "json_valid": 0.7,
+      "exact_match": 0.0,
+      "reward": 0.0,
+      "schema_valid": 0.0,
+      "action_f1": 0.0,
+      "n": 60
+    },
+    "safety_failure": {
+      "json_valid": 1.0,
+      "exact_match": 0.4667,
+      "reward": 0.7333,
+      "safety_level_acc": 0.4667,
+      "n": 60
+    },
+    "outcome": {
+      "json_valid": 1.0,
+      "exact_match": 0.6667,
+      "reward": 0.6667,
+      "success_acc": 0.6667,
+      "n": 60
+    }
+  },
+  "gen_tokens_per_s": 257.5,
+  "seconds": 23.0,
+  "label": "scientist_distill_student_1.5b"
+}
