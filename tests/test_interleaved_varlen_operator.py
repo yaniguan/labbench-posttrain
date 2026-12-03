@@ -71,6 +71,20 @@ def test_adversarial_arm_collision_and_duration_spoof_are_penalized() -> None:
     assert scored.components["constraint_compliance"] < 0.50
 
 
+def test_partial_trajectory_missing_entire_protocol_does_not_crash() -> None:
+    graphs, cmp = _sample_graphs()
+    oracle_txt = pil.render_trajectory_text(cmp["interleaved"])
+    # Drop every event belonging to P2 so P_B has zero events in traj.events
+    partial_lines = [ln for ln in oracle_txt.splitlines() if " P2." not in ln]
+    partial_txt = "\n".join(partial_lines)
+
+    scored = score_trajectory_completion(partial_txt, graphs, serial_makespan_s=cmp["serial_makespan_s"], deck_slots=6)
+    assert scored.parsed is True
+    assert scored.diagnostics["strict_valid"] is False
+    assert any("missing op P_B#" in v for v in scored.diagnostics["violations"])
+    assert 0.0 < scored.components["op_coverage"] < 1.0
+
+
 def test_scheduling_prompt_and_cpu_smoke_end_to_end(tmp_path: Path) -> None:
     prompt = build_scheduling_prompt(
         [{"protocol_id": "P_1", "clean_steps": ["Add 10 uL buffer.", "Incubate 5 min at 37 C."]}],

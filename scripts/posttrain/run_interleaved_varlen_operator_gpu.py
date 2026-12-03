@@ -791,6 +791,43 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
     out_dir.mkdir(parents=True, exist_ok=True)
     ckpt_root.mkdir(parents=True, exist_ok=True)
 
+    if not args.no_resume and (out_dir / "summary.json").is_file():
+        existing = json.loads((out_dir / "summary.json").read_text(encoding="utf-8"))
+        if existing.get("seeds") == seeds:
+            print("[INTERLEAVED] Complete summary.json already exists; exiting cleanly.", flush=True)
+            return existing
+
+    lock_dir = out_dir / ".run.lock"
+    if not smoke:
+        try:
+            os.mkdir(lock_dir)
+        except FileExistsError:
+            age = time.time() - lock_dir.stat().st_mtime
+            if age < 7200.0:
+                print("[INTERLEAVED] Sibling GPU worker already holds .run.lock; exiting cleanly.", flush=True)
+                return {}
+            for ch in lock_dir.iterdir():
+                ch.unlink(missing_ok=True)
+            lock_dir.rmdir()
+            os.mkdir(lock_dir)
+
+    try:
+        return _run_main_body(args, smoke=smoke, seeds=seeds, out_dir=out_dir, ckpt_root=ckpt_root)
+    finally:
+        if not smoke and lock_dir.is_dir():
+            for ch in lock_dir.iterdir():
+                ch.unlink(missing_ok=True)
+            lock_dir.rmdir()
+
+
+def _run_main_body(
+    args: argparse.Namespace,
+    *,
+    smoke: bool,
+    seeds: list[int],
+    out_dir: Path,
+    ckpt_root: Path,
+) -> dict[str, Any]:
     audit = run_bioenvs_audit_snapshot(n=50 if smoke else 200)
     _atomic_write_json(out_dir / "bioenvs_audit.json", audit)
 

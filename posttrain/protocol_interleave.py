@@ -583,16 +583,23 @@ def check_trajectory(traj: Trajectory, graphs: Sequence[ProtocolGraph], eps: flo
                 if op.max_wait_s is not None and gap > op.max_wait_s + eps:
                     errs.append(f"tight window violated at {op.uid} (gap {gap:.1f}s > {op.max_wait_s}s)")
             prev_end = ev.t_end
-    first = {g.protocol_id: min(e.t_start for e in traj.events if e.protocol_id == g.protocol_id) for g in graphs}
-    last = {g.protocol_id: max(e.t_end for e in traj.events if e.protocol_id == g.protocol_id) for g in graphs}
+    by_proto = {
+        g.protocol_id: [e for e in traj.events if e.protocol_id == g.protocol_id]
+        for g in graphs
+    }
+    first = {pid: min(e.t_start for e in evs) for pid, evs in by_proto.items() if evs}
+    last = {pid: max(e.t_end for e in evs) for pid, evs in by_proto.items() if evs}
     for g in graphs:
+        if g.protocol_id not in first:
+            continue
         for d in g.depends_on:
             if d in last and first[g.protocol_id] < last[d] - eps:
                 errs.append(f"dependency violated: {g.protocol_id} starts before {d} ends")
-    spans = []
-    for g in graphs:
-        evs = [e for e in traj.events if e.protocol_id == g.protocol_id]
-        spans.append((min(e.t_start for e in evs), max(e.t_end for e in evs), g.deck_slots))
+    spans = [
+        (first[g.protocol_id], last[g.protocol_id], g.deck_slots)
+        for g in graphs
+        if g.protocol_id in first
+    ]
     pts = sorted([(s, k) for s, _, k in spans] + [(e, -k) for _, e, k in spans], key=lambda x: (x[0], x[1]))
     cur = 0
     for t, d in pts:
