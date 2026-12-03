@@ -1,6 +1,6 @@
 # Scientist Track Real GPU Results (`data/v0`)
 
-- **Device**: `NVIDIA RTX PRO 6000 Blackwell Server Edition` (`94.97 GiB` VRAM, CUDA `12.8`, PyTorch `2.11.0+cu128`, Slurm `g34` job `3439586`)
+- **Device**: `NVIDIA L40S` (`44.39 GiB` VRAM, CUDA `12.8`, PyTorch `2.11.0+cu128`, Slurm `g19` job `3858309`)
 - **Scratch Checkpoint Root**: `/u/scratch/y/yaniguan/autolab_gpu/labrl_runs/checkpoints/scientist` (SHA-256 receipts archived; raw weights kept outside git)
 
 ## 1. Training Jobs Summary
@@ -25,3 +25,4 @@
 | `scientist_dpo` | `1.3083` | `0.0667` | `0.6667` | `0.2928` | `0.0000` | `0.4669` |
 | `scientist_grpo` | `1.3083` | `0.0556` | `0.6667` | `0.4926` | `0.4083` | `0.5863` |
 | `base_qwen2.5_1.5b` | `0.9333` | `0.0611` | `0.6667` | `0.0258` | `0.0000` | `0.3374` |
+| `scientist_distill_student_1.5b` | `1.5000` | `0.6000` | `0.6667` | `0.0000` | `0.7333` | `0.7000` |

@@ -245,6 +245,7 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
     ap.add_argument("--eval-n", type=int, default=60, help="Held-out sft_test.jsonl items per task")
     ap.add_argument("--smoke", action="store_true", help="CPU tiny-model smoke check")
     ap.add_argument("--force", action="store_true", help="Re-run even if cached job_receipt.json exists")
+    ap.add_argument("--robot-only", action="store_true", help="For operator track, run BC + WorldModel on toto & droid_100 without 7B LLM suite")
     args = ap.parse_args(argv)
 
     py = sys.executable
@@ -360,44 +361,45 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
                     force=args.force,
                 ))
 
-            op_sft_dir = scratch_root / "operator_sft"
-            jobs_out.append(_run_job(
-                name="operator_sft",
-                cmd=[py, "scripts/train_sft.py", f"configs/operator/sft_{cfg_suffix}.yaml", *smoke_flags, "--output-dir", str(op_sft_dir)],
-                run_dir=op_sft_dir,
-                force=args.force,
-            ))
-            op_dpo_dir = scratch_root / "operator_dpo"
-            jobs_out.append(_run_job(
-                name="operator_dpo",
-                cmd=[py, "scripts/train_pref.py", f"configs/operator/dpo_{cfg_suffix}.yaml", *smoke_flags, "--output-dir", str(op_dpo_dir)],
-                run_dir=op_dpo_dir,
-                force=args.force,
-            ))
-            op_orpo_dir = scratch_root / "operator_orpo"
-            jobs_out.append(_run_job(
-                name="operator_orpo",
-                cmd=[py, "scripts/train_pref.py", f"configs/operator/orpo_{cfg_suffix}.yaml", *smoke_flags, "--output-dir", str(op_orpo_dir)],
-                run_dir=op_orpo_dir,
-                force=args.force,
-            ))
-            op_rm_dir = scratch_root / "operator_rm"
-            jobs_out.append(_run_job(
-                name="operator_rm",
-                cmd=[py, "scripts/train_rm.py", f"configs/operator/rm_{cfg_suffix}.yaml", *smoke_flags, "--output-dir", str(op_rm_dir)],
-                run_dir=op_rm_dir,
-                force=args.force,
-            ))
-            op_grpo_dir = scratch_root / "operator_grpo"
-            grpo_ov = [] if args.smoke else [f"max_steps={args.grpo_steps}"]
-            jobs_out.append(_run_job(
-                name="operator_grpo",
-                cmd=[py, "scripts/train_grpo.py", f"configs/operator/grpo_{cfg_suffix}.yaml", *grpo_ov, *smoke_flags, "--output-dir", str(op_grpo_dir)],
-                run_dir=op_grpo_dir,
-                force=args.force,
-            ))
+            if not args.robot_only:
+                op_sft_dir = scratch_root / "operator_sft"
+                jobs_out.append(_run_job(
+                    name="operator_sft",
+                    cmd=[py, "scripts/train_sft.py", f"configs/operator/sft_{cfg_suffix}.yaml", *smoke_flags, "--output-dir", str(op_sft_dir)],
+                    run_dir=op_sft_dir,
+                    force=args.force,
+                ))
+                op_dpo_dir = scratch_root / "operator_dpo"
+                jobs_out.append(_run_job(
+                    name="operator_dpo",
+                    cmd=[py, "scripts/train_pref.py", f"configs/operator/dpo_{cfg_suffix}.yaml", *smoke_flags, "--output-dir", str(op_dpo_dir)],
+                    run_dir=op_dpo_dir,
+                    force=args.force,
+                ))
+                op_orpo_dir = scratch_root / "operator_orpo"
+                jobs_out.append(_run_job(
+                    name="operator_orpo",
+                    cmd=[py, "scripts/train_pref.py", f"configs/operator/orpo_{cfg_suffix}.yaml", *smoke_flags, "--output-dir", str(op_orpo_dir)],
+                    run_dir=op_orpo_dir,
+                    force=args.force,
+                ))
+                op_rm_dir = scratch_root / "operator_rm"
+                jobs_out.append(_run_job(
+                    name="operator_rm",
+                    cmd=[py, "scripts/train_rm.py", f"configs/operator/rm_{cfg_suffix}.yaml", *smoke_flags, "--output-dir", str(op_rm_dir)],
+                    run_dir=op_rm_dir,
+                    force=args.force,
+                ))
+                op_grpo_dir = scratch_root / "operator_grpo"
+                grpo_ov = [] if args.smoke else [f"max_steps={args.grpo_steps}"]
+                jobs_out.append(_run_job(
+                    name="operator_grpo",
+                    cmd=[py, "scripts/train_grpo.py", f"configs/operator/grpo_{cfg_suffix}.yaml", *grpo_ov, *smoke_flags, "--output-dir", str(op_grpo_dir)],
+                    run_dir=op_grpo_dir,
+                    force=args.force,
+                ))
 
-            if not args.smoke:
+            if not args.smoke and not args.robot_only:
                 base_7b = "Qwen/Qwen2.5-7B-Instruct"
                 evals_out.append(_run_eval_llm(
                     py=py, label="base_qwen2.5_7b", model_name=base_7b, adapter_dir=None,
