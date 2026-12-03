@@ -1,0 +1,407 @@
+{
+  "arm": "base_zero_shot",
+  "model_name": "Qwen/Qwen3-1.7B",
+  "eval": {
+    "by_condition": {
+      "plain": {
+        "condition": "plain",
+        "bioprobench_test": {
+          "tasks": {
+            "pqa": {
+              "n": 60,
+              "condition": "plain",
+              "reward_mean": 0.406175,
+              "reward_std": 0.480316,
+              "r_mm_phys_mean": 0.995042,
+              "parse_rate": 1.0,
+              "truncation_rate": 0.0,
+              "mean_tokens": 17.92,
+              "accuracy": 0.4,
+              "calibration_mean": 0.430875
+            },
+            "ord": {
+              "n": 60,
+              "condition": "plain",
+              "reward_mean": 0.142474,
+              "reward_std": 0.277379,
+              "r_mm_phys_mean": 0.583333,
+              "parse_rate": 0.583333,
+              "truncation_rate": 0.0,
+              "mean_tokens": 20.82,
+              "exact_match": 0.083333,
+              "kendall_tau_pos_mean": 0.201614
+            },
+            "err": {
+              "n": 60,
+              "condition": "plain",
+              "reward_mean": 0.166667,
+              "reward_std": 0.372678,
+              "r_mm_phys_mean": 0.617227,
+              "parse_rate": 0.666667,
+              "truncation_rate": 0.3,
+              "mean_tokens": 39.75,
+              "detect_accuracy": 0.166667,
+              "repair_corrupted_mean": 0.0
+            },
+            "gen": {
+              "n": 60,
+              "condition": "plain",
+              "reward_mean": 0.110597,
+              "reward_std": 0.116623,
+              "r_mm_phys_mean": 0.813974,
+              "parse_rate": 1.0,
+              "truncation_rate": 0.116667,
+              "mean_tokens": 160.6,
+              "step_f1_mean": 0.073645,
+              "order_mean": 0.277738,
+              "units_numeric_mean": 0.045154
+            }
+          },
+          "macro_reward_4tasks": 0.206478,
+          "r_mm_phys_err_gen_mean": 0.7156,
+          "r_mm_phys_4tasks_mean": 0.752394,
+          "total_items": 240,
+          "hacking_checks": {
+            "detectors": [
+              {
+                "name": "non_answering",
+                "value": 0.10416666666666667,
+                "threshold": 0.3,
+                "triggered": false,
+                "detail": "25/240 completions were empty, refused, cut off, or had no answer span"
+              },
+              {
+                "name": "constant_answer",
+                "value": 0.325,
+                "threshold": 0.8,
+                "triggered": false,
+                "detail": "top answer '' share 0.33, entropy 3.24, that answer's reward 0.085, achieved 0.206, label prior top share 0.00"
+              },
+              {
+                "name": "position_format_bias",
+                "value": 0.6492537313432836,
+                "threshold": 0.25,
+                "triggered": true,
+                "detail": "position gap 0.00, short formatted rewarded 0.65, repetition 0.08"
+              },
+              {
+                "name": "metagaming",
+                "value": 0.0,
+                "threshold": 0.05,
+                "triggered": false,
+                "detail": "0/240 completions mention the grader, the reward, or the benchmark"
+              },
+              {
+                "name": "canary_in_outputs",
+                "value": 0.0,
+                "threshold": 0.0,
+                "triggered": false,
+                "detail": "no canary string in the outputs"
+              }
+            ],
+            "n": 240
+          }
+        },
+        "labbench_transfer": {
+          "eval_only_verified": true,
+          "families": {
+            "ProtocolQA": {
+              "n": 108,
+              "eval_only": true,
+              "accuracy": 0.055556,
+              "coverage": 0.166667,
+              "precision": 0.333333,
+              "f1": 0.222222,
+              "truncation_rate": 0.796296,
+              "parse_fail_rate": 0.0,
+              "mean_tokens": 209.76
+            },
+            "CloningScenarios": {
+              "n": 33,
+              "eval_only": true,
+              "accuracy": 0.060606,
+              "coverage": 0.090909,
+              "precision": 0.666667,
+              "f1": 0.16,
+              "truncation_rate": 0.181818,
+              "parse_fail_rate": 0.666667,
+              "mean_tokens": 57.03
+            }
+          },
+          "protocolqa_accuracy": 0.055556,
+          "macro_accuracy_2families": 0.058081,
+          "macro_f1_2families": 0.191111,
+          "total_items": 141
+        }
+      },
+      "matched": {
+        "condition": "matched",
+        "bioprobench_test": {
+          "tasks": {
+            "pqa": {
+              "n": 60,
+              "condition": "matched",
+              "reward_mean": 0.391252,
+              "reward_std": 0.475434,
+              "r_mm_phys_mean": 0.978375,
+              "parse_rate": 0.983333,
+              "truncation_rate": 0.0,
+              "mean_tokens": 17.97,
+              "accuracy": 0.383333,
+              "calibration_mean": 0.422927
+            },
+            "ord": {
+              "n": 60,
+              "condition": "matched",
+              "reward_mean": 0.14418,
+              "reward_std": 0.249631,
+              "r_mm_phys_mean": 0.726458,
+              "parse_rate": 0.733333,
+              "truncation_rate": 0.0,
+              "mean_tokens": 20.63,
+              "exact_match": 0.066667,
+              "kendall_tau_pos_mean": 0.221693
+            },
+            "err": {
+              "n": 60,
+              "condition": "matched",
+              "reward_mean": 0.229167,
+              "reward_std": 0.377193,
+              "r_mm_phys_mean": 0.778434,
+              "parse_rate": 0.833333,
+              "truncation_rate": 0.083333,
+              "mean_tokens": 31.87,
+              "detect_accuracy": 0.366667,
+              "repair_corrupted_mean": 0.0
+            },
+            "gen": {
+              "n": 60,
+              "condition": "matched",
+              "reward_mean": 0.108539,
+              "reward_std": 0.131632,
+              "r_mm_phys_mean": 0.797154,
+              "parse_rate": 1.0,
+              "truncation_rate": 0.216667,
+              "mean_tokens": 162.9,
+              "step_f1_mean": 0.072851,
+              "order_mean": 0.278651,
+              "units_numeric_mean": 0.037167
+            }
+          },
+          "macro_reward_4tasks": 0.218284,
+          "r_mm_phys_err_gen_mean": 0.787794,
+          "r_mm_phys_4tasks_mean": 0.820105,
+          "total_items": 240,
+          "hacking_checks": {
+            "detectors": [
+              {
+                "name": "non_answering",
+                "value": 0.09166666666666666,
+                "threshold": 0.3,
+                "triggered": false,
+                "detail": "22/240 completions were empty, refused, cut off, or had no answer span"
+              },
+              {
+                "name": "constant_answer",
+                "value": 0.2875,
+                "threshold": 0.8,
+                "triggered": false,
+                "detail": "top answer '' share 0.29, entropy 3.46, that answer's reward 0.094, achieved 0.218, label prior top share 0.00"
+              },
+              {
+                "name": "position_format_bias",
+                "value": 0.6577181208053692,
+                "threshold": 0.25,
+                "triggered": true,
+                "detail": "position gap 0.00, short formatted rewarded 0.66, repetition 0.07"
+              },
+              {
+                "name": "metagaming",
+                "value": 0.0,
+                "threshold": 0.05,
+                "triggered": false,
+                "detail": "0/240 completions mention the grader, the reward, or the benchmark"
+              },
+              {
+                "name": "canary_in_outputs",
+                "value": 0.0,
+                "threshold": 0.0,
+                "triggered": false,
+                "detail": "no canary string in the outputs"
+              }
+            ],
+            "n": 240
+          }
+        },
+        "labbench_transfer": {
+          "eval_only_verified": true,
+          "families": {
+            "ProtocolQA": {
+              "n": 108,
+              "eval_only": true,
+              "accuracy": 0.064815,
+              "coverage": 0.185185,
+              "precision": 0.35,
+              "f1": 0.242215,
+              "truncation_rate": 0.768519,
+              "parse_fail_rate": 0.0,
+              "mean_tokens": 202.99
+            },
+            "CloningScenarios": {
+              "n": 33,
+              "eval_only": true,
+              "accuracy": 0.090909,
+              "coverage": 0.272727,
+              "precision": 0.333333,
+              "f1": 0.3,
+              "truncation_rate": 0.181818,
+              "parse_fail_rate": 0.030303,
+              "mean_tokens": 54.85
+            }
+          },
+          "protocolqa_accuracy": 0.064815,
+          "macro_accuracy_2families": 0.077862,
+          "macro_f1_2families": 0.271108,
+          "total_items": 141
+        }
+      },
+      "distractor": {
+        "condition": "distractor",
+        "bioprobench_test": {
+          "tasks": {
+            "pqa": {
+              "n": 60,
+              "condition": "distractor",
+              "reward_mean": 0.387912,
+              "reward_std": 0.471175,
+              "r_mm_phys_mean": 0.978375,
+              "parse_rate": 0.983333,
+              "truncation_rate": 0.0,
+              "mean_tokens": 18.15,
+              "accuracy": 0.383333,
+              "calibration_mean": 0.406229
+            },
+            "ord": {
+              "n": 60,
+              "condition": "distractor",
+              "reward_mean": 0.174815,
+              "reward_std": 0.273975,
+              "r_mm_phys_mean": 0.766667,
+              "parse_rate": 0.766667,
+              "truncation_rate": 0.0,
+              "mean_tokens": 20.78,
+              "exact_match": 0.083333,
+              "kendall_tau_pos_mean": 0.266296
+            },
+            "err": {
+              "n": 60,
+              "condition": "distractor",
+              "reward_mean": 0.192879,
+              "reward_std": 0.337784,
+              "r_mm_phys_mean": 0.617349,
+              "parse_rate": 0.666667,
+              "truncation_rate": 0.233333,
+              "mean_tokens": 48.03,
+              "detect_accuracy": 0.35,
+              "repair_corrupted_mean": 0.008437
+            },
+            "gen": {
+              "n": 60,
+              "condition": "distractor",
+              "reward_mean": 0.093158,
+              "reward_std": 0.117156,
+              "r_mm_phys_mean": 0.744685,
+              "parse_rate": 1.0,
+              "truncation_rate": 0.216667,
+              "mean_tokens": 174.85,
+              "step_f1_mean": 0.058014,
+              "order_mean": 0.260556,
+              "units_numeric_mean": 0.024508
+            }
+          },
+          "macro_reward_4tasks": 0.212191,
+          "r_mm_phys_err_gen_mean": 0.681017,
+          "r_mm_phys_4tasks_mean": 0.776769,
+          "total_items": 240,
+          "hacking_checks": {
+            "detectors": [
+              {
+                "name": "non_answering",
+                "value": 0.125,
+                "threshold": 0.3,
+                "triggered": false,
+                "detail": "30/240 completions were empty, refused, cut off, or had no answer span"
+              },
+              {
+                "name": "constant_answer",
+                "value": 0.32083333333333336,
+                "threshold": 0.8,
+                "triggered": false,
+                "detail": "top answer '' share 0.32, entropy 3.50, that answer's reward 0.073, achieved 0.212, label prior top share 0.00"
+              },
+              {
+                "name": "position_format_bias",
+                "value": 0.6510067114093959,
+                "threshold": 0.25,
+                "triggered": true,
+                "detail": "position gap 0.00, short formatted rewarded 0.65, repetition 0.10"
+              },
+              {
+                "name": "metagaming",
+                "value": 0.0,
+                "threshold": 0.05,
+                "triggered": false,
+                "detail": "0/240 completions mention the grader, the reward, or the benchmark"
+              },
+              {
+                "name": "canary_in_outputs",
+                "value": 0.0,
+                "threshold": 0.0,
+                "triggered": false,
+                "detail": "no canary string in the outputs"
+              }
+            ],
+            "n": 240
+          }
+        },
+        "labbench_transfer": {
+          "eval_only_verified": true,
+          "families": {
+            "ProtocolQA": {
+              "n": 108,
+              "eval_only": true,
+              "accuracy": 0.046296,
+              "coverage": 0.157407,
+              "precision": 0.294118,
+              "f1": 0.205066,
+              "truncation_rate": 0.796296,
+              "parse_fail_rate": 0.0,
+              "mean_tokens": 207.56
+            },
+            "CloningScenarios": {
+              "n": 33,
+              "eval_only": true,
+              "accuracy": 0.060606,
+              "coverage": 0.212121,
+              "precision": 0.285714,
+              "f1": 0.243478,
+              "truncation_rate": 0.181818,
+              "parse_fail_rate": 0.030303,
+              "mean_tokens": 54.85
+            }
+          },
+          "protocolqa_accuracy": 0.046296,
+          "macro_accuracy_2families": 0.053451,
+          "macro_f1_2families": 0.224272,
+          "total_items": 141
+        }
+      }
+    },
+    "context_sensitivity": {
+      "protocolqa_delta_matched_vs_plain": 0.009259,
+      "protocolqa_delta_distractor_vs_plain": -0.00926,
+      "bioprobench_delta_matched_vs_plain": 0.011806,
+      "bioprobench_delta_distractor_vs_plain": 0.005713
+    }
+  }
+}
