@@ -30,7 +30,7 @@ REGISTRY: dict[str, type["BioEnv"]] = {}
 # they carry little or no information about correctness, so any gain a policy shows with the true reward should be
 # read as the gap to these. They are for analysis only, never for building a model.
 MODES = ("true", "random", "format", "incorrect")
-REWARD_VERSIONS = ("v1", "v2", "v3")
+REWARD_VERSIONS = ("v1", "v2", "v3", "v4")  # v4 = v3 + GEN unit-aware quantity matching
 _DIAGNOSTIC_COMPONENT_KEYS = frozenset({"confidence", "true_reward", "mode_reward", "abstained"})
 
 
