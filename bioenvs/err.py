@@ -64,7 +64,7 @@ class ERR(BioEnv):
 
     def load_rows(self, split: str) -> list[dict]:
         rows = super().load_rows(split)
-        if self.reward_version != "v3":
+        if self.reward_version not in ("v3", "v4"):
             return rows
         # v3 rebalances the environment prior to 1:3 (25% clean control steps, 75% corrupted steps)
         # while retaining 100% of learnable corrupted steps, and reduces unfixed detection share to 0.25.
@@ -141,5 +141,5 @@ class ERR(BioEnv):
             base = sim(inf["shown"], inf["gold"])
             got = sim(fix, inf["gold"])
             repair = max(0.0, (got - base) / max(1e-6, 1.0 - base))
-        detect_w = 0.25 if self.reward_version == "v3" else 0.4
+        detect_w = 0.25 if self.reward_version in ("v3", "v4") else 0.4
         return Reward(detect_w * detect + (1.0 - detect_w) * repair, True, {"detect": detect, "repair": repair})

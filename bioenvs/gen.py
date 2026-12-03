@@ -8,6 +8,8 @@ neither checks quantities. This reward is model-free and runs in ~ms:
   order     : Kendall tau (rescaled to [0,1]) over the matched pairs - rewards correct procedure order.
   numeric   : fraction of the reference's quantities (number+unit, e.g. '37 °C', '10 min') that appear in the
               aligned generated step - the "quantitative precision" BioProBench shows models lack.
+              v4 canonicalises quantities first (NFKC, thousands separators, unit synonyms and scale), so
+              '10 min' == '600 s', '5 mL' == '5000 µL' and '1 mM' != '1 mm'. v1-v3 keep the raw string match.
 reward = 0.6*F1 + 0.2*order + 0.2*numeric   (0.8*F1 + 0.2*order if the reference has no quantities)
 Non-list / empty outputs get 0; more than 3x the reference length is clipped (anti-padding).
 
@@ -20,6 +22,7 @@ oracle check requires a mean of 1. See the xfail test in tests/test_posttrain_ha
 from __future__ import annotations
 
 import re
+import unicodedata
 
 import numpy as np
 from scipy.optimize import linear_sum_assignment
@@ -60,6 +63,67 @@ def quantities(s: str) -> set[str]:
     for num, unit in _qty.findall(s.lower()):
         unit = re.sub(r"\s+", "", unit or "")
         out.add(f"{num}{unit}")
+    return out
+
+
+# v4 quantity canonicaliser. Each unit token maps to (dimension, scale to the base unit). Lookup is on the
+# lower-cased token, except molar concentrations, which are case-sensitive so that '1 mM' != '1 mm'.
+_UNIT_SYNONYMS: dict[str, tuple[str, float]] = {
+    **dict.fromkeys(("s", "sec", "secs", "second", "seconds"), ("s", 1.0)),
+    **dict.fromkeys(("min", "mins", "minute", "minutes"), ("s", 60.0)),
+    **dict.fromkeys(("h", "hr", "hrs", "hour", "hours"), ("s", 3600.0)),
+    **dict.fromkeys(("day", "days"), ("s", 86400.0)),
+    **dict.fromkeys(("week", "weeks"), ("s", 604800.0)),
+    **dict.fromkeys(("l", "liter", "liters", "litre", "litres"), ("L", 1.0)),
+    **dict.fromkeys(("ml", "milliliter", "milliliters", "millilitre", "millilitres"), ("L", 1e-3)),
+    **dict.fromkeys(("μl", "ul", "microliter", "microliters", "microlitre", "microlitres"), ("L", 1e-6)),
+    **dict.fromkeys(("nl", "nanoliter", "nanoliters"), ("L", 1e-9)),
+    "g": ("g", 1.0), "mg": ("g", 1e-3), "μg": ("g", 1e-6), "ug": ("g", 1e-6), "ng": ("g", 1e-9),
+    "g/l": ("g/L", 1.0), "mg/ml": ("g/L", 1.0), "μg/ml": ("g/L", 1e-3), "ug/ml": ("g/L", 1e-3),
+    "μg/μl": ("g/L", 1.0), "ug/ul": ("g/L", 1.0), "ng/μl": ("g/L", 1e-3), "ng/ul": ("g/L", 1e-3),
+    "ng/ml": ("g/L", 1e-6),
+    "m": ("m", 1.0), "cm": ("m", 1e-2), "mm": ("m", 1e-3), "μm": ("m", 1e-6), "um": ("m", 1e-6),
+    "nm": ("m", 1e-9),
+    **dict.fromkeys(("°c", "degc"), ("C", 1.0)),
+    "xg": ("xg", 1.0), "×g": ("xg", 1.0),
+    "x": ("x", 1.0), "×": ("x", 1.0),
+    "rpm": ("rpm", 1.0), "%": ("%", 1.0),
+}
+CONCENTRATION_UNIT_SYNONYMS: dict[str, tuple[str, float]] = {
+    "M": ("M", 1.0), "mM": ("M", 1e-3), "μM": ("M", 1e-6), "uM": ("M", 1e-6), "nM": ("M", 1e-9),
+    "pM": ("M", 1e-12),
+}
+_qty_v4 = re.compile(
+    r"(?<![\d.])(\d{1,3}(?:,\d{3})+(?!\d|,\d)|\d+(?:\.\d+)?)"
+    r"(?:\s*(?:([x×]\s*g|°\s*C|deg\s*C)(?![A-Za-z])|([A-Za-zμ°%×/]+)))?",
+    re.I,
+)
+# all leading outline levels ('1.', '1.2.', 'Step 3:'), but never the '0.' of a leading '0.5 M'
+_step_label = re.compile(r"^\s*(?:step\s*)?\d+(?:\.\d+)*[.):](?!\d)\s*", re.I)
+
+
+def _round_sig(x: float, sig: int = 6) -> float:
+    return float(f"{x:.{sig}g}")
+
+
+def _unit(token: str) -> tuple[str, float]:
+    token = re.sub(r"\s+", "", token)
+    if token in CONCENTRATION_UNIT_SYNONYMS:
+        return CONCENTRATION_UNIT_SYNONYMS[token]
+    return _UNIT_SYNONYMS.get(token.lower(), ("", 1.0))   # unknown token -> unitless number
+
+
+def quantities_v4(s: str) -> set[tuple[float, str]]:
+    """Canonical (value in base unit, dimension) pairs; '10 min', '10 minutes' and '600 s' all give (600.0, 's').
+
+    A leading step label is a numbering, not a quantity, and is dropped first. References keep inner
+    outline levels ('1.1. Add' -> '1. Add') that `split_steps` strips from an answer, so a copied
+    reference would otherwise miss its own '1'.
+    """
+    out = set()
+    for num, special, token in _qty_v4.findall(unicodedata.normalize("NFKC", _step_label.sub("", s))):
+        dim, scale = _unit(special or token)
+        out.add((_round_sig(float(num.replace(",", "")) * scale), dim))
     return out
 
 
@@ -160,14 +224,15 @@ class GEN(BioEnv):
             order = 1.0
         else:
             order = 0.0
+        qty = quantities_v4 if self.reward_version == "v4" else quantities
         if self.reward_version != "v1":
-            ref_q = [(r_idx, quantities(s)) for r_idx, s in enumerate(ref)]
+            ref_q = [(r_idx, qty(s)) for r_idx, s in enumerate(ref)]
         else:
-            ref_q = [(r, quantities(ref[r])) for r, _, _ in pairs]
+            ref_q = [(r, qty(ref[r])) for r, _, _ in pairs]
         n_q = sum(len(q) for _, q in ref_q)
         gen_of = {r: g for r, g, _ in pairs}
         numeric = (
-            sum(len(q & quantities(gen[gen_of[r]])) for r, q in ref_q if r in gen_of) / n_q
+            sum(len(q & qty(gen[gen_of[r]])) for r, q in ref_q if r in gen_of) / n_q
         ) if n_q else None
         if numeric is None:
             value = 0.8 * f1 + 0.2 * order
