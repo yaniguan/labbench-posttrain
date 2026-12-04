@@ -106,3 +106,13 @@ def test_structured_step_dicts_are_supported():
                                         {"type": "incubate", "temperature": 37, "time": 30, "time_unit": "min"}])
     hold = [o for o in g.ops if o.kind == "hold"][0]
     assert hold.resource == "incubator" and hold.duration_s == 1800
+
+
+def test_check_trajectory_handles_missing_protocol_without_value_error():
+    gs = graphs()
+    traj = pil.schedule_interleaved(gs)
+    dropped_pid = gs[-1].protocol_id
+    partial = copy.deepcopy(traj)
+    partial.events = [e for e in partial.events if e.protocol_id != dropped_pid]
+    errs = pil.check_trajectory(partial, gs)
+    assert any(f"missing op {dropped_pid}#" in e for e in errs)
