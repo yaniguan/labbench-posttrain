@@ -98,14 +98,20 @@ def pack_documents(
     pad_to_max: bool = True,
     overflow: str = "split",
     min_doc_tokens: int = 2,
+    window_size: int | None = None,
 ) -> list[VarlenPack]:
     """Pack ``docs`` (``{"doc_key", "input_ids", optional "loss_mask"}``) into isolated rows.
 
     ``overflow``: ``"split"`` (chunks become separate documents whose positions restart),
     ``"truncate"`` or ``"error"``. Documents shorter than ``min_doc_tokens`` are dropped.
+    When ``window_size`` is set, Best-Fit-Decreasing runs within contiguous document windows
+    of size ``window_size`` so pre-shuffled short and long task strata stay interleaved
+    across packed rows instead of segregating all short documents into tail bins (#68).
     """
     if max_seq_len < 2:
         raise ValueError("max_seq_len must be >= 2")
+    if window_size is not None and window_size < 1:
+        raise ValueError("window_size must be >= 1 when provided")
     items: list[dict[str, Any]] = []
     for d in docs:
         for part in _split_overflow(d, max_seq_len, overflow):
@@ -114,35 +120,38 @@ def pack_documents(
                     raise ValueError(f"loss_mask length mismatch for {part['doc_key']!r}")
                 items.append(part)
     packs: list[VarlenPack] = []
-    for b in _bfd([len(x["input_ids"]) for x in items], max_seq_len):
-        b = sorted(b)  # stable order inside a row
-        ids: list[int] = []
-        labels: list[int] = []
-        pos: list[int] = []
-        doc_ids: list[int] = []
-        lmask: list[int] = []
-        cu = [0]
-        keys = []
-        for j, i in enumerate(b):
-            x = items[i]
-            L = len(x["input_ids"])
-            ids.extend(int(t) for t in x["input_ids"])
-            lab = [int(t) if m else IGNORE_INDEX for t, m in zip(x["input_ids"], x["loss_mask"])]
-            lab[0] = IGNORE_INDEX
-            labels.extend(lab)
-            lmask.extend([0] + [int(bool(m)) for m in x["loss_mask"][1:]])
-            pos.extend(range(L))
-            doc_ids.extend([j] * L)
-            cu.append(cu[-1] + L)
-            keys.append(x["doc_key"])
-        n_pad = max_seq_len - len(ids) if pad_to_max else 0
-        ids.extend([pad_token_id] * n_pad)
-        labels.extend([IGNORE_INDEX] * n_pad)
-        pos.extend([0] * n_pad)
-        doc_ids.extend([-1] * n_pad)
-        lmask.extend([0] * n_pad)
-        packs.append(VarlenPack(ids, labels, pos, doc_ids, cu, max(cu[k + 1] - cu[k] for k in range(len(cu) - 1)),
-                                keys, max_seq_len, n_pad, lmask))
+    step = len(items) if (window_size is None or len(items) == 0) else window_size
+    for w0 in range(0, len(items), max(step, 1)):
+        win = items[w0 : w0 + step]
+        for b in _bfd([len(x["input_ids"]) for x in win], max_seq_len):
+            b = sorted(b)  # stable order inside a row
+            ids: list[int] = []
+            labels: list[int] = []
+            pos: list[int] = []
+            doc_ids: list[int] = []
+            lmask: list[int] = []
+            cu = [0]
+            keys = []
+            for j, i in enumerate(b):
+                x = win[i]
+                L = len(x["input_ids"])
+                ids.extend(int(t) for t in x["input_ids"])
+                lab = [int(t) if m else IGNORE_INDEX for t, m in zip(x["input_ids"], x["loss_mask"])]
+                lab[0] = IGNORE_INDEX
+                labels.extend(lab)
+                lmask.extend([0] + [int(bool(m)) for m in x["loss_mask"][1:]])
+                pos.extend(range(L))
+                doc_ids.extend([j] * L)
+                cu.append(cu[-1] + L)
+                keys.append(x["doc_key"])
+            n_pad = max_seq_len - len(ids) if pad_to_max else 0
+            ids.extend([pad_token_id] * n_pad)
+            labels.extend([IGNORE_INDEX] * n_pad)
+            pos.extend([0] * n_pad)
+            doc_ids.extend([-1] * n_pad)
+            lmask.extend([0] * n_pad)
+            packs.append(VarlenPack(ids, labels, pos, doc_ids, cu, max(cu[k + 1] - cu[k] for k in range(len(cu) - 1)),
+                                    keys, max_seq_len, n_pad, lmask))
     return packs
 
 
@@ -279,8 +288,45 @@ def attention_leakage_probe(model: Any, batch: Mapping[str, Any], *, row: int = 
     return {"max_logit_delta_other_docs": fwd, "max_grad_other_docs_wrt_perturbed_embeddings": bwd}
 
 
+def per_document_nll(logits: Any, labels: Any, doc_ids: Any) -> Any:
+    """Equal-per-document sequence-normalized NLL over packed rows (#68).
+
+    Computes ``(1 / D) * sum_d (1 / |C_d|) * sum_{t in C_d} CE(logits_{t-1}, labels_t)``
+    so short structured targets (e.g. 50-token JSON action lists) receive the same
+    per-example gradient weight as 700-token multi-protocol trajectories.
+    """
+    import torch
+    import torch.nn.functional as F
+
+    shift_logits = logits[:, :-1, :].contiguous()
+    shift_labels = labels[:, 1:].contiguous()
+    shift_docs = doc_ids[:, 1:].contiguous()
+    B, S1, V = shift_logits.shape
+    tok_nll = F.cross_entropy(
+        shift_logits.view(-1, V),
+        shift_labels.view(-1),
+        ignore_index=IGNORE_INDEX,
+        reduction="none",
+    ).view(B, S1)
+
+    doc_losses = []
+    for b in range(B):
+        valid_b = shift_labels[b] != IGNORE_INDEX
+        if not bool(valid_b.any()):
+            continue
+        for d in torch.unique(shift_docs[b, valid_b]).tolist():
+            if d < 0:
+                continue
+            m_bd = valid_b & (shift_docs[b] == d)
+            if bool(m_bd.any()):
+                doc_losses.append(tok_nll[b, m_bd].mean())
+    if not doc_losses:
+        return shift_logits.sum() * 0.0
+    return torch.stack(doc_losses).mean()
+
+
 __all__ = [
     "IGNORE_INDEX", "VarlenPack", "attention_leakage_probe", "block_causal_mask_from_doc_ids", "collate_varlen",
     "doc_ids_from_cu_seqlens", "flat_cu_seqlens", "flex_document_mask_mod", "pack_documents", "packing_stats",
-    "validate_pack",
+    "per_document_nll", "validate_pack",
 ]
