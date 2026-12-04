@@ -133,3 +133,61 @@ def test_corpus_builder_end_to_end(tmp_path):
     assert all(r["cu_seqlens"][0] == 0 for r in rows)
     traj = json.loads(open(paths["trajectories"]).readline())
     assert traj["schema"] == "protocol-trajectory/v1"
+
+
+def test_windowed_bfd_prevents_short_long_task_segregation():
+    rng = random.Random(11)
+    docs = []
+    for i in range(24):
+        docs.append({"doc_key": f"traj_{i}", "input_ids": [rng.randrange(3, 120) for _ in range(48)]})
+        docs.append({"doc_key": f"p2a_{i}", "input_ids": [rng.randrange(3, 120) for _ in range(8)]})
+
+    global_packs = vp.pack_documents(docs, max_seq_len=64)
+    # Global BFD pairs every 48-token traj with one 8-token p2a ONLY when 48+8<=64, or when traj=58
+    docs_skew = []
+    for i in range(24):
+        docs_skew.append({"doc_key": f"traj_{i}", "input_ids": [rng.randrange(3, 120) for _ in range(58)]})
+        docs_skew.append({"doc_key": f"p2a_{i}", "input_ids": [rng.randrange(3, 120) for _ in range(10)]})
+    global_skew = vp.pack_documents(docs_skew, max_seq_len=64)
+    # Under global BFD (58 + 10 > 64), rows 0..23 are 100% traj_* and all p2a_* land in tail rows 24..27!
+    assert all(all(k.startswith("traj_") for k in p.doc_keys) for p in global_skew[:24])
+    assert all(all(k.startswith("p2a_") for k in p.doc_keys) for p in global_skew[24:])
+
+    win_skew = vp.pack_documents(docs_skew, max_seq_len=64, window_size=8)
+    for p in win_skew + global_packs:
+        vp.validate_pack(p)
+    # With window_size=8, p2a_* rows are distributed evenly across the entire epoch rather than only at the tail
+    p2a_row_indices = [idx for idx, p in enumerate(win_skew) if any(k.startswith("p2a_") for k in p.doc_keys)]
+    assert min(p2a_row_indices) < len(win_skew) // 4
+    assert max(p2a_row_indices) > (3 * len(win_skew)) // 4
+
+
+def test_per_document_nll_matches_standalone_per_sequence_average():
+    import torch.nn.functional as F
+
+    model = _tiny_model(4)
+    docs = [
+        {"doc_key": "long_traj", "input_ids": list(range(5, 45)), "loss_mask": [0] * 10 + [1] * 30},
+        {"doc_key": "short_p2a", "input_ids": list(range(50, 60)), "loss_mask": [0] * 4 + [1] * 6},
+    ]
+    packs = vp.pack_documents(docs, max_seq_len=64)
+    batch = vp.collate_varlen(packs)
+    mask = vp.block_causal_mask_from_doc_ids(batch["doc_ids"])
+    with torch.no_grad():
+        packed_logits = model(
+            input_ids=batch["input_ids"], attention_mask=mask, position_ids=batch["position_ids"]
+        ).logits
+        seq_loss = vp.per_document_nll(packed_logits, batch["labels"], batch["doc_ids"])
+
+        standalone_losses = []
+        for d in docs:
+            ids = torch.tensor([d["input_ids"]], dtype=torch.long)
+            labs = [t if m else vp.IGNORE_INDEX for t, m in zip(d["input_ids"], d["loss_mask"])]
+            labs[0] = vp.IGNORE_INDEX
+            lab_t = torch.tensor([labs], dtype=torch.long)
+            logits_d = model(input_ids=ids).logits
+            standalone_losses.append(
+                F.cross_entropy(logits_d[0, :-1], lab_t[0, 1:], ignore_index=vp.IGNORE_INDEX)
+            )
+        expected = torch.stack(standalone_losses).mean()
+        assert torch.allclose(seq_loss, expected, atol=1e-5)
