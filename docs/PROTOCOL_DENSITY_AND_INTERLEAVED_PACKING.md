@@ -137,3 +137,12 @@ Full-corpus build with the Qwen2.5 tokenizer and 4,096 tokens per row:
 - interleaving speed-up over serial: median 1.53x, p90 2.90x (`duration_balanced` grouping),
   versus median 1.30x for `random`;
 - packing efficiency 99.85%, 5.7 documents per row.
+
+## 4. Hoffman2 GPU Benchmark: `cu_seqlens` SFT -> `GDPO` RLVR (`Qwen/Qwen3-1.7B`, #70)
+
+Executed via `scripts/posttrain/run_interleaved_varlen_operator_gpu.py` + `posttrain/trajectory_rlvr.py` (#69) on UCLA Hoffman2 (`g34` RTX PRO 6000 Blackwell & `g33`, `SplitGuard=76d3b5342d5b2436`, archived in `results/posttrain/interleaved_varlen_operator/`):
+
+- **Packing & Throughput**: `varlen_cuseqlens_traj_sft` lifts packing efficiency from `46.96%` (`naive_padded_traj_sft`, `53.04%` pad waste) to **`99.15%`** (`0.85%` pad waste), doubling active throughput from `5,419.7 tok/s` to **`11,069.9 tok/s` (`2.04x`)** with exact `0.000000` cross-document logit and gradient leakage (`attention_leakage_probe`).
+- **Held-Out `protocol-trajectory/v1` Scheduling (`n = 36`)**:
+  - Trajectory parse rate climbs `0.0000` (Base) -> `0.1667` (`naive_padded_traj_sft`) -> `0.2083` (`varlen_cuseqlens_traj_sft`) -> **`0.9305`** (`varlen_cuseqlens_sft_gdpo`), while `op_coverage` rises `0.1253 -> 0.2243` (`+79.0%`) and trajectory reward reaches **`0.0848 +/- 0.0034`** (vs `0.0650 +/- 0.0561` for naive padded SFT).
+- **Heterogeneous Short/Long BFD Finding (#68)**: Global `_bfd` concentrates short `protocol2actions` JSON targets (`40-60` tokens) into tail rows behind 80+ long `<trajectory>` rows (`500-800` tokens), causing seed-sensitive recency drift under token-averaged cross-entropy; `window_size` + `per_document_nll` in `posttrain/varlen_packing.py` (#72) resolves this task segregation.
