@@ -171,11 +171,15 @@ def packing_stats(packs: Sequence[VarlenPack]) -> dict[str, Any]:
             "mean_docs_per_row": round(sum(p.n_docs for p in packs) / len(packs), 3) if packs else None}
 
 
-def flat_cu_seqlens(packs: Sequence[VarlenPack], *, include_padding: bool = True) -> tuple[list[int], int]:
+def flat_cu_seqlens(packs: Sequence[VarlenPack], *, include_padding: bool = True,
+                    row_width: int | None = None) -> tuple[list[int], int]:
     """Batch-level ``cu_seqlens`` for a ``(1, sum(rows))`` flattened varlen call.
 
     With ``include_padding`` each row's padding tail becomes its own dummy segment, so the
-    segments tile the whole flattened tensor (what varlen kernels expect).
+    segments tile the whole flattened tensor (what varlen kernels expect). ``row_width``
+    is the padded width of every row in that tensor (``collate_varlen`` pads all rows to
+    the longest one); when given, each row's tail is ``row_width - used_tokens`` instead
+    of ``n_pad``.
     """
     cu = [0]
     mx = 0
@@ -184,9 +188,12 @@ def flat_cu_seqlens(packs: Sequence[VarlenPack], *, include_padding: bool = True
         for a, b in zip(p.cu_seqlens, p.cu_seqlens[1:]):
             cu.append(base + b)
             mx = max(mx, b - a)
-        if include_padding and p.n_pad:
-            cu.append(cu[-1] + p.n_pad)
-            mx = max(mx, p.n_pad)
+        tail = p.n_pad if row_width is None else row_width - p.used_tokens
+        if tail < 0:
+            raise ValueError(f"row_width {row_width} < row tokens {p.used_tokens}")
+        if include_padding and tail:
+            cu.append(cu[-1] + tail)
+            mx = max(mx, tail)
     return cu, mx
 
 
@@ -204,7 +211,7 @@ def collate_varlen(packs: Sequence[VarlenPack], *, device: Any = None) -> dict[s
     def pad(xs: list[int], v: int) -> list[int]:
         return xs + [v] * (width - len(xs))
     t = lambda rows, dt=torch.long: torch.tensor(rows, dtype=dt, device=device)  # noqa: E731
-    cu, mx = flat_cu_seqlens(packs)
+    cu, mx = flat_cu_seqlens(packs, row_width=width)
     return {
         "input_ids": t([pad(p.input_ids, 0) for p in packs]),
         "labels": t([pad(p.labels, IGNORE_INDEX) for p in packs]),

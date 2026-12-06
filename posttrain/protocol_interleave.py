@@ -424,6 +424,9 @@ def schedule_interleaved(
     finished: dict[str, float] = {}
     deck_release: list[tuple[float, int]] = []  # (time, slots)
     used_slots = 0
+    # latest release time consumed so far: slots freed by popping a release are only
+    # available from that time on, so no later admission may start before it
+    deck_clock = 0.0
     remaining = {p: sum(o.duration_s for o in gmap[p].ops) for p in order}
     serial_clock = 0.0
 
@@ -461,7 +464,7 @@ def schedule_interleaved(
                     continue
                 seg = segs[p][next_seg[p]]
                 tight = any(o.pad_class == "tight_window" for o in seg)
-                cands.append((max(ready[p], t_deck), 0 if tight else 1, -remaining[p], order.index(p), p, True))
+                cands.append((max(ready[p], t_deck, deck_clock), 0 if tight else 1, -remaining[p], order.index(p), p, True))
                 if not interleave:
                     break
             else:
@@ -474,6 +477,7 @@ def schedule_interleaved(
                 deck_release.sort()
                 rt, s = deck_release.pop(0)
                 used_slots -= s
+                deck_clock = max(deck_clock, rt)
                 continue
             raise RuntimeError("scheduler stalled (cyclic depends_on?)")
         cands.sort()
@@ -484,7 +488,8 @@ def schedule_interleaved(
             while deck_release and (deck_slots - used_slots) < gmap[p].deck_slots:
                 rt, s = deck_release.pop(0)
                 used_slots -= s
-                t_ready = max(t_ready, rt)
+                deck_clock = max(deck_clock, rt)
+            t_ready = max(t_ready, deck_clock)
             used_slots += gmap[p].deck_slots
             admitted[p] = t_ready
         seg = segs[p][next_seg[p]]
