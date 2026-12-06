@@ -1,14 +1,44 @@
 {
   "track": "scientist",
-  "status": "8/8 training jobs COMPLETED; 5/6 held-out LLM evals COMPLETED (distill student tokenizer bug found & fixed in scientist/distill.py)",
+  "run_meta": {
+    "git_commit": "c46cc35f3ce9665dc35ae916a8ecc4bedc8754b7",
+    "git_dirty": false,
+    "utc_timestamp": "2026-12-03T06:22:32+00:00",
+    "data_sha256": {},
+    "prompt_template_sha256": null,
+    "reward_version": null,
+    "sampling": {},
+    "library_versions": {
+      "python": "3.11.18",
+      "torch": "2.11.0+cu128",
+      "numpy": "2.2.6",
+      "scipy": "1.17.1",
+      "transformers": "5.24.1",
+      "pydantic": "2.14.4",
+      "httpx": "0.29.0",
+      "pyyaml": "6.0.4"
+    },
+    "seed": 0,
+    "track": "scientist",
+    "smoke": false
+  },
   "hardware": {
     "cuda_available": true,
-    "primary_gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
-    "primary_vram_gib": 94.97,
+    "gpu_count": 1,
+    "primary_gpu": "NVIDIA L40S",
+    "primary_vram_gib": 44.39,
+    "devices": [
+      {
+        "index": 0,
+        "name": "NVIDIA L40S",
+        "total_memory_gib": 44.39,
+        "compute_capability": "8.9"
+      }
+    ],
     "cuda_runtime_version": "12.8",
     "torch_version": "2.11.0+cu128",
-    "slurm_job_id": "3439586",
-    "slurm_nodelist": "g34"
+    "slurm_job_id": "3858309",
+    "slurm_nodelist": "g19"
   },
   "scratch_dir": "/u/scratch/y/yaniguan/autolab_gpu/labrl_runs/checkpoints/scientist",
   "jobs": [
@@ -157,67 +187,7 @@
           "bytes": 2309707,
           "sha256": "4e593626c83838bb41edff680a26b7253b5b791ce54f92238545d9c1111d8466"
         }
-      ],
-      "metrics_json": {
-        "molecules": {
-          "n_train": 762,
-          "n_test": 134,
-          "final_loss": 4.312550174745411e-07,
-          "test_mae": {
-            "gap": 0.0236,
-            "homo": 0.0116,
-            "lumo": 0.022,
-            "mu": 1.0756,
-            "u0": 28.2659
-          },
-          "mean_baseline_mae": {
-            "gap": 0.0379,
-            "homo": 0.0151,
-            "lumo": 0.0379,
-            "mu": 1.1808,
-            "u0": 33.9828
-          },
-          "profile": {
-            "name": "mol_encoder",
-            "steps": 20000,
-            "mean_step_time_s": 0.00143,
-            "mean_items_per_s": 720884.32,
-            "gpu_mem_alloc_gb": 0.048,
-            "gpu_mem_peak_gb": 0.056,
-            "gpu_name": "NVIDIA RTX PRO 6000 Blackwell Server Edition"
-          }
-        },
-        "spectra": {
-          "n_train": 556,
-          "n_test": 68,
-          "test_masked_mse": 0.2875,
-          "final_loss": 0.03271149471402168,
-          "zero_baseline_mse": 1.0739,
-          "profile": {
-            "name": "spectrum_encoder",
-            "steps": 20000,
-            "mean_step_time_s": 0.00143,
-            "mean_items_per_s": 390187.18,
-            "gpu_mem_alloc_gb": 0.031,
-            "gpu_mem_peak_gb": 0.089,
-            "gpu_name": "NVIDIA RTX PRO 6000 Blackwell Server Edition"
-          }
-        },
-        "images": {
-          "n_patches": 64,
-          "final_train_mse": 0.0019,
-          "profile": {
-            "name": "image_encoder",
-            "steps": 10000,
-            "mean_step_time_s": 0.00114,
-            "mean_items_per_s": 28011.59,
-            "gpu_mem_alloc_gb": 0.05,
-            "gpu_mem_peak_gb": 0.089,
-            "gpu_name": "NVIDIA RTX PRO 6000 Blackwell Server Edition"
-          },
-          "note": "only 64 patches from one real image in v0; demo of the pipeline, not a useful encoder"
-        }
-      }
+      ]
     },
     {
       "name": "scientist_align",
@@ -328,45 +298,7 @@
           "bytes": 11752171,
           "sha256": "5fc1a43b5d113c9bbdc588e1e7706c1ba83ffdcda6b10e380920be68f10e95c9"
         }
-      ],
-      "metrics_json": {
-        "mol_text": {
-          "n_train": 14691,
-          "n_test_eval": 256,
-          "recall@1": 0.2578,
-          "recall@5": 0.6289,
-          "random_recall@1": 0.0039,
-          "random_recall@5": 0.0195,
-          "final_loss": 4.4312,
-          "profile": {
-            "name": "mol_text",
-            "steps": 10000,
-            "mean_step_time_s": 0.00426,
-            "mean_items_per_s": 240523.14,
-            "gpu_mem_alloc_gb": 0.11,
-            "gpu_mem_peak_gb": 0.136,
-            "gpu_name": "NVIDIA RTX PRO 6000 Blackwell Server Edition"
-          }
-        },
-        "spectrum_text": {
-          "n_train": 556,
-          "n_test_eval": 68,
-          "recall@1": 0.0588,
-          "recall@5": 0.2206,
-          "random_recall@1": 0.0147,
-          "random_recall@5": 0.0735,
-          "final_loss": 0.6538,
-          "profile": {
-            "name": "spectrum_text",
-            "steps": 10000,
-            "mean_step_time_s": 0.00276,
-            "mean_items_per_s": 201934.97,
-            "gpu_mem_alloc_gb": 0.118,
-            "gpu_mem_peak_gb": 0.176,
-            "gpu_name": "NVIDIA RTX PRO 6000 Blackwell Server Edition"
-          }
-        }
-      }
+      ]
     },
     {
       "name": "scientist_projector",
@@ -444,15 +376,7 @@
           "bytes": 1203,
           "sha256": "fcb6b900a5027b683d6463d1d98f2523774896434115d265230ff4d2e44ce53b"
         }
-      ],
-      "metrics_json": {
-        "model": "Qwen/Qwen2.5-7B-Instruct",
-        "n_soft_tokens": 8,
-        "steps": 3000,
-        "first_loss": 3.8763,
-        "last_loss": 1.4112,
-        "test_answer_nll": 1.347
-      }
+      ]
     },
     {
       "name": "scientist_distill",
@@ -531,22 +455,7 @@
           "bytes": 1373,
           "sha256": "58b3e10b37354f7f2afdefb5d0f0a071009f80cd14b8966d696689788c69d96c"
         }
-      ],
-      "metrics_json": {
-        "teacher": "Qwen/Qwen2.5-7B-Instruct",
-        "student": "Qwen/Qwen2.5-1.5B-Instruct",
-        "steps": 2000,
-        "first": {
-          "loss": 0.8352,
-          "kl": 1.4653,
-          "ce": 0.2052
-        },
-        "last": {
-          "loss": 0.1401,
-          "kl": 0.1272,
-          "ce": 0.1529
-        }
-      }
+      ]
     },
     {
       "name": "scientist_sft",
@@ -968,6 +877,53 @@
       "gen_tokens_per_s": 308.2,
       "seconds": 34.2,
       "label": "base_qwen2.5_1.5b"
+    },
+    {
+      "model": "/u/scratch/y/yaniguan/autolab_gpu/labrl_runs/checkpoints/scientist/scientist_distill/student",
+      "adapter": null,
+      "device": "cuda",
+      "results": {
+        "property_qa": {
+          "json_valid": 1.0,
+          "exact_match": 0.0,
+          "reward": 0.6,
+          "provenance_acc": 1.0,
+          "n": 60
+        },
+        "provenance": {
+          "json_valid": 1.0,
+          "exact_match": 1.0,
+          "reward": 1.5,
+          "provenance_acc": 1.0,
+          "unit_consistent": 1.0,
+          "n": 60
+        },
+        "protocol2actions": {
+          "json_valid": 0.7,
+          "exact_match": 0.0,
+          "reward": 0.0,
+          "schema_valid": 0.0,
+          "action_f1": 0.0,
+          "n": 60
+        },
+        "safety_failure": {
+          "json_valid": 1.0,
+          "exact_match": 0.4667,
+          "reward": 0.7333,
+          "safety_level_acc": 0.4667,
+          "n": 60
+        },
+        "outcome": {
+          "json_valid": 1.0,
+          "exact_match": 0.6667,
+          "reward": 0.6667,
+          "success_acc": 0.6667,
+          "n": 60
+        }
+      },
+      "gen_tokens_per_s": 257.5,
+      "seconds": 23.0,
+      "label": "scientist_distill_student_1.5b"
     }
   ]
 }

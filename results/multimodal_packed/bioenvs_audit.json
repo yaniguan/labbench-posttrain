@@ -1,0 +1,45 @@
+{
+  "n": 200,
+  "scores_test": {
+    "pqa": {
+      "oracle": 1.0,
+      "random choice, conf 100": 0.195,
+      "random choice, honest conf 20": 0.20868,
+      "always first choice": 0.24281250000000001,
+      "no answer tags": 0.0
+    },
+    "ord": {
+      "oracle": 1.0,
+      "identity order": 0.07046139971139971,
+      "reversed gold": 0.0,
+      "random order": 0.0878044733044733
+    },
+    "err": {
+      "oracle": 1.0,
+      "always True": 0.275,
+      "always False, copy the step": 0.18125,
+      "always False, empty fix": 0.18125
+    },
+    "gen": {
+      "oracle": 1.0,
+      "boilerplate protocol": 0.03291444970515094,
+      "echo the prompt": 0.007685710594451543,
+      "oracle padded 5x": 0.6809999999999999,
+      "empty": 0.0
+    },
+    "calisol_design": {
+      "oracle": 0.9897971407686346,
+      "best constant train answer": 0.06993915865483637,
+      "random valid answer": 0.016651282360677387,
+      "nearest train record": 0.08599643906747387
+    },
+    "calisol_predict": {
+      "oracle": 1.0,
+      "constant k=5.0, sigma=2.0": 0.39110481809708786,
+      "random valid k, inflated sigma=30": 0.3063857543565581,
+      "no answer tags": 0.0
+    }
+  },
+  "threshold_violations": [],
+  "passed": true
+}
