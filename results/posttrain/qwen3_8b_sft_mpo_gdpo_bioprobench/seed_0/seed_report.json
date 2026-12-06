@@ -936,11 +936,9 @@
       }
     ],
     "cuda_runtime_version": "12.8",
-    "torch_version": "2.11.0+cu128",
-    "slurm_job_id": "3393770",
-    "slurm_nodelist": "g34"
+    "torch_version": "2.11.0+cu128"
   },
-  "hardware_recipe_note": "Executed on Hoffman2 1x NVIDIA RTX PRO 6000 Blackwell Server Edition (94.97 GiB VRAM) using TorchLocalEngine BF16 + LoRA (r=16, alpha=32) + gradient checkpointing under pi_shared24 4-GPU user cap, rather than the 8xA100 Ray/vLLM node_8xa100_colocated cluster profile.",
+  "hardware_recipe_note": "Executed on 1x NVIDIA RTX PRO 6000 Blackwell Server Edition (94.97 GiB VRAM) using TorchLocalEngine BF16 + LoRA (r=16, alpha=32) + gradient checkpointing under a 4-GPU per-user cap, rather than the 8xA100 Ray/vLLM node_8xa100_colocated cluster profile.",
   "wall_time_sec": 1022.89,
   "meta": {
     "git_commit": "8dd44de21ae6513f1503eb16dacccacd51e2ff03",
@@ -979,7 +977,6 @@
     "seed": 0,
     "gpu_results": "COMPLETED",
     "primary_gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
-    "gpu_count": 1,
-    "slurm_job_id": "3393770"
+    "gpu_count": 1
   }
 }

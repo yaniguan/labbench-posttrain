@@ -1,8 +1,8 @@
 # GRPO vs GSPO 3-Seed Controlled Experiment Summary
 
-- Execution status: `hoffman2_gpu_bf16`
+- Execution status: `cluster_gpu_bf16`
 - GPU status: `COMPLETED`
-- Hardware: `1x NVIDIA RTX PRO 6000 Blackwell Server Edition` (`94.97 GiB`, node `g34`, jobs `3404255` & `3404466`)
+- Hardware: `1x NVIDIA RTX PRO 6000 Blackwell Server Edition` (`94.97 GiB`)
 - Frozen `Qwen/Qwen3-1.7B` Base (pre-RL): BioProBench test macro `0.2135` (PQA `0.3870`, ORD `0.1134`, ERR `0.1400`); LAB-Bench transfer macro `0.1094` (ProtocolQA `0.0370`, CloningScenarios `0.1818`)
 
 | Arm | Advantage | Reward Mode | Seeds | BioProBench Test Macro (mean +/- std) | PQA Test | ORD Test | ERR Test | LAB-Bench Transfer Macro (mean +/- std) | ProtocolQA | CloningScenarios | Mean KL to SFT | Test Gap vs Best Control | GPU Status |

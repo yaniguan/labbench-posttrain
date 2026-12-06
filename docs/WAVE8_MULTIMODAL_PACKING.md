@@ -110,7 +110,7 @@ On 151,936-token vocabularies (`Qwen/Qwen3-1.7B`, `Qwen/Qwen3-4B`, `Qwen/Qwen3-8
 Each per-seed lock (`seed_<k>.lock/owner.json`) records structured owner metadata:
 
 ```json
-{"pid": 12345, "host": "n1058", "slurm_job_id": "3493050", "timestamp": 1732915200.0}
+{"pid": 12345, "host": "node01", "slurm_job_id": "123456", "timestamp": 1732915200.0}
 ```
 
 When an existing `seed_lock` is encountered after an `OOM` (`SIGKILL`) or node preemption, `_try_acquire_lock` queries `squeue -h -j <slurm_job_id> -o "%T"` (when `squeue` is available), probes same-host `os.kill(pid, 0)` liveness, and falls back to TTL age expiry. Dead-owner locks emit a `RuntimeWarning`, are atomically renamed (`os.replace`) and cleaned up without TOCTOU races, and allow retry workers to proceed immediately while strictly respecting active concurrent jobs.

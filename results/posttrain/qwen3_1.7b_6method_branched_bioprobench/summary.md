@@ -1,6 +1,6 @@
 # 6-Method Branched Post-Training GPU Benchmark — `bioprobench` (`Qwen/Qwen3-1.7B`)
 
-- **Hardware**: `NVIDIA RTX PRO 6000 Blackwell Server Edition` (`94.97 GiB` VRAM, CUDA `12.8`, PyTorch `2.11.0+cu128`, Slurm `g34` job `3439651`)
+- **Hardware**: `NVIDIA RTX PRO 6000 Blackwell Server Edition` (`94.97 GiB` VRAM, CUDA `12.8`, PyTorch `2.11.0+cu128`)
 - **Seeds**: `[0, 1, 2]` | **Handoff Invariant**: All 5 downstream branches (`dpo`, `mpo`, `tropd`, `ppo`, `grpo`) fork from the identical per-seed frozen `SFT` checkpoint (`branch_from_sft=True`).
 
 | Method | BioProBench Macro (`mean +/- std`) | PQA | ORD | ERR | LAB-Bench Transfer (`mean +/- std`) | ProtocolQA | CloningScenarios | Mean KL to Frozen SFT |

@@ -1,5 +1,5 @@
 # Experiment Arm 3 (#18): Spurious-reward control — GRPO with Bernoulli random reward (p=0.5), KL anchor on.
-# Hoffman2 GPU results: COMPLETED on 1x NVIDIA RTX PRO 6000 Blackwell Server Edition (94.97 GiB); see results/posttrain/exp18_summary.md.
+# GPU results: COMPLETED on 1x NVIDIA RTX PRO 6000 Blackwell Server Edition (94.97 GiB); see results/posttrain/exp18_summary.md.
 arm: grpo_random_control
 method: grpo
 advantage_mode: grpo

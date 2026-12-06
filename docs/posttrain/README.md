@@ -2,7 +2,7 @@
 
 This is the entry point for `posttrain/`. The code trains a policy on text that an automated lab can check. The docs say how to read a reward curve before you trust it.
 
-Controlled single-GPU post-training baselines on `Qwen/Qwen3-1.7B` (`#18`) and `Qwen/Qwen3-8B` (`#49`) were executed in BF16 + LoRA on UCLA Hoffman2 (`1x NVIDIA RTX PRO 6000 Blackwell Server Edition`, `94.97 GiB` VRAM) and archived under [`results/posttrain/`](../../results/posttrain/README.md). Smoke logs remain CPU code checks on a tiny random model; multi-GPU NeMo-RL Ray jobs and cross-family Llama/OLMo sweeps remain **not run yet**.
+Controlled single-GPU post-training baselines on `Qwen/Qwen3-1.7B` (`#18`) and `Qwen/Qwen3-8B` (`#49`) were executed in BF16 + LoRA on a university GPU cluster (`1x NVIDIA RTX PRO 6000 Blackwell Server Edition`, `94.97 GiB` VRAM) and archived under [`results/posttrain/`](../../results/posttrain/README.md). Smoke logs remain CPU code checks on a tiny random model; multi-GPU NeMo-RL Ray jobs and cross-family Llama/OLMo sweeps remain **not run yet**.
 
 ## The pipeline
 

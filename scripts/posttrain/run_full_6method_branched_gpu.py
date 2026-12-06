@@ -166,7 +166,7 @@ def _render_summary_md(corpus_name: str, summary: dict[str, Any]) -> str:
     gpu_name = hw.get("primary_gpu") or hw.get("gpu_name") or "CPU"
     vram_gib = hw.get("primary_vram_gib", hw.get("vram_gib", 0.0))
     cuda_ver = hw.get("cuda_runtime_version") or hw.get("cuda_version")
-    node_info = f", Slurm `{hw['slurm_nodelist']}` job `{hw['slurm_job_id']}`" if hw.get("slurm_nodelist") else ""
+    node_info = ""
     lines = [
         f"# 6-Method Branched Post-Training GPU Benchmark — `{corpus_name}` (`{summary['model_name']}`)",
         "",

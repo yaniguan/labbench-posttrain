@@ -1,6 +1,6 @@
 # Post-Training GPU Results (`results/posttrain/`)
 
-**Status: COMPLETED on UCLA Hoffman2 (`1x NVIDIA RTX PRO 6000 Blackwell Server Edition`, `94.97 GiB` VRAM, BF16 + PEFT LoRA `r=16, alpha=32`).**
+**Status: COMPLETED on a university GPU cluster (`1x NVIDIA RTX PRO 6000 Blackwell Server Edition`, `94.97 GiB` VRAM, BF16 + PEFT LoRA `r=16, alpha=32`).**
 
 Multi-gigabyte `.pt` adapter weights were written outside git to scratch storage (`/u/scratch/y/yaniguan/autolab_gpu/tmp/posttrain*/`) and never committed; every per-seed JSON and `lineage_manifest.json` records SHA-256 digests, parameter norms, and `peft_config` receipts alongside `common/run_meta.py` provenance, `SplitGuard` holdout signatures, `bioenvs.audit`, and `posttrain.hacking_checks`.
 
@@ -10,7 +10,7 @@ Multi-gigabyte `.pt` adapter weights were written outside git to scratch storage
 
 - **Runner**: `python scripts/run_grpo_vs_gspo_3seeds.py --gpu`
 - **Artifacts**: [`exp18_summary.md`](exp18_summary.md), [`exp18_summary.json`](exp18_summary.json), [`exp18_base_eval.json`](exp18_base_eval.json), and `exp18_{grpo_true,gspo_true,grpo_random_control,grpo_format_control}_seed{0,1,2}.json` (`12` runs).
-- **Hardware & Note**: Executed on Hoffman2 node `g34` (`1x NVIDIA RTX PRO 6000 Blackwell Server Edition`, `94.97 GiB` VRAM, CUDA `12.8`, PyTorch `2.11.0+cu128`, Slurm jobs `3404255` & `3404466`; campus `A100` nodes were queued at launch).
+- **Hardware & Note**: Executed on a university GPU cluster (`1x NVIDIA RTX PRO 6000 Blackwell Server Edition`, `94.97 GiB` VRAM, CUDA `12.8`, PyTorch `2.11.0+cu128`; campus `A100` nodes were queued at launch).
 - **Matched Protocol**: Identical per-seed `Qwen/Qwen3-1.7B` BF16 + LoRA (`r=16, alpha=32`) initialization across all 4 arms, frozen base `k3` Reverse-KL reference (`kl_coef = 0.01`, `0` KL-anchor violations), `30` steps x `6` prompts/step x `group_size = 6` (`1,080` rollouts/seed, `max_new_tokens = 192`, `enable_thinking = False`), trained on decontaminated `BioProBench` `PQA + ORD + ERR` (`v3`).
 - **Frozen Pre-RL `Qwen/Qwen3-1.7B` Base**:
   - `BioProBench` `test` (`300` items: `100 PQA + 100 ORD + 100 ERR`, `v3`): Macro **`0.2135`** (`PQA 0.3870`, `ORD 0.1134`, `ERR 0.1400`)
@@ -34,7 +34,7 @@ Multi-gigabyte `.pt` adapter weights were written outside git to scratch storage
 
 - **Runner**: `python scripts/posttrain/run_qwen3_8b_sequential_3seeds.py --corpora calisol23 bioprobench --seeds 0 1 2`
 - **Pipeline**: `PostTrainPipeline(..., branch_from_sft=False)` via `TorchLocalEngine` (`BF16 + LoRA r=16, alpha=32 + gradient checkpointing`). Every seed verifies `all_handoff_invariants_verified == True`: Stage 2 `MPO` (`DPO + BCO + SFT`) initializes weights from Stage 1 `SFT`, and Stage 3 `GDPO` initializes actor weights from `MPO` while keeping its `k3` Reverse-KL reference (`kl_coef = 0.01`) frozen at Stage 1 `SFT`.
-- **Hardware & Cluster Profile Note**: Executed on Hoffman2 node `g34` (`1x NVIDIA RTX PRO 6000 Blackwell Server Edition`, `94.97 GiB` VRAM, Slurm jobs `3389969` & `3393770`) under `pi_shared24`'s 4-GPU per-user cap, rather than the 8-GPU Ray/vLLM `node_8xa100_colocated` cluster recipe (which remains config/contract-validated on CPU against `yaniguan/RL @ a7299bc`).
+- **Hardware & Cluster Profile Note**: Executed on a university GPU cluster (`1x NVIDIA RTX PRO 6000 Blackwell Server Edition`, `94.97 GiB` VRAM) under a 4-GPU per-user cap, rather than the 8-GPU Ray/vLLM `node_8xa100_colocated` cluster recipe (which remains config/contract-validated on CPU against `yaniguan/RL @ a7299bc`).
 
 ### 2a. `calisol23` Zero-DOI-Leakage Electrolyte Design & Prediction ([`qwen3_8b_sft_mpo_gdpo_calisol23/summary.md`](qwen3_8b_sft_mpo_gdpo_calisol23/summary.md))
 - `SplitGuard` signature: `0061e119b7e1651a` (`0` cross-split publication DOIs; `n=22` `calisol_design` test tasks, `n=100` `calisol_predict` test items).

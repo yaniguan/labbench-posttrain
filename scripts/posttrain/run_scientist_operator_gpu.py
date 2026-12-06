@@ -169,7 +169,7 @@ def build_track_markdown(track: str, summary: dict[str, Any]) -> str:
     gpu_name = hw.get("primary_gpu") or hw.get("gpu_name") or "CPU"
     vram_gib = hw.get("primary_vram_gib", hw.get("vram_gib", 0.0))
     cuda_ver = hw.get("cuda_runtime_version") or hw.get("cuda_version")
-    node_info = f", Slurm `{hw['slurm_nodelist']}` job `{hw['slurm_job_id']}`" if hw.get("slurm_nodelist") else ""
+    node_info = ""
     lines = [
         f"# {track.capitalize()} Track Real GPU Results (`data/v0`)",
         "",

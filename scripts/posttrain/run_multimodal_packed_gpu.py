@@ -183,7 +183,7 @@ def _find_squeue_binary() -> str | None:
     found = shutil.which("squeue")
     if found:
         return found
-    for cand in ("/opt/slurm/bin/squeue", "/usr/bin/squeue", "/u/systems/slurm/current/bin/squeue"):
+    for cand in ("/opt/slurm/bin/squeue", "/usr/bin/squeue"):
         if os.path.isfile(cand) and os.access(cand, os.X_OK):
             return cand
     return None

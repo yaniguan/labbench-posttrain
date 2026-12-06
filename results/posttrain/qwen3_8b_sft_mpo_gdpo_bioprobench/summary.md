@@ -1,10 +1,10 @@
 # 3-Seed `Qwen/Qwen3-8B` Sequential `SFT -> MPO -> GDPO` Summary (`bioprobench`)
 
-- Status: `hoffman2_gpu_bf16` (`gpu_results=COMPLETED`)
+- Status: `cluster_gpu_bf16` (`gpu_results=COMPLETED`)
 - Seeds: `[0, 1, 2]` | `SplitGuard` signature: `d82d270d26430a57`
 - Sequential handoffs verified (`MPO <- SFT`, `GDPO <- MPO`, frozen `k3` anchor at `SFT`): `True`
 - Hardware: `1x NVIDIA RTX PRO 6000 Blackwell Server Edition` (`94.97 GiB`)
-- Note: Executed on Hoffman2 1x NVIDIA RTX PRO 6000 Blackwell Server Edition (94.97 GiB VRAM) using TorchLocalEngine BF16 + LoRA (r=16, alpha=32) + gradient checkpointing under pi_shared24 4-GPU user cap, rather than the 8xA100 Ray/vLLM node_8xa100_colocated cluster profile.
+- Note: Executed on 1x NVIDIA RTX PRO 6000 Blackwell Server Edition (94.97 GiB VRAM) using TorchLocalEngine BF16 + LoRA (r=16, alpha=32) + gradient checkpointing under a 4-GPU per-user cap, rather than the 8xA100 Ray/vLLM node_8xa100_colocated cluster profile.
 
 ## BioProBench Test (`v3`) & Zero-Shot LAB-Bench Transfer Progression (`mean +/- std` over 3 seeds)
 

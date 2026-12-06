@@ -1,6 +1,6 @@
 # Operator Track Real GPU Results (`data/v0`)
 
-- **Device**: `NVIDIA L40S` (`44.39 GiB` VRAM, CUDA `12.8`, PyTorch `2.11.0+cu128`, Slurm `g19` job `3858309`)
+- **Device**: `NVIDIA L40S` (`44.39 GiB` VRAM, CUDA `12.8`, PyTorch `2.11.0+cu128`)
 - **Scratch Checkpoint Root**: `/u/scratch/y/yaniguan/autolab_gpu/labrl_runs/checkpoints/operator` (SHA-256 receipts archived; raw weights kept outside git)
 
 ## 1. Training Jobs Summary

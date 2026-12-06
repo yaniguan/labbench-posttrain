@@ -1,7 +1,7 @@
 """All-Protocols Naive Padding vs Protocol-Boundary Sequence Packing (`protocol_pack_seq_len`) GPU Runner.
 
 Compares the 5 batching / packing modes implemented in `posttrain/protocol_packing.py` on
-`Qwen/Qwen3-1.7B` (BF16 + PEFT LoRA `r=16, alpha=32`) across 3 seeds (`[0, 1, 2]`) on UCLA Hoffman2:
+`Qwen/Qwen3-1.7B` (BF16 + PEFT LoRA `r=16, alpha=32`) across 3 seeds (`[0, 1, 2]`) on a university GPU cluster:
   1. `naive_global_pad`        : Fixed `max_seq_len=1024` padding (`attention_mask` 2D).
   2. `naive_dynamic_pad`       : Micro-batch dynamic padding (`collate` to batch max, 2D mask).
   3. `naive_concat_unmasked`   : OBFD concatenation into `pack_seq_len=2048` bins with 2D causal mask
@@ -1424,8 +1424,6 @@ def build_summary_and_markdown(
             str(sr["seed"]): {
                 "primary_gpu": sr["hardware"]["primary_gpu"],
                 "primary_vram_gib": sr["hardware"]["primary_vram_gib"],
-                "slurm_nodelist": sr["hardware"]["slurm_nodelist"],
-                "slurm_job_id": sr["hardware"]["slurm_job_id"],
             }
             for sr in s1_seeds
         },
@@ -1433,24 +1431,18 @@ def build_summary_and_markdown(
             "suite1_bioprobench_sft": {
                 str(sr["seed"]): {
                     "gpu": sr["hardware"]["primary_gpu"],
-                    "node": sr["hardware"]["slurm_nodelist"],
-                    "job_id": sr["hardware"]["slurm_job_id"],
                 }
                 for sr in s1_seeds
             },
             "suite2_operator_sft": {
                 str(sr["seed"]): {
                     "gpu": sr["hardware"]["primary_gpu"],
-                    "node": sr["hardware"]["slurm_nodelist"],
-                    "job_id": sr["hardware"]["slurm_job_id"],
                 }
                 for sr in s2_op_seeds
             },
             "suite2_bioprobench_dpo": {
                 str(sr["seed"]): {
                     "gpu": sr["hardware"]["primary_gpu"],
-                    "node": sr["hardware"]["slurm_nodelist"],
-                    "job_id": sr["hardware"]["slurm_job_id"],
                 }
                 for sr in s2_dpo_seeds
             },
@@ -1509,7 +1501,7 @@ def _render_markdown(summary: dict[str, Any]) -> str:
         "",
         f"- **Model**: `{summary['model_name']}` (`BF16 + PEFT LoRA r=16, alpha=32`, `enable_thinking=False`)",
         f"- **Seeds**: `{summary['seeds']}` (`SplitGuard` `{summary['split_signature']}`, `0` train/test/LAB-Bench overlap, `bioenvs.audit` passed: `{summary['bioenvs_audit_passed']}`)",
-        f"- **Hoffman2 Hardware Provenance** (all speedup ratios and Iso-Wall-Clock budgets matched strictly within-seed on identical physical GPUs):",
+        f"- **Hardware Provenance** (all speedup ratios and Iso-Wall-Clock budgets matched strictly within-seed on identical physical GPUs):",
         f"  - **Suite 1 (`BioProBench` All-Protocols SFT)**: {s1_hw}",
         f"  - **Suite 2A (`Operator` SFT)**: {s2o_hw}",
         f"  - **Suite 2B (`BioProBench` `SFT -> DPO`)**: {s2d_hw}",

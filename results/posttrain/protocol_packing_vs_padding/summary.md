@@ -2,10 +2,10 @@
 
 - **Model**: `Qwen/Qwen3-1.7B` (`BF16 + PEFT LoRA r=16, alpha=32`, `enable_thinking=False`)
 - **Seeds**: `[0, 1, 2]` (`SplitGuard` `0fd85371e4212708`, `0` train/test/LAB-Bench overlap, `bioenvs.audit` passed: `True`)
-- **Hoffman2 Hardware Provenance** (all speedup ratios and Iso-Wall-Clock budgets matched strictly within-seed on identical physical GPUs):
-  - **Suite 1 (`BioProBench` All-Protocols SFT)**: s0: `NVIDIA A100-SXM4-40GB` (`g15`), s1: `NVIDIA RTX A6000` (`g14`), s2: `NVIDIA RTX A6000` (`g14`)
-  - **Suite 2A (`Operator` SFT)**: s0: `NVIDIA L40S` (`g19`), s1: `NVIDIA L40S` (`g19`), s2: `NVIDIA L40S` (`g19`)
-  - **Suite 2B (`BioProBench` `SFT -> DPO`)**: s0: `NVIDIA L40S` (`g19`), s1: `NVIDIA H200` (`g32`), s2: `NVIDIA L40S` (`g19`)
+- **Hardware Provenance** (all speedup ratios and Iso-Wall-Clock budgets matched strictly within-seed on identical physical GPUs):
+  - **Suite 1 (`BioProBench` All-Protocols SFT)**: s0: `NVIDIA A100-SXM4-40GB`, s1: `NVIDIA RTX A6000`, s2: `NVIDIA RTX A6000`
+  - **Suite 2A (`Operator` SFT)**: s0: `NVIDIA L40S`, s1: `NVIDIA L40S`, s2: `NVIDIA L40S`
+  - **Suite 2B (`BioProBench` `SFT -> DPO`)**: s0: `NVIDIA L40S`, s1: `NVIDIA H200`, s2: `NVIDIA L40S`
 
 ## 1. Suite 1A -- Iso-Epoch (`3` Full Epochs, `PQA + ORD + ERR + GEN`, `n_train = 1,198`)
 
