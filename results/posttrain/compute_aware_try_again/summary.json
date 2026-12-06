@@ -3,18 +3,13 @@
   "total_wall_seconds": 281.928,
   "hardware_provenance": {
     "utc_timestamp": "2026-12-05T08:44:49+00:00",
-    "hostname": "g16",
     "platform": "Linux-5.14.0-687.66.1.el9_8.x86_64-x86_64-with-glibc2.34",
     "python_version": "3.11.18",
     "torch_version": "2.11.0+cu128",
     "cuda_version": "12.8",
     "device_type": "cpu",
     "gpu_name": null,
-    "gpu_total_vram_gib": 0.0,
-    "slurm_job_id": "4153752",
-    "slurm_job_name": "ag_cstr_gpu",
-    "slurm_partition": "pi_shared",
-    "slurm_nodelist": "g16"
+    "gpu_total_vram_gib": 0.0
   },
   "hybrid_1m_single_gpu_serving": {
     "analytical_qwen4_35b_a3b_scaling": [

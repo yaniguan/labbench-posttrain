@@ -1,13 +1,14 @@
-"""Hoffman2 GPU & CPU Benchmark Runner: Single-GPU 1M Hybrid Serving + CISPO Try-Again@5 RL.
+"""Cluster GPU/CPU benchmark runner: hybrid tiered serving memory model + CISPO Try-Again@5 RL.
 
 Executes three empirical validation suites and writes reproducible metrics JSON to
 `results/posttrain/compute_aware_try_again/summary.json`:
   1. `Qwen4-35B-A3B` & `MiniMax-M4` `3:1` Gated-DeltaNet + `QSA` (`INT4` KV) + `MFlashKV`:
      - Analytical scaling from `4K` to `1,048,576` (`1M`) context tokens (`>32x` KV compression,
        fitting on a single 24-48 GB GPU vs `>256 GiB` dense BF16 KV OOM).
-     - Live PyTorch tensor streaming benchmark up to `1,048,576` (`1M`) tokens on CUDA GPU
-       (proving constant O(1) Gated-DeltaNet state bytes from `4K` to `1M` + `MFlashKV` async
-       CUDA-stream lookahead prefetch + bounded GPU VRAM).
+     - Live PyTorch tensor streaming benchmark on a compact runtime config (on CUDA when a
+       usable GPU is present, otherwise CPU), checking that Gated-DeltaNet state bytes stay
+       constant as sequence length grows and that `MFlashKV` bounds resident KV pages.
+       The 1M-token figures above are analytical; they are not produced by a live run.
   2. Controlled 3-Seed Multi-Turn Co-Scientist Self-Correction RL (`SFT` vs `PPO-Clip` vs `CISPO`):
      - Held-out `test` evaluation (`n=160`, `40` per domain across `wetlab_protocol_csp`,
        `stoichiometry_balance`, `molecular_valence_synthesis`, `protocol_dag_repair`).
@@ -26,10 +27,8 @@ import copy
 from dataclasses import asdict
 import datetime as dt
 import json
-import os
 from pathlib import Path
 import platform
-import socket
 import statistics as st
 import sys
 import time
@@ -79,7 +78,7 @@ def select_compute_device(requested: str) -> torch.device:
 
 
 def collect_hardware_provenance(device: torch.device) -> dict[str, Any]:
-    """Record honest hardware, CUDA, and Slurm provenance."""
+    """Record hardware and CUDA provenance (no host, job or scheduler identifiers)."""
     gpu_name = None
     gpu_vram_gib = 0.0
     cuda_ver = torch.version.cuda
@@ -90,7 +89,6 @@ def collect_hardware_provenance(device: torch.device) -> dict[str, Any]:
 
     return {
         "utc_timestamp": dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat(),
-        "hostname": socket.gethostname(),
         "platform": platform.platform(),
         "python_version": platform.python_version(),
         "torch_version": torch.__version__,
@@ -98,10 +96,6 @@ def collect_hardware_provenance(device: torch.device) -> dict[str, Any]:
         "device_type": device.type,
         "gpu_name": gpu_name,
         "gpu_total_vram_gib": gpu_vram_gib,
-        "slurm_job_id": os.environ.get("SLURM_JOB_ID"),
-        "slurm_job_name": os.environ.get("SLURM_JOB_NAME"),
-        "slurm_partition": os.environ.get("SLURM_JOB_PARTITION"),
-        "slurm_nodelist": os.environ.get("SLURM_JOB_NODELIST"),
     }
 
 
@@ -442,7 +436,7 @@ def run_tiered_router_and_antihack_audit(device: torch.device) -> dict[str, Any]
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Run Hoffman2 GPU / CPU validation for 1M Hybrid Serving + CISPO Try-Again@5."
+        description="Run GPU / CPU validation for hybrid tiered serving + CISPO Try-Again@5."
     )
     parser.add_argument("--device", type=str, default="cuda" if torch.cuda.is_available() else "cpu")
     parser.add_argument("--smoke", action="store_true", help="Fast smoke subset for CI.")
