@@ -138,9 +138,9 @@ Full-corpus build with the Qwen2.5 tokenizer and 4,096 tokens per row:
   versus median 1.30x for `random`;
 - packing efficiency 99.85%, 5.7 documents per row.
 
-## 4. Hoffman2 GPU Benchmark: `cu_seqlens` SFT -> `GDPO` RLVR (`Qwen/Qwen3-1.7B`, #70)
+## 4. GPU Benchmark: `cu_seqlens` SFT -> `GDPO` RLVR (`Qwen/Qwen3-1.7B`, #70)
 
-Executed via `scripts/posttrain/run_interleaved_varlen_operator_gpu.py` + `posttrain/trajectory_rlvr.py` (#69) on UCLA Hoffman2 (`g34` RTX PRO 6000 Blackwell & `g33`, `SplitGuard=76d3b5342d5b2436`, archived in `results/posttrain/interleaved_varlen_operator/`):
+Executed via `scripts/posttrain/run_interleaved_varlen_operator_gpu.py` + `posttrain/trajectory_rlvr.py` (#69) on a university GPU cluster (RTX PRO 6000 Blackwell, `SplitGuard=76d3b5342d5b2436`, archived in `results/posttrain/interleaved_varlen_operator/`):
 
 - **Packing & Throughput**: `varlen_cuseqlens_traj_sft` lifts packing efficiency from `46.96%` (`naive_padded_traj_sft`, `53.04%` pad waste) to **`99.15%`** (`0.85%` pad waste), doubling active throughput from `5,419.7 tok/s` to **`11,069.9 tok/s` (`2.04x`)** with exact `0.000000` cross-document logit and gradient leakage (`attention_leakage_probe`).
 - **Held-Out `protocol-trajectory/v1` Scheduling (`n = 36`)**:

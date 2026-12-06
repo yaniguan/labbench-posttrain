@@ -26,20 +26,14 @@
       0,
       2
     ],
-    "smoke": false,
-    "slurm_jobs": [
-      "3928683 (g34)",
-      "3942959 (g33)"
-    ]
+    "smoke": false
   },
   "hardware": {
     "cuda_available": true,
-    "primary_gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition / NVIDIA B200-class (g34, g33)",
+    "primary_gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition / NVIDIA B200-class",
     "primary_vram_gib": 94.97,
     "cuda_runtime_version": "12.8",
-    "torch_version": "2.11.0+cu128",
-    "slurm_job_id": "3928683,3942959",
-    "slurm_nodelist": "g34,g33"
+    "torch_version": "2.11.0+cu128"
   },
   "corpus_stats": {
     "n_protocols_train": 487,

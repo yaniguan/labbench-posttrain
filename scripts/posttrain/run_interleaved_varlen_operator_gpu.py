@@ -735,7 +735,7 @@ def _render_summary_md(summary: dict[str, Any]) -> str:
     cs = summary["corpus_stats"]
     base = summary["base_eval"]
     agg = summary["aggregated"]
-    node_str = f", Slurm `{hw['slurm_nodelist']}` job `{hw['slurm_job_id']}`" if hw.get("slurm_nodelist") else ""
+    node_str = ""  # host, node and job identifiers are intentionally not published
     lines = [
         f"# Interleaved `protocol-trajectory/v1` + `cu_seqlens` Varlen-Packed `Operator` SFT -> GDPO (`{summary['model_name']}`)",
         "",

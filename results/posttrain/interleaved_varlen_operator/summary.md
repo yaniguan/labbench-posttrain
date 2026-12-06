@@ -1,6 +1,6 @@
 # Interleaved `protocol-trajectory/v1` + `cu_seqlens` Varlen-Packed `Operator` SFT -> GDPO (`Qwen/Qwen3-1.7B`)
 
-- **Hardware**: `NVIDIA RTX PRO 6000 Blackwell Server Edition / NVIDIA B200-class (g34, g33)` (`94.97 GiB` VRAM, CUDA `12.8`, PyTorch `2.11.0+cu128`, Slurm `g34,g33` job `3928683,3942959`)
+- **Hardware**: `NVIDIA RTX PRO 6000 Blackwell Server Edition / NVIDIA B200-class` (`94.97 GiB` VRAM, CUDA `12.8`, PyTorch `2.11.0+cu128`)
 - **Seeds**: `[0, 2]` | **Zero-Leakage `SplitGuard`**: `76d3b5342d5b2436` (`0` train/val/test protocol overlap)
 - **Corpus**: `140` train / `24` val / `36` test multi-protocol DAG trajectories (median oracle interleave speedup `1.038x`) + `100` train / `60` test `protocol2actions` examples
 
