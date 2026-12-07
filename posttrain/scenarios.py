@@ -336,7 +336,9 @@ class S3Scheduling:
             return json.loads(p.read_text())
         rows = build()
         p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(json.dumps(rows))
+        tmp = p.with_suffix(f".{random.getrandbits(32):08x}.tmp")
+        tmp.write_text(json.dumps(rows))
+        tmp.replace(p)  # atomic: parallel jobs may build the same cache file
         return rows
 
     def sft(self, split: str, n: int, seed: int = 0) -> list[dict]:
