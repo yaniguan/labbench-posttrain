@@ -16,7 +16,6 @@ import argparse
 import gc
 import json
 import math
-import os
 import random
 import statistics as st
 import subprocess
@@ -480,8 +479,11 @@ def add_ref_logps(model, tok, pairs: list[dict]) -> None:
 
 
 def stage_core(args, sc, cfg, out: Path, ck: Path, data: dict) -> dict:
-    report: dict[str, Any] = {}
+    rp = out / "core_report.json"
+    report: dict[str, Any] = json.loads(rp.read_text()) if rp.exists() else {}
     base_path = out.parent / "base_eval.json"
+    if "pairs" in report and (ck / "pairs.json").exists() and (ck / "sft" / "adapter_config.json").exists():
+        return _core_branches(args, sc, cfg, out, ck, data, report)
     model, tok = load_base(args.model)
     if not base_path.exists():
         t0 = time.perf_counter()
@@ -513,11 +515,19 @@ def stage_core(args, sc, cfg, out: Path, ck: Path, data: dict) -> dict:
                        "sample_reward_mean": round(st.mean([x[2] for x in scored]), 4), **{f"sampling_{k}": v for k, v in perf.items()}}
     add_ref_logps(model, tok, pairs)
     jdump(ck / "pairs.json", pairs)
+    jdump(ck / "heldout_pairs.json", {"pairs": held_pairs, "scored": held_scored})
+    free(model)
+    jdump(out / "core_report.json", report)
+    return _core_branches(args, sc, cfg, out, ck, data, report)
+
+
+def _core_branches(args, sc, cfg, out: Path, ck: Path, data: dict, report: dict) -> dict:
+    pairs = json.loads((ck / "pairs.json").read_text())
+    hp = json.loads((ck / "heldout_pairs.json").read_text())
+    held_pairs, held_scored = hp["pairs"], [tuple(x) for x in hp["scored"]]
     rng = random.Random(f"flip:{args.seed}")
     rand_pairs = [dict(p, chosen=p["rejected"], rejected=p["chosen"], ref_c=p["ref_r"], ref_r=p["ref_c"],
                        ref_c_avg=p["ref_r_avg"], ref_r_avg=p["ref_c_avg"]) if rng.random() < 0.5 else dict(p) for p in pairs]
-    free(model)
-    jdump(out / "core_report.json", report)
     # Preference branches
     for m in PREF_METHODS:
         if m in report:
@@ -531,6 +541,8 @@ def stage_core(args, sc, cfg, out: Path, ck: Path, data: dict) -> dict:
         report[m] = {"heldout": ev, "train": tr}
         jdump(out / "core_report.json", report)
         free(model)
+    if "reward_model_bt" in report and (ck / "rm" / "head.pt").exists():
+        return report
     # Bradley-Terry reward model on the same pairs
     model, tok = load_from_adapter(args.model, ck / "sft")
     rm = RewardModel(model)
@@ -545,7 +557,7 @@ def stage_core(args, sc, cfg, out: Path, ck: Path, data: dict) -> dict:
 
 
 def stage_rl(args, sc, cfg, out: Path, ck: Path, data: dict, methods: tuple) -> dict:
-    rp = out / f"{args.stage}_report.json"
+    rp = out / f"{args.stage}_{'_'.join(methods)}_report.json" if args.methods else out / f"{args.stage}_report.json"
     report = json.loads(rp.read_text()) if rp.exists() else {}
     for m in methods:
         if m in report:
@@ -561,7 +573,7 @@ def stage_rl(args, sc, cfg, out: Path, ck: Path, data: dict, methods: tuple) -> 
             rm.head.load_state_dict(torch.load(ck / "rm" / "head.pt"))
             rm.eval()
         if m == methods[0]:
-            torch_profile_step(model, tok, {"prompt": data["rl"][0]["prompt"]}, out / "profile" / args.stage, sc.max_new_tokens)
+            torch_profile_step(model, tok, {"prompt": data["rl"][0]["prompt"]}, out / "profile" / f"rl_{m}", sc.max_new_tokens)
         torch.cuda.reset_peak_memory_stats()
         tr = run_rl(m, model, tok, sc, data["rl"], cfg, args.seed, out / "logs" / f"{m}.jsonl", rm=rm)
         tr["peak_mem_gb"] = round(torch.cuda.max_memory_allocated() / 1e9, 2)
@@ -576,7 +588,8 @@ def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--scenario", required=True, choices=list(SIZES))
     ap.add_argument("--seed", type=int, default=0)
-    ap.add_argument("--stage", required=True, choices=("data", "core", "rl_a", "rl_b"))
+    ap.add_argument("--stage", required=True, choices=("data", "core", "rl_a", "rl_b", "rl"))
+    ap.add_argument("--methods", default="", help="comma list of RL methods for --stage rl")
     ap.add_argument("--model", default="Qwen/Qwen3-1.7B")
     ap.add_argument("--out-root", required=True)
     ap.add_argument("--ckpt-root", required=True)
@@ -609,13 +622,19 @@ def main(argv=None):
     if args.stage == "data":
         print(json.dumps({k: len(v) for k, v in data.items()}), "seconds", round(data_s, 1))
         return
-    sampler = GpuSampler(out / "profile" / f"gpu_{args.stage}.csv")
+    tag = args.stage + (f"_{args.methods.replace(',', '_')}" if args.methods else "")
+    sampler = GpuSampler(out / "profile" / f"gpu_{tag}.csv")
     t1 = time.perf_counter()
     try:
         if args.stage == "core":
             rep = stage_core(args, sc, cfg, out, ck, data)
         else:
-            rep = stage_rl(args, sc, cfg, out, ck, data, RL_A if args.stage == "rl_a" else RL_B)
+            if args.stage == "rl":
+                methods = tuple(m for m in args.methods.split(",") if m)
+                assert methods and all(m in RL_A + RL_B for m in methods), args.methods
+            else:
+                methods = RL_A if args.stage == "rl_a" else RL_B
+            rep = stage_rl(args, sc, cfg, out, ck, data, methods)
     finally:
         gpu = sampler.stop()
     from posttrain.gpu_eval import collect_gpu_hardware_info
@@ -625,7 +644,7 @@ def main(argv=None):
             "methods": {k: v.get("train", {}) for k, v in rep.items() if isinstance(v, dict) and "train" in v}}
     for v in prof["methods"].values():
         v.pop("curve", None)
-    jdump(out / "profile" / f"{args.stage}_profile.json", prof)
+    jdump(out / "profile" / f"{tag}_profile.json", prof)
     print(json.dumps({"stage": args.stage, "methods": list(rep), "wall_s": prof["wall_seconds"]}))
 
 
