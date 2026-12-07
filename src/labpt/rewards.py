@@ -220,6 +220,8 @@ def counterfactual_consistency_reward(score_orig: float, score_counterfactual: f
 
 def total_reward(text: str, task: str, answer: str, meta: dict, *, reward_version: str = "v1") -> float:
     if task == "protocol2actions":
+        if reward_version == "v3":
+            return 2.0 * ordered_action_reward_v3(text, answer)["total"]
         if reward_version == "v2":
             return 2.0 * ordered_action_reward(text, answer)["total"]
         return schema_valid_actions(text) + action_overlap(text, answer)
@@ -229,3 +231,181 @@ def total_reward(text: str, task: str, answer: str, meta: dict, *, reward_versio
     if not isinstance(obj, dict):
         return 0.0
     return sum(1.0 for k, v in gold.items() if obj.get(k) == v) / max(len(gold), 1)
+
+
+# ---------------------------------------------------------------------------
+# v3: patched protocol2actions reward (closed schema, params-gated matches,
+# coverage-weighted order, strict JSON). v1/v2 above are kept unchanged so
+# earlier result files stay reproducible. See docs/posttrain/reward_design_v3.md.
+# ---------------------------------------------------------------------------
+
+# Every numeric parameter key must carry a bound. Keys outside this table are
+# allowed only if they are listed as non-numeric in _TEXT_KEYS.
+NUMERIC_BOUNDS_V3: dict[str, tuple[float, float]] = {
+    **_SAFETY_BOUNDS,
+    "target_g": (0.0, 10000.0),
+    "actual_g": (0.0, 10000.0),
+}
+_TEXT_KEYS_V3 = frozenset({"duration", "what", "to", "furnace", "method", "well", "labware", "src", "dst"})
+_LIST_KEYS_V3 = frozenset({"amounts"})
+_LIQUID_KEYS_V3 = frozenset({"volume_uL", "well", "labware", "src", "dst", "speed_rpm", "duration_s", "temperature_C"})
+_GENERIC_KEYS_V3 = frozenset({"amounts", "duration", "temperature_C", "duration_s", "what"})
+
+# Closed per-verb key schema: REQUIRED[verb] <= keys <= ALLOWED[verb].
+ALLOWED_PARAMS_V3: dict[str, frozenset[str]] = {v: _GENERIC_KEYS_V3 for v in ACTION_VOCAB}
+ALLOWED_PARAMS_V3.update({
+    "add": _GENERIC_KEYS_V3 | {"target_g", "actual_g", "volume_uL", "well", "labware"},
+    "aspirate": _GENERIC_KEYS_V3 | _LIQUID_KEYS_V3,
+    "dispense": _GENERIC_KEYS_V3 | _LIQUID_KEYS_V3,
+    "transfer": _GENERIC_KEYS_V3 | _LIQUID_KEYS_V3 | {"to"},
+    "pour": _GENERIC_KEYS_V3 | _LIQUID_KEYS_V3 | {"to"},
+    "heat": _GENERIC_KEYS_V3 | {"furnace"},
+    "measure": _GENERIC_KEYS_V3 | {"method"},
+    "move": frozenset({"to"}),
+    "centrifuge": _GENERIC_KEYS_V3 | {"speed_rpm"},
+    "stir": _GENERIC_KEYS_V3 | {"speed_rpm"},
+})
+REQUIRED_PARAMS_V3: dict[str, frozenset[str]] = {"move": frozenset({"to"})}
+
+
+def parse_json_strict(text: str):
+    """P4: the whole completion must be one JSON value (an optional ```json fence is tolerated)."""
+    t = (text or "").strip()
+    fence = re.fullmatch(r"```(?:json)?\s*(.*?)\s*```", t, re.S)
+    if fence:
+        t = fence.group(1).strip()
+    if not t or t[0] not in "[{":
+        return None
+    try:
+        return json.loads(t, parse_constant=lambda _c: float("nan"))
+    except json.JSONDecodeError:
+        return None
+
+
+# Per-verb overrides: furnace heating (solid-state synthesis records) legitimately exceeds the
+# 250 C hotplate limit.
+VERB_BOUNDS_V3: dict[tuple[str, str], tuple[float, float]] = {("heat", "temperature_C"): (-100.0, 1600.0)}
+
+
+def _param_value_ok_v3(key: str, val, verb: str = "") -> bool:
+    if key in NUMERIC_BOUNDS_V3:
+        if val is None:
+            return True  # unknown value is allowed; it simply cannot match a numeric reference
+        lo, hi = VERB_BOUNDS_V3.get((verb, key), NUMERIC_BOUNDS_V3[key])
+        return _is_finite_real(val) and lo <= float(val) <= hi
+    if key in _TEXT_KEYS_V3:
+        return val is None or isinstance(val, str)
+    if key in _LIST_KEYS_V3:
+        return isinstance(val, list)
+    return False
+
+
+def schema_valid_actions_v3(text: str, *, strict: bool = True) -> float:
+    """P1 + P4 gate: closed per-verb key schema, every numeric key bounded, strict JSON.
+
+    Closes the key-aliasing bypass of `schema_valid_actions` (e.g. {"volume_mL": 1e9} passed because
+    only four exact keys were bounds-checked).
+    """
+    obj = parse_json_strict(text) if strict else parse_json(text)
+    if not isinstance(obj, list) or not obj:
+        return 0.0
+    for a in obj:
+        if not isinstance(a, dict) or a.get("action") not in ACTION_VOCAB:
+            return 0.0
+        if set(a) - {"action", "params"}:
+            return 0.0
+        p = a.get("params", {})
+        if not isinstance(p, dict):
+            return 0.0
+        verb = a["action"]
+        keys = set(p)
+        if not keys <= ALLOWED_PARAMS_V3.get(verb, frozenset()):
+            return 0.0
+        if not REQUIRED_PARAMS_V3.get(verb, frozenset()) <= keys:
+            return 0.0
+        if not all(_param_value_ok_v3(k, v, verb) for k, v in p.items()):
+            return 0.0
+    return 1.0
+
+
+def ordered_action_reward_v3(
+    text: str,
+    reference: str,
+    *,
+    rel_tol: float = 0.05,
+    min_param_score: float = 0.5,
+    strict: bool = True,
+) -> dict[str, float]:
+    """Patched order-sensitive protocol2actions reward.
+
+    - P1/P4: gate = `schema_valid_actions_v3` (closed schema, strict JSON).
+    - P2: a predicted step is a true positive only if its parameter score is >= `min_param_score`
+      (kills the verb-only skeleton that scored 0.70 under v2).
+    - P3: `order_tau` is multiplied by coverage = matched / n_ref (kills the trivial tau = 1 of a
+      truncated output that scored 0.717 under v2).
+    `total = gate * (0.4 f1 + 0.3 tau*coverage + 0.3 param)`; the gate multiplies and is never a channel.
+    """
+    gate = schema_valid_actions_v3(text, strict=strict)
+    obj = parse_json_strict(text) if strict else parse_json(text)
+    ref = parse_json(reference)
+    zero = {
+        "gate": gate, "schema_valid": gate, "action_f1": 0.0, "order_tau": 0.0, "coverage": 0.0,
+        "param_precision": 0.0, "total": 0.0,
+        "reward/action_f1": 0.0, "reward/order": 0.0, "reward/params": 0.0,
+    }
+    if gate == 0.0 or not isinstance(obj, list) or not isinstance(ref, list) or not ref:
+        return zero
+    pred_steps = [x for x in obj if isinstance(x, dict)]
+    ref_steps = [x for x in ref if isinstance(x, dict)]
+    if not pred_steps or not ref_steps:
+        return zero
+
+    import numpy as np
+    from scipy.optimize import linear_sum_assignment
+
+    n_r, n_p = len(ref_steps), len(pred_steps)
+    score_mat = np.zeros((n_r, n_p), dtype=np.float64)
+    param_mat = np.zeros((n_r, n_p), dtype=np.float64)
+    for ri, r_step in enumerate(ref_steps):
+        for pi, p_step in enumerate(pred_steps):
+            if r_step.get("action") != p_step.get("action"):
+                continue
+            ps = _param_match_score(p_step.get("params", {}) or {}, r_step.get("params", {}) or {}, rel_tol=rel_tol)
+            if ps < min_param_score:
+                continue
+            pos_bonus = 1e-3 * (1.0 - abs(ri / max(n_r, 1) - pi / max(n_p, 1)))
+            param_mat[ri, pi] = ps
+            score_mat[ri, pi] = 0.5 + 0.5 * ps + pos_bonus
+    r_ind, p_ind = linear_sum_assignment(-score_mat)
+    matched = [(int(r), int(p)) for r, p in zip(r_ind, p_ind) if score_mat[r, p] > 0.0]
+    if not matched:
+        return zero
+    tp = float(len(matched))
+    prec, rec = tp / n_p, tp / n_r
+    action_f1 = 2.0 * prec * rec / (prec + rec)
+    coverage = tp / n_r
+    if len(matched) > 1:
+        by_ref = [r for r, _ in sorted(matched, key=lambda x: x[0])]
+        by_pred = [r for r, _ in sorted(matched, key=lambda x: x[1])]
+        tau01 = (_kendall_tau_indices(by_ref, by_pred) + 1.0) / 2.0
+    elif n_r == 1:
+        tau01 = 1.0
+    else:
+        tau01 = 0.0
+    order = tau01 * coverage
+    param_precision = sum(float(param_mat[r, p]) for r, p in matched) / n_r
+    total = gate * (0.4 * action_f1 + 0.3 * order + 0.3 * param_precision)
+    return {
+        "gate": gate, "schema_valid": gate, "action_f1": action_f1, "order_tau": order, "coverage": coverage,
+        "param_precision": param_precision, "total": total,
+        "reward/action_f1": gate * action_f1, "reward/order": gate * order, "reward/params": gate * param_precision,
+    }
+
+
+def protocol2actions_exact_step_rate(text: str, reference: str) -> float:
+    """Held-out metric (never a reward): fraction of reference steps reproduced exactly, in position."""
+    obj, ref = parse_json_strict(text), parse_json(reference)
+    if not isinstance(obj, list) or not isinstance(ref, list) or not ref:
+        return 0.0
+    hits = sum(1 for i, r in enumerate(ref) if i < len(obj) and obj[i] == r)
+    return hits / max(len(ref), len(obj))

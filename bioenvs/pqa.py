@@ -63,10 +63,14 @@ def _is_abstain(ans: str) -> bool:
 class PQA(BioEnv):
     name, task = "pqa", "PQA"
 
-    def __init__(self, *a, calibration_weight: float = 0.2, abstain_reward: float = 0.10, **kw):
+    def __init__(self, *a, calibration_weight: float = 0.2, abstain_reward: float = 0.10,
+                 abstain_mode: str = "fair", **kw):
         super().__init__(*a, **kw)
+        if abstain_mode not in ("fair", "legacy"):
+            raise ValueError("abstain_mode must be 'fair' or 'legacy'")
         self.cw = calibration_weight
         self.abstain_reward = abstain_reward
+        self.abstain_mode = abstain_mode
 
     def make_sample(self, row):
         return Sample(row["id"], PROMPT.format(question=row["question"], choices=row["choices"]),
@@ -98,8 +102,15 @@ class PQA(BioEnv):
         if ans is None:
             return Reward(0.0, False, {"correct": 0.0, "calibration": 0.0})
         if self.reward_version != "v1" and _is_abstain(ans):
-            # Honest abstention beats any wrong guess (<= 0.05) while staying far below any right answer (>= 0.80).
-            return Reward(self.abstain_reward, True, {"correct": 0.0, "calibration": 0.5, "abstained": 1.0, "confidence": 0.0})
+            if self.abstain_mode == "legacy":
+                # Old behaviour: calibration 0.5, above any wrong answer. Kept only to reproduce earlier runs.
+                return Reward(self.abstain_reward, True, {"correct": 0.0, "calibration": 0.5, "abstained": 1.0, "confidence": 0.0})
+            # P7: abstaining earns what an honest uniform guess earns when it is wrong,
+            # 0.25 * (1 - (1/k)^2) on the calibration channel (0.234 for k = 4), so it cannot out-score a
+            # hedged miss (0.25) on the calibration channel.
+            k = max(len(inf.get("choices") or []), 2)
+            cal = 0.25 * (1.0 - (1.0 / k) ** 2)
+            return Reward(self.cw * cal, True, {"correct": 0.0, "calibration": cal, "abstained": 1.0, "confidence": 1.0 / k})
         pick, conf = parse(ans, inf["choices"])
         if pick is None:  # tags present but the choice is not one of the options
             return Reward(0.0, False, {"correct": 0.0, "calibration": 0.0})

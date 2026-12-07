@@ -92,6 +92,8 @@ def train_grpo(
     normalize_std: bool = True,
     advantage_mode: str = "grpo",
     gdpo_weights: dict[str, float] | None = None,
+    gdpo_std_floor: float = 0.0,
+    gate_key: str | None = None,
     advantage_clip_low: float | None = None,
     advantage_clip_high: float | None = None,
     # Drop groups with identical rewards and optionally resample until target active groups fill (DAPO).
@@ -348,7 +350,10 @@ def train_grpo(
             ))
             print(f"grpo step {step} no group with reward variance; skipped update", flush=True)
             continue
-        adv = _advantages(rows, task_rewards_t, groups, advantage_mode, baseline, normalize_std, gdpo_weights)
+        adv = _advantages(
+            rows, task_rewards_t, groups, advantage_mode, baseline, normalize_std, gdpo_weights,
+            std_floor=gdpo_std_floor, gate_key=gate_key,
+        )
         adv = torch.where(eff_mask, adv, torch.zeros_like(adv))
         batch = collate_rollouts(tokenizer, rows, device=dev)
         shift_mask = completion_mask_shifted(batch["completion_mask"])
@@ -640,7 +645,7 @@ def _effective_task_mask(rows, rewards_t, groups, mode, gdpo_weights=None) -> to
     return eff
 
 
-def _advantages(rows, rewards_t, groups, mode, baseline, normalize_std, gdpo_weights=None):
+def _advantages(rows, rewards_t, groups, mode, baseline, normalize_std, gdpo_weights=None, *, std_floor=0.0, gate_key=None):
     if mode == "grpo":
         return grpo_advantages(rewards_t, groups, baseline=baseline, normalize_std=normalize_std)
     if mode == "reinforce_pp":
@@ -667,6 +672,16 @@ def _advantages(rows, rewards_t, groups, mode, baseline, normalize_std, gdpo_wei
             raise ValueError(f"Invalid GDPO weights ({gdpo_viol}): weights={gdpo_weights!r} for channels {names}")
         comps = {n: torch.tensor([float(r.components.get(n, 0.0)) for r in rows], device=rewards_t.device) for n in names}
         comp_eff = effective_group_mask(comps, groups, weights=gdpo_weights).to(rewards_t.device)
+        gate_t = None
+        if gate_key:
+            gate_t = torch.tensor(
+                [float((r.diagnostics or {}).get(gate_key, r.components.get(gate_key, 1.0))) for r in rows],
+                device=rewards_t.device,
+            )
+        if std_floor > 0.0 or gate_t is not None:
+            return gdpo_advantages(
+                comps, groups, weights=gdpo_weights, normalize_std=normalize_std, std_floor=std_floor, gate=gate_t
+            )
         base_adv = gdpo_advantages(comps, groups, weights=gdpo_weights, normalize_std=normalize_std)
         # Apply additive shaping (reasoning length, stop_properly, overlong_buffer) and kl_in_reward
         # deltas AFTER per-channel standardization so small coefficients retain exact linear scale (#21),
