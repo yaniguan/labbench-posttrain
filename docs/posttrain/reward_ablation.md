@@ -94,7 +94,7 @@ decoding, one H200, 16 minutes in total. `v2`/`v3` totals are on a 0-2 scale (`_
 None of the four checkpoints produces a single output that passes the v3 schema gate, and none
 gets a single step exactly right. Their outputs use free-form verbs and keys (for example
 `pick_up` with `color`/`object`, or `temperature: "500.0 C"` as a string), which v1 still
-partly rewarded. The earlier 0.4926 v1 figure came from a different evaluation setting; under
+partly rewarded. The earlier 0.4926 v1 figure for GRPO was measured in an earlier evaluation run and is not reproduced here; under
 this protocol no post-trained checkpoint beats the base model on v1 at n=400 either.
 
 ## Reproduce
