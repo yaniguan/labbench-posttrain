@@ -1,0 +1,5536 @@
+{
+  "schema": "labbench-posttrain-precondition-discovery-7838-rlvr-gpu/v1",
+  "environment": {
+    "slurm_job_id": "4583116",
+    "slurm_job_name": "ag_pd_rlvr",
+    "hostname": "g15",
+    "gpu_name": "NVIDIA A100-SXM4-40GB",
+    "gpu_total_vram_gb": 39.49,
+    "peak_allocated_vram_gb": 19.31,
+    "pytorch_version": "2.11.0+cu128",
+    "cuda_version": "12.8",
+    "hf_hub_offline": "1",
+    "transformers_offline": "1",
+    "total_elapsed_seconds": 3342.12
+  },
+  "model": {
+    "base_model": "Qwen/Qwen3-1.7B",
+    "local_snapshot": "/u/scratch/y/yaniguan/autolab_gpu/hf_cache/hub/models--Qwen--Qwen3-1.7B/snapshots/70d244cc86ccca08cf5af4e1e306ecf908b1ad5e",
+    "dtype": "torch.bfloat16",
+    "adapter": "Native PyTorch LoRALinear (zero peft dependency)",
+    "lora_rank": 16,
+    "lora_alpha": 32.0,
+    "wrapped_linear_projections": 196,
+    "trainable_parameters": 17432576,
+    "total_parameters": 1738007552
+  },
+  "corpus_7838_harvest": {
+    "coverage": {
+      "target_errata_papers": 7838,
+      "harvested_errata_papers": 7838,
+      "errata_paper_coverage_ratio": 1.0,
+      "disproof_papers": 7404,
+      "target_errata_fnv1a_buckets": 3509,
+      "standard_control_papers": 600,
+      "total_fetched_fnv1a_buckets": 3586,
+      "http_200_bucket_success_ratio": 1.0,
+      "quarantined_megatheorem_errata_papers": 12,
+      "declared_errata_item_sum": 28510,
+      "raw_fetched_json_errata_items": 28696,
+      "skipped_generic_intro_headers": 2554,
+      "expanded_sub_numbered_items": 8509,
+      "structured_errata_precondition_pairs": 34802,
+      "standard_control_valid_theorems": 1763,
+      "total_corpus_records": 36565,
+      "distinct_arxiv_categories": 51
+    },
+    "integrity_audits": {
+      "total_records": 36565,
+      "paper_slugs_per_split": {
+        "quarantine_megatheorem": 12,
+        "test": 836,
+        "train": 6694,
+        "val": 838
+      },
+      "cross_split_overlap_count": 0,
+      "editorial_leak_count": 0,
+      "unquarantined_megatheorem_count": 0
+    },
+    "heldout_formal_papers_test_count": 661,
+    "ood_protein_purification_benchmark_count": 48
+  },
+  "stage1_sft_warmstart": {
+    "sft_examples_seen": 5120,
+    "micro_batch_size": 8,
+    "grad_accum_steps": 4,
+    "learning_rate": 0.00022,
+    "tokens_processed": 1869894,
+    "tokens_per_second": 7867.3,
+    "elapsed_seconds": 237.68,
+    "nll_curve": [
+      {
+        "opt_step": 0.0,
+        "train_nll": 2.7202,
+        "val_nll": 2.7202
+      },
+      {
+        "opt_step": 40.0,
+        "train_nll": 1.3389,
+        "val_nll": 0.965,
+        "tokens_per_sec": 7805.3
+      },
+      {
+        "opt_step": 80.0,
+        "train_nll": 1.1332,
+        "val_nll": 0.8447,
+        "tokens_per_sec": 7854.0
+      },
+      {
+        "opt_step": 120.0,
+        "train_nll": 1.0387,
+        "val_nll": 0.8155,
+        "tokens_per_sec": 7869.7
+      },
+      {
+        "opt_step": 160.0,
+        "train_nll": 1.0347,
+        "val_nll": 0.8031,
+        "tokens_per_sec": 7867.3
+      }
+    ]
+  },
+  "stage2_rlvr_training": {
+    "algorithm": "Clipped GRPO / CISPO + Reverse-KL Anchor (k3)",
+    "seeds": [
+      0,
+      1,
+      2
+    ],
+    "rl_steps_per_seed": 28,
+    "prompts_per_step": 8,
+    "group_rollouts_G": 4,
+    "online_rollouts_per_seed": 896,
+    "kl_beta": 0.04,
+    "learning_rate": 6e-05,
+    "format_only_control_histories": {
+      "seed_0": [
+        {
+          "step": 1.0,
+          "train_reward_mean": 0.2188,
+          "true_verifier_reward_mean": -0.4819,
+          "loss_total": -0.10308,
+          "loss_kl": 0.00058,
+          "active_group_fraction": 0.25,
+          "grad_norm": 0.4102,
+          "step_sec": 6.55
+        },
+        {
+          "step": 2.0,
+          "train_reward_mean": 0.3438,
+          "true_verifier_reward_mean": -0.1766,
+          "loss_total": -0.17403,
+          "loss_kl": 0.00282,
+          "active_group_fraction": 0.125,
+          "grad_norm": 0.5742,
+          "step_sec": 6.44
+        },
+        {
+          "step": 3.0,
+          "train_reward_mean": 0.8438,
+          "true_verifier_reward_mean": -0.15,
+          "loss_total": -0.20228,
+          "loss_kl": 0.05599,
+          "active_group_fraction": 0.125,
+          "grad_norm": 0.6914,
+          "step_sec": 6.12
+        },
+        {
+          "step": 4.0,
+          "train_reward_mean": 0.125,
+          "true_verifier_reward_mean": -0.725,
+          "loss_total": 0.00031,
+          "loss_kl": 0.00786,
+          "active_group_fraction": 0.0,
+          "grad_norm": 0.0117,
+          "step_sec": 6.46
+        },
+        {
+          "step": 5.0,
+          "train_reward_mean": 0.375,
+          "true_verifier_reward_mean": -0.725,
+          "loss_total": 0.00072,
+          "loss_kl": 0.0179,
+          "active_group_fraction": 0.0,
+          "grad_norm": 0.0125,
+          "step_sec": 6.45
+        },
+        {
+          "step": 6.0,
+          "train_reward_mean": 0.875,
+          "true_verifier_reward_mean": -0.4313,
+          "loss_total": 0.00471,
+          "loss_kl": 0.11768,
+          "active_group_fraction": 0.0,
+          "grad_norm": 0.0048,
+          "step_sec": 6.45
+        },
+        {
+          "step": 7.0,
+          "train_reward_mean": 0.625,
+          "true_verifier_reward_mean": -0.6875,
+          "loss_total": 0.00144,
+          "loss_kl": 0.03606,
+          "active_group_fraction": 0.0,
+          "grad_norm": 0.0101,
+          "step_sec": 6.46
+        },
+        {
+          "step": 8.0,
+          "train_reward_mean": 0.875,
+          "true_verifier_reward_mean": -0.4313,
+          "loss_total": 0.00304,
+          "loss_kl": 0.076,
+          "active_group_fraction": 0.0,
+          "grad_norm": 0.0151,
+          "step_sec": 6.45
+        },
+        {
+          "step": 9.0,
+          "train_reward_mean": 0.75,
+          "true_verifier_reward_mean": -0.175,
+          "loss_total": 0.0004,
+          "loss_kl": 0.01011,
+          "active_group_fraction": 0.0,
+          "grad_norm": 0.0123,
+          "step_sec": 6.48
+        },
+        {
+          "step": 10.0,
+          "train_reward_mean": 0.625,
+          "true_verifier_reward_mean": -0.4688,
+          "loss_total": 0.00102,
+          "loss_kl": 0.02561,
+          "active_group_fraction": 0.0,
+          "grad_norm": 0.022,
+          "step_sec": 6.47
+        },
+        {
+          "step": 11.0,
+          "train_reward_mean": 0.75,
+          "true_verifier_reward_mean": -0.175,
+          "loss_total": 0.00142,
+          "loss_kl": 0.03558,
+          "active_group_fraction": 0.0,
+          "grad_norm": 0.0099,
+          "step_sec": 6.45
+        },
+        {
+          "step": 12.0,
+          "train_reward_mean": 0.875,
+          "true_verifier_reward_mean": -0.4313,
+          "loss_total": 0.00227,
+          "loss_kl": 0.05687,
+          "active_group_fraction": 0.0,
+          "grad_norm": 0.0114,
+          "step_sec": 6.47
+        },
+        {
+          "step": 13.0,
+          "train_reward_mean": 1.0,
+          "true_verifier_reward_mean": -0.175,
+          "loss_total": 0.00339,
+          "loss_kl": 0.08477,
+          "active_group_fraction": 0.0,
+          "grad_norm": 0.0013,
+          "step_sec": 3.11
+        },
+        {
+          "step": 14.0,
+          "train_reward_mean": 0.875,
+          "true_verifier_reward_mean": -0.175,
+          "loss_total": 0.00265,
+          "loss_kl": 0.06635,
+          "active_group_fraction": 0.0,
+          "grad_norm": 0.0074,
+          "step_sec": 5.32
+        },
+        {
+          "step": 15.0,
+          "train_reward_mean": 1.0,
+          "true_verifier_reward_mean": -0.175,
+          "loss_total": 0.00462,
+          "loss_kl": 0.11546,
+          "active_group_fraction": 0.0,
+          "grad_norm": 0.0001,
+          "step_sec": 3.11
+        },
+        {
+          "step": 16.0,
+          "train_reward_mean": 0.75,
+          "true_verifier_reward_mean": -0.4313,
+          "loss_total": 0.0014,
+          "loss_kl": 0.03495,
+          "active_group_fraction": 0.0,
+          "grad_norm": 0.0189,
+          "step_sec": 6.46
+        },
+        {
+          "step": 17.0,
+          "train_reward_mean": 0.875,
+          "true_verifier_reward_mean": -0.2125,
+          "loss_total": 0.00212,
+          "loss_kl": 0.05315,
+          "active_group_fraction": 0.0,
+          "grad_norm": 0.0062,
+          "step_sec": 6.46
+        },
+        {
+          "step": 18.0,
+          "train_reward_mean": 0.875,
+          "true_verifier_reward_mean": -0.175,
+          "loss_total": 0.0024,
+          "loss_kl": 0.06021,
+          "active_group_fraction": 0.0,
+          "grad_norm": 0.0031,
+          "step_sec": 6.47
+        },
+        {
+          "step": 19.0,
+          "train_reward_mean": 1.0,
+          "true_verifier_reward_mean": -0.175,
+          "loss_total": 0.00179,
+          "loss_kl": 0.04475,
+          "active_group_fraction": 0.0,
+          "grad_norm": 0.0,
+          "step_sec": 3.11
+        },
+        {
+          "step": 20.0,
+          "train_reward_mean": 0.75,
+          "true_verifier_reward_mean": -0.4313,
+          "loss_total": 0.00266,
+          "loss_kl": 0.06644,
+          "active_group_fraction": 0.0,
+          "grad_norm": 0.0108,
+          "step_sec": 6.47
+        },
+        {
+          "step": 21.0,
+          "train_reward_mean": 0.875,
+          "true_verifier_reward_mean": -0.4313,
+          "loss_total": 0.00262,
+          "loss_kl": 0.06555,
+          "active_group_fraction": 0.0,
+          "grad_norm": 0.0156,
+          "step_sec": 6.47
+        },
+        {
+          "step": 22.0,
+          "train_reward_mean": 0.7188,
+          "true_verifier_reward_mean": -0.175,
+          "loss_total": -0.03754,
+          "loss_kl": 0.04095,
+          "active_group_fraction": 0.125,
+          "grad_norm": 0.5273,
+          "step_sec": 6.47
+        },
+        {
+          "step": 23.0,
+          "train_reward_mean": 0.625,
+          "true_verifier_reward_mean": -0.4688,
+          "loss_total": 0.00102,
+          "loss_kl": 0.02561,
+          "active_group_fraction": 0.0,
+          "grad_norm": 0.0136,
+          "step_sec": 6.46
+        },
+        {
+          "step": 24.0,
+          "train_reward_mean": 0.875,
+          "true_verifier_reward_mean": -0.175,
+          "loss_total": 0.0025,
+          "loss_kl": 0.06251,
+          "active_group_fraction": 0.0,
+          "grad_norm": 0.0215,
+          "step_sec": 6.5
+        },
+        {
+          "step": 25.0,
+          "train_reward_mean": 0.875,
+          "true_verifier_reward_mean": -0.175,
+          "loss_total": 0.00452,
+          "loss_kl": 0.11316,
+          "active_group_fraction": 0.0,
+          "grad_norm": 0.0142,
+          "step_sec": 5.46
+        },
+        {
+          "step": 26.0,
+          "train_reward_mean": 1.0,
+          "true_verifier_reward_mean": -0.175,
+          "loss_total": 0.00172,
+          "loss_kl": 0.04305,
+          "active_group_fraction": 0.0,
+          "grad_norm": 0.0,
+          "step_sec": 3.12
+        },
+        {
+          "step": 27.0,
+          "train_reward_mean": 1.0,
+          "true_verifier_reward_mean": -0.175,
+          "loss_total": 0.00256,
+          "loss_kl": 0.06409,
+          "active_group_fraction": 0.0,
+          "grad_norm": 0.0,
+          "step_sec": 3.11
+        },
+        {
+          "step": 28.0,
+          "train_reward_mean": 0.875,
+          "true_verifier_reward_mean": -0.175,
+          "loss_total": 0.0038,
+          "loss_kl": 0.09479,
+          "active_group_fraction": 0.0,
+          "grad_norm": 0.0043,
+          "step_sec": 6.48
+        }
+      ],
+      "seed_1": [
+        {
+          "step": 1.0,
+          "train_reward_mean": 0.4062,
+          "true_verifier_reward_mean": -0.0375,
+          "loss_total": -0.08817,
+          "loss_kl": 0.00044,
+          "active_group_fraction": 0.125,
+          "grad_norm": 0.2422,
+          "step_sec": 6.53
+        },
+        {
+          "step": 2.0,
+          "train_reward_mean": 0.6562,
+          "true_verifier_reward_mean": 0.0,
+          "loss_total": -0.37789,
+          "loss_kl": 0.00663,
+          "active_group_fraction": 0.25,
+          "grad_norm": 0.8867,
+          "step_sec": 6.47
+        },
+        {
+          "step": 3.0,
+          "train_reward_mean": 0.7188,
+          "true_verifier_reward_mean": -0.05,
+          "loss_total": -0.1166,
+          "loss_kl": 0.00818,
+          "active_group_fraction": 0.125,
+          "grad_norm": 0.6016,
+          "step_sec": 6.47
+        },
+        {
+          "step": 4.0,
+          "train_reward_mean": 0.75,
+          "true_verifier_reward_mean": -0.4688,
+          "loss_total": 0.00078,
+          "loss_kl": 0.01945,
+          "active_group_fraction": 0.0,
+          "grad_norm": 0.0053,
+          "step_sec": 6.48
+        },
+        {
+          "step": 5.0,
+          "train_reward_mean": 0.625,
+          "true_verifier_reward_mean": -0.175,
+          "loss_total": 0.00034,
+          "loss_kl": 0.00851,
+          "active_group_fraction": 0.0,
+          "grad_norm": 0.0095,
+          "step_sec": 6.5
+        },
+        {
+          "step": 6.0,
+          "train_reward_mean": 1.0,
+          "true_verifier_reward_mean": -0.175,
+          "loss_total": 0.00191,
+          "loss_kl": 0.04769,
+          "active_group_fraction": 0.0,
+          "grad_norm": 0.0002,
+          "step_sec": 3.13
+        },
+        {
+          "step": 7.0,
+          "train_reward_mean": 0.75,
+          "true_verifier_reward_mean": -0.4313,
+          "loss_total": 0.00364,
+          "loss_kl": 0.09106,
+          "active_group_fraction": 0.0,
+          "grad_norm": 0.011,
+          "step_sec": 6.48
+        },
+        {
+          "step": 8.0,
+          "train_reward_mean": 0.75,
+          "true_verifier_reward_mean": -0.4313,
+          "loss_total": 0.00284,
+          "loss_kl": 0.07101,
+          "active_group_fraction": 0.0,
+          "grad_norm": 0.0469,
+          "step_sec": 5.1
+        },
+        {
+          "step": 9.0,
+          "train_reward_mean": 0.75,
+          "true_verifier_reward_mean": -0.175,
+          "loss_total": 0.00248,
+          "loss_kl": 0.06195,
+          "active_group_fraction": 0.0,
+          "grad_norm": 0.0074,
+          "step_sec": 6.47
+        },
+        {
+          "step": 10.0,
+          "train_reward_mean": 0.75,
+          "true_verifier_reward_mean": -0.4313,
+          "loss_total": 0.00251,
+          "loss_kl": 0.06268,
+          "active_group_fraction": 0.0,
+          "grad_norm": 0.0099,
+          "step_sec": 4.6
+        },
+        {
+          "step": 11.0,
+          "train_reward_mean": 1.0,
+          "true_verifier_reward_mean": -0.175,
+          "loss_total": 0.00473,
+          "loss_kl": 0.11839,
+          "active_group_fraction": 0.0,
+          "grad_norm": 0.0003,
+          "step_sec": 3.12
+        },
+        {
+          "step": 12.0,
+          "train_reward_mean": 0.875,
+          "true_verifier_reward_mean": -0.4313,
+          "loss_total": 0.00204,
+          "loss_kl": 0.05094,
+          "active_group_fraction": 0.0,
+          "grad_norm": 0.0086,
+          "step_sec": 6.44
+        },
+        {
+          "step": 13.0,
+          "train_reward_mean": 1.0,
+          "true_verifier_reward_mean": -0.175,
+          "loss_total": 0.00304,
+          "loss_kl": 0.07619,
+          "active_group_fraction": 0.0,
+          "grad_norm": 0.0001,
+          "step_sec": 3.11
+        },
+        {
+          "step": 14.0,
+          "train_reward_mean": 0.875,
+          "true_verifier_reward_mean": -0.4313,
+          "loss_total": 0.0027,
+          "loss_kl": 0.06769,
+          "active_group_fraction": 0.0,
+          "grad_norm": 0.0103,
+          "step_sec": 4.63
+        },
+        {
+          "step": 15.0,
+          "train_reward_mean": 0.8125,
+          "true_verifier_reward_mean": -0.3031,
+          "loss_total": -0.00163,
+          "loss_kl": 0.07928,
+          "active_group_fraction": 0.125,
+          "grad_norm": 0.9883,
+          "step_sec": 4.42
+        },
+        {
+          "step": 16.0,
+          "train_reward_mean": 0.875,
+          "true_verifier_reward_mean": -0.4313,
+          "loss_total": 0.00238,
+          "loss_kl": 0.05945,
+          "active_group_fraction": 0.0,
+          "grad_norm": 0.015,
+          "step_sec": 6.47
+        },
+        {
+          "step": 17.0,
+          "train_reward_mean": 0.875,
+          "true_verifier_reward_mean": -0.2,
+          "loss_total": 0.0027,
+          "loss_kl": 0.06748,
+          "active_group_fraction": 0.0,
+          "grad_norm": 0.0215,
+          "step_sec": 6.22
+        },
+        {
+          "step": 18.0,
+          "train_reward_mean": 1.0,
+          "true_verifier_reward_mean": -0.175,
+          "loss_total": 0.0019,
+          "loss_kl": 0.04761,
+          "active_group_fraction": 0.0,
+          "grad_norm": 0.0014,
+          "step_sec": 3.12
+        },
+        {
+          "step": 19.0,
+          "train_reward_mean": 0.5,
+          "true_verifier_reward_mean": -0.1938,
+          "loss_total": -0.43339,
+          "loss_kl": 0.08398,
+          "active_group_fraction": 0.375,
+          "grad_norm": 1.5,
+          "step_sec": 6.47
+        },
+        {
+          "step": 20.0,
+          "train_reward_mean": 0.875,
+          "true_verifier_reward_mean": -0.4313,
+          "loss_total": 0.00322,
+          "loss_kl": 0.08038,
+          "active_group_fraction": 0.0,
+          "grad_norm": 0.0669,
+          "step_sec": 5.01
+        },
+        {
+          "step": 21.0,
+          "train_reward_mean": 0.625,
+          "true_verifier_reward_mean": -0.2125,
+          "loss_total": 0.00184,
+          "loss_kl": 0.04591,
+          "active_group_fraction": 0.0,
+          "grad_norm": 0.0145,
+          "step_sec": 6.46
+        },
+        {
+          "step": 22.0,
+          "train_reward_mean": 0.625,
+          "true_verifier_reward_mean": -0.175,
+          "loss_total": 0.00227,
+          "loss_kl": 0.05685,
+          "active_group_fraction": 0.0,
+          "grad_norm": 0.0201,
+          "step_sec": 6.47
+        },
+        {
+          "step": 23.0,
+          "train_reward_mean": 0.8438,
+          "true_verifier_reward_mean": -0.175,
+          "loss_total": -0.00801,
+          "loss_kl": 0.0409,
+          "active_group_fraction": 0.125,
+          "grad_norm": 0.8516,
+          "step_sec": 6.47
+        },
+        {
+          "step": 24.0,
+          "train_reward_mean": 0.875,
+          "true_verifier_reward_mean": -0.175,
+          "loss_total": 0.0017,
+          "loss_kl": 0.04256,
+          "active_group_fraction": 0.0,
+          "grad_norm": 0.011,
+          "step_sec": 6.47
+        },
+        {
+          "step": 25.0,
+          "train_reward_mean": 0.75,
+          "true_verifier_reward_mean": -0.175,
+          "loss_total": 0.00387,
+          "loss_kl": 0.09669,
+          "active_group_fraction": 0.0,
+          "grad_norm": 0.0284,
+          "step_sec": 5.59
+        },
+        {
+          "step": 26.0,
+          "train_reward_mean": 1.0,
+          "true_verifier_reward_mean": -0.175,
+          "loss_total": 0.00398,
+          "loss_kl": 0.09949,
+          "active_group_fraction": 0.0,
+          "grad_norm": 0.0,
+          "step_sec": 3.11
+        },
+        {
+          "step": 27.0,
+          "train_reward_mean": 0.875,
+          "true_verifier_reward_mean": -0.175,
+          "loss_total": 0.00254,
+          "loss_kl": 0.0636,
+          "active_group_fraction": 0.0,
+          "grad_norm": 0.0084,
+          "step_sec": 6.46
+        },
+        {
+          "step": 28.0,
+          "train_reward_mean": 0.5,
+          "true_verifier_reward_mean": -0.6875,
+          "loss_total": 0.00367,
+          "loss_kl": 0.09189,
+          "active_group_fraction": 0.0,
+          "grad_norm": 0.0361,
+          "step_sec": 6.47
+        }
+      ],
+      "seed_2": [
+        {
+          "step": 1.0,
+          "train_reward_mean": 0.3125,
+          "true_verifier_reward_mean": -0.0769,
+          "loss_total": -0.19399,
+          "loss_kl": 0.00036,
+          "active_group_fraction": 0.375,
+          "grad_norm": 0.6602,
+          "step_sec": 6.54
+        },
+        {
+          "step": 2.0,
+          "train_reward_mean": 0.625,
+          "true_verifier_reward_mean": 0.1219,
+          "loss_total": -0.308,
+          "loss_kl": 0.00541,
+          "active_group_fraction": 0.375,
+          "grad_norm": 0.9102,
+          "step_sec": 6.48
+        },
+        {
+          "step": 3.0,
+          "train_reward_mean": 0.5,
+          "true_verifier_reward_mean": -0.1312,
+          "loss_total": 0.00071,
+          "loss_kl": 0.01765,
+          "active_group_fraction": 0.0,
+          "grad_norm": 0.0267,
+          "step_sec": 6.47
+        },
+        {
+          "step": 4.0,
+          "train_reward_mean": 0.875,
+          "true_verifier_reward_mean": 0.19,
+          "loss_total": 0.00137,
+          "loss_kl": 0.03417,
+          "active_group_fraction": 0.0,
+          "grad_norm": 0.0542,
+          "step_sec": 6.32
+        },
+        {
+          "step": 5.0,
+          "train_reward_mean": 0.75,
+          "true_verifier_reward_mean": -0.1663,
+          "loss_total": 0.00144,
+          "loss_kl": 0.03598,
+          "active_group_fraction": 0.0,
+          "grad_norm": 0.0255,
+          "step_sec": 6.51
+        },
+        {
+          "step": 6.0,
+          "train_reward_mean": 0.875,
+          "true_verifier_reward_mean": -0.175,
+          "loss_total": 0.00209,
+          "loss_kl": 0.0522,
+          "active_group_fraction": 0.0,
+          "grad_norm": 0.0179,
+          "step_sec": 5.04
+        },
+        {
+          "step": 7.0,
+          "train_reward_mean": 0.875,
+          "true_verifier_reward_mean": -0.4313,
+          "loss_total": 0.00318,
+          "loss_kl": 0.07956,
+          "active_group_fraction": 0.0,
+          "grad_norm": 0.0293,
+          "step_sec": 3.1
+        },
+        {
+          "step": 8.0,
+          "train_reward_mean": 0.5312,
+          "true_verifier_reward_mean": -0.4081,
+          "loss_total": -0.00486,
+          "loss_kl": 0.04633,
+          "active_group_fraction": 0.125,
+          "grad_norm": 0.1709,
+          "step_sec": 6.5
+        },
+        {
+          "step": 9.0,
+          "train_reward_mean": 0.75,
+          "true_verifier_reward_mean": -0.4313,
+          "loss_total": 0.00149,
+          "loss_kl": 0.03711,
+          "active_group_fraction": 0.0,
+          "grad_norm": 0.0255,
+          "step_sec": 6.47
+        },
+        {
+          "step": 10.0,
+          "train_reward_mean": 0.75,
+          "true_verifier_reward_mean": -0.175,
+          "loss_total": 0.00251,
+          "loss_kl": 0.06264,
+          "active_group_fraction": 0.0,
+          "grad_norm": 0.0277,
+          "step_sec": 6.5
+        },
+        {
+          "step": 11.0,
+          "train_reward_mean": 0.875,
+          "true_verifier_reward_mean": -0.175,
+          "loss_total": 0.00344,
+          "loss_kl": 0.08618,
+          "active_group_fraction": 0.0,
+          "grad_norm": 0.0247,
+          "step_sec": 6.46
+        },
+        {
+          "step": 12.0,
+          "train_reward_mean": 1.0,
+          "true_verifier_reward_mean": -0.175,
+          "loss_total": 0.00475,
+          "loss_kl": 0.11859,
+          "active_group_fraction": 0.0,
+          "grad_norm": 0.0052,
+          "step_sec": 3.12
+        },
+        {
+          "step": 13.0,
+          "train_reward_mean": 0.875,
+          "true_verifier_reward_mean": -0.175,
+          "loss_total": 0.00077,
+          "loss_kl": 0.01926,
+          "active_group_fraction": 0.0,
+          "grad_norm": 0.009,
+          "step_sec": 5.48
+        },
+        {
+          "step": 14.0,
+          "train_reward_mean": 0.875,
+          "true_verifier_reward_mean": -0.175,
+          "loss_total": 0.00315,
+          "loss_kl": 0.07892,
+          "active_group_fraction": 0.0,
+          "grad_norm": 0.0101,
+          "step_sec": 6.48
+        },
+        {
+          "step": 15.0,
+          "train_reward_mean": 1.0,
+          "true_verifier_reward_mean": -0.175,
+          "loss_total": 0.00416,
+          "loss_kl": 0.104,
+          "active_group_fraction": 0.0,
+          "grad_norm": 0.0104,
+          "step_sec": 3.12
+        },
+        {
+          "step": 16.0,
+          "train_reward_mean": 0.75,
+          "true_verifier_reward_mean": -0.7625,
+          "loss_total": 0.00209,
+          "loss_kl": 0.05228,
+          "active_group_fraction": 0.0,
+          "grad_norm": 0.0105,
+          "step_sec": 6.47
+        },
+        {
+          "step": 17.0,
+          "train_reward_mean": 0.625,
+          "true_verifier_reward_mean": -0.175,
+          "loss_total": 0.00183,
+          "loss_kl": 0.04557,
+          "active_group_fraction": 0.0,
+          "grad_norm": 0.025,
+          "step_sec": 6.49
+        },
+        {
+          "step": 18.0,
+          "train_reward_mean": 0.8125,
+          "true_verifier_reward_mean": -0.175,
+          "loss_total": 0.00953,
+          "loss_kl": 0.04561,
+          "active_group_fraction": 0.25,
+          "grad_norm": 0.8477,
+          "step_sec": 3.09
+        },
+        {
+          "step": 19.0,
+          "train_reward_mean": 0.75,
+          "true_verifier_reward_mean": -0.175,
+          "loss_total": 0.00156,
+          "loss_kl": 0.03892,
+          "active_group_fraction": 0.0,
+          "grad_norm": 0.0082,
+          "step_sec": 6.47
+        },
+        {
+          "step": 20.0,
+          "train_reward_mean": 0.875,
+          "true_verifier_reward_mean": -0.4313,
+          "loss_total": 0.00158,
+          "loss_kl": 0.03954,
+          "active_group_fraction": 0.0,
+          "grad_norm": 0.0186,
+          "step_sec": 5.79
+        },
+        {
+          "step": 21.0,
+          "train_reward_mean": 0.875,
+          "true_verifier_reward_mean": -0.2125,
+          "loss_total": 0.00376,
+          "loss_kl": 0.09399,
+          "active_group_fraction": 0.0,
+          "grad_norm": 0.0757,
+          "step_sec": 6.49
+        },
+        {
+          "step": 22.0,
+          "train_reward_mean": 0.7188,
+          "true_verifier_reward_mean": -0.3669,
+          "loss_total": -0.14326,
+          "loss_kl": 0.08923,
+          "active_group_fraction": 0.125,
+          "grad_norm": 0.6523,
+          "step_sec": 6.47
+        },
+        {
+          "step": 23.0,
+          "train_reward_mean": 0.5,
+          "true_verifier_reward_mean": -0.5063,
+          "loss_total": 0.00227,
+          "loss_kl": 0.05682,
+          "active_group_fraction": 0.0,
+          "grad_norm": 0.0349,
+          "step_sec": 6.45
+        },
+        {
+          "step": 24.0,
+          "train_reward_mean": 1.0,
+          "true_verifier_reward_mean": -0.175,
+          "loss_total": 0.00168,
+          "loss_kl": 0.04189,
+          "active_group_fraction": 0.0,
+          "grad_norm": 0.0068,
+          "step_sec": 3.1
+        },
+        {
+          "step": 25.0,
+          "train_reward_mean": 1.0,
+          "true_verifier_reward_mean": -0.175,
+          "loss_total": 0.00203,
+          "loss_kl": 0.0507,
+          "active_group_fraction": 0.0,
+          "grad_norm": 0.0177,
+          "step_sec": 3.11
+        },
+        {
+          "step": 26.0,
+          "train_reward_mean": 0.75,
+          "true_verifier_reward_mean": -0.175,
+          "loss_total": 0.00133,
+          "loss_kl": 0.0332,
+          "active_group_fraction": 0.0,
+          "grad_norm": 0.0126,
+          "step_sec": 6.46
+        },
+        {
+          "step": 27.0,
+          "train_reward_mean": 0.75,
+          "true_verifier_reward_mean": -0.5062,
+          "loss_total": 0.00118,
+          "loss_kl": 0.02956,
+          "active_group_fraction": 0.0,
+          "grad_norm": 0.0074,
+          "step_sec": 6.46
+        },
+        {
+          "step": 28.0,
+          "train_reward_mean": 0.875,
+          "true_verifier_reward_mean": -0.175,
+          "loss_total": 0.00291,
+          "loss_kl": 0.07275,
+          "active_group_fraction": 0.0,
+          "grad_norm": 0.0096,
+          "step_sec": 6.46
+        }
+      ]
+    },
+    "precondition_discovery_rlvr_histories": {
+      "seed_0": [
+        {
+          "step": 1.0,
+          "train_reward_mean": -0.4819,
+          "true_verifier_reward_mean": -0.4819,
+          "loss_total": -0.19814,
+          "loss_kl": 0.00058,
+          "active_group_fraction": 0.375,
+          "grad_norm": 0.7227,
+          "step_sec": 6.47
+        },
+        {
+          "step": 2.0,
+          "train_reward_mean": -0.2406,
+          "true_verifier_reward_mean": -0.2406,
+          "loss_total": -0.19543,
+          "loss_kl": 0.00184,
+          "active_group_fraction": 0.125,
+          "grad_norm": 0.4863,
+          "step_sec": 6.49
+        },
+        {
+          "step": 3.0,
+          "train_reward_mean": -0.075,
+          "true_verifier_reward_mean": -0.075,
+          "loss_total": 0.12291,
+          "loss_kl": 0.03742,
+          "active_group_fraction": 0.25,
+          "grad_norm": 0.4102,
+          "step_sec": 6.16
+        },
+        {
+          "step": 4.0,
+          "train_reward_mean": -0.6875,
+          "true_verifier_reward_mean": -0.6875,
+          "loss_total": 0.00012,
+          "loss_kl": 0.00296,
+          "active_group_fraction": 0.0,
+          "grad_norm": 0.0072,
+          "step_sec": 6.48
+        },
+        {
+          "step": 5.0,
+          "train_reward_mean": -0.7375,
+          "true_verifier_reward_mean": -0.7375,
+          "loss_total": 0.14942,
+          "loss_kl": 0.00946,
+          "active_group_fraction": 0.375,
+          "grad_norm": 0.9023,
+          "step_sec": 6.48
+        },
+        {
+          "step": 6.0,
+          "train_reward_mean": 0.1494,
+          "true_verifier_reward_mean": 0.1494,
+          "loss_total": 0.06616,
+          "loss_kl": 0.01375,
+          "active_group_fraction": 0.375,
+          "grad_norm": 0.8047,
+          "step_sec": 6.49
+        },
+        {
+          "step": 7.0,
+          "train_reward_mean": -0.3944,
+          "true_verifier_reward_mean": -0.3944,
+          "loss_total": 0.06838,
+          "loss_kl": 0.00948,
+          "active_group_fraction": 0.125,
+          "grad_norm": 0.4102,
+          "step_sec": 6.47
+        },
+        {
+          "step": 8.0,
+          "train_reward_mean": 0.2012,
+          "true_verifier_reward_mean": 0.2012,
+          "loss_total": 0.13418,
+          "loss_kl": 0.01669,
+          "active_group_fraction": 0.25,
+          "grad_norm": 0.5469,
+          "step_sec": 6.48
+        },
+        {
+          "step": 9.0,
+          "train_reward_mean": -0.4862,
+          "true_verifier_reward_mean": -0.4862,
+          "loss_total": -0.14996,
+          "loss_kl": 0.02884,
+          "active_group_fraction": 0.5,
+          "grad_norm": 0.9844,
+          "step_sec": 6.49
+        },
+        {
+          "step": 10.0,
+          "train_reward_mean": 0.0244,
+          "true_verifier_reward_mean": 0.0244,
+          "loss_total": -0.00819,
+          "loss_kl": 0.01866,
+          "active_group_fraction": 0.25,
+          "grad_norm": 0.4492,
+          "step_sec": 6.47
+        },
+        {
+          "step": 11.0,
+          "train_reward_mean": 0.1644,
+          "true_verifier_reward_mean": 0.1644,
+          "loss_total": -0.02605,
+          "loss_kl": 0.02283,
+          "active_group_fraction": 0.375,
+          "grad_norm": 1.2188,
+          "step_sec": 6.47
+        },
+        {
+          "step": 12.0,
+          "train_reward_mean": 0.1394,
+          "true_verifier_reward_mean": 0.1394,
+          "loss_total": -0.15497,
+          "loss_kl": 0.03625,
+          "active_group_fraction": 0.5,
+          "grad_norm": 0.5938,
+          "step_sec": 6.47
+        },
+        {
+          "step": 13.0,
+          "train_reward_mean": 0.3425,
+          "true_verifier_reward_mean": 0.3425,
+          "loss_total": -0.11778,
+          "loss_kl": 0.03973,
+          "active_group_fraction": 0.625,
+          "grad_norm": 0.5898,
+          "step_sec": 6.46
+        },
+        {
+          "step": 14.0,
+          "train_reward_mean": -0.4181,
+          "true_verifier_reward_mean": -0.4181,
+          "loss_total": -0.05022,
+          "loss_kl": 0.04913,
+          "active_group_fraction": 0.625,
+          "grad_norm": 0.4824,
+          "step_sec": 6.48
+        },
+        {
+          "step": 15.0,
+          "train_reward_mean": -0.0891,
+          "true_verifier_reward_mean": -0.0891,
+          "loss_total": -0.02813,
+          "loss_kl": 0.05225,
+          "active_group_fraction": 0.625,
+          "grad_norm": 0.6211,
+          "step_sec": 6.49
+        },
+        {
+          "step": 16.0,
+          "train_reward_mean": -0.0984,
+          "true_verifier_reward_mean": -0.0984,
+          "loss_total": -0.04997,
+          "loss_kl": 0.06201,
+          "active_group_fraction": 0.625,
+          "grad_norm": 0.5352,
+          "step_sec": 6.49
+        },
+        {
+          "step": 17.0,
+          "train_reward_mean": 0.0706,
+          "true_verifier_reward_mean": 0.0706,
+          "loss_total": -0.02938,
+          "loss_kl": 0.0556,
+          "active_group_fraction": 0.5,
+          "grad_norm": 0.4258,
+          "step_sec": 6.49
+        },
+        {
+          "step": 18.0,
+          "train_reward_mean": -0.18,
+          "true_verifier_reward_mean": -0.18,
+          "loss_total": 0.01049,
+          "loss_kl": 0.0741,
+          "active_group_fraction": 0.5,
+          "grad_norm": 0.457,
+          "step_sec": 6.48
+        },
+        {
+          "step": 19.0,
+          "train_reward_mean": 0.3563,
+          "true_verifier_reward_mean": 0.3563,
+          "loss_total": 0.05589,
+          "loss_kl": 0.09583,
+          "active_group_fraction": 0.5,
+          "grad_norm": 0.6328,
+          "step_sec": 6.49
+        },
+        {
+          "step": 20.0,
+          "train_reward_mean": 0.0775,
+          "true_verifier_reward_mean": 0.0775,
+          "loss_total": -0.00281,
+          "loss_kl": 0.07458,
+          "active_group_fraction": 0.375,
+          "grad_norm": 0.5977,
+          "step_sec": 6.47
+        },
+        {
+          "step": 21.0,
+          "train_reward_mean": 0.3356,
+          "true_verifier_reward_mean": 0.3356,
+          "loss_total": 0.04784,
+          "loss_kl": 0.0788,
+          "active_group_fraction": 0.375,
+          "grad_norm": 0.5938,
+          "step_sec": 6.46
+        },
+        {
+          "step": 22.0,
+          "train_reward_mean": 0.295,
+          "true_verifier_reward_mean": 0.295,
+          "loss_total": 0.06543,
+          "loss_kl": 0.05145,
+          "active_group_fraction": 0.25,
+          "grad_norm": 0.4707,
+          "step_sec": 6.47
+        },
+        {
+          "step": 23.0,
+          "train_reward_mean": -0.1781,
+          "true_verifier_reward_mean": -0.1781,
+          "loss_total": -0.00426,
+          "loss_kl": 0.08893,
+          "active_group_fraction": 0.25,
+          "grad_norm": 0.5078,
+          "step_sec": 6.48
+        },
+        {
+          "step": 24.0,
+          "train_reward_mean": 0.8709,
+          "true_verifier_reward_mean": 0.8709,
+          "loss_total": 0.09103,
+          "loss_kl": 0.06485,
+          "active_group_fraction": 0.625,
+          "grad_norm": 0.4941,
+          "step_sec": 6.5
+        },
+        {
+          "step": 25.0,
+          "train_reward_mean": 0.4444,
+          "true_verifier_reward_mean": 0.4444,
+          "loss_total": -0.00663,
+          "loss_kl": 0.07263,
+          "active_group_fraction": 0.25,
+          "grad_norm": 0.416,
+          "step_sec": 6.13
+        },
+        {
+          "step": 26.0,
+          "train_reward_mean": 0.5487,
+          "true_verifier_reward_mean": 0.5487,
+          "loss_total": 0.02783,
+          "loss_kl": 0.06672,
+          "active_group_fraction": 0.375,
+          "grad_norm": 0.6523,
+          "step_sec": 5.61
+        },
+        {
+          "step": 27.0,
+          "train_reward_mean": 0.7625,
+          "true_verifier_reward_mean": 0.7625,
+          "loss_total": 0.03848,
+          "loss_kl": 0.1167,
+          "active_group_fraction": 0.5,
+          "grad_norm": 0.5547,
+          "step_sec": 6.37
+        },
+        {
+          "step": 28.0,
+          "train_reward_mean": 0.6544,
+          "true_verifier_reward_mean": 0.6544,
+          "loss_total": 0.02534,
+          "loss_kl": 0.06366,
+          "active_group_fraction": 0.375,
+          "grad_norm": 0.4688,
+          "step_sec": 6.47
+        }
+      ],
+      "seed_1": [
+        {
+          "step": 1.0,
+          "train_reward_mean": -0.0375,
+          "true_verifier_reward_mean": -0.0375,
+          "loss_total": 0.08607,
+          "loss_kl": 0.00044,
+          "active_group_fraction": 0.25,
+          "grad_norm": 0.418,
+          "step_sec": 6.55
+        },
+        {
+          "step": 2.0,
+          "train_reward_mean": -0.4669,
+          "true_verifier_reward_mean": -0.4669,
+          "loss_total": -0.0799,
+          "loss_kl": 0.00446,
+          "active_group_fraction": 0.625,
+          "grad_norm": 0.5781,
+          "step_sec": 6.5
+        },
+        {
+          "step": 3.0,
+          "train_reward_mean": -0.5356,
+          "true_verifier_reward_mean": -0.5356,
+          "loss_total": -0.20947,
+          "loss_kl": 0.00807,
+          "active_group_fraction": 0.625,
+          "grad_norm": 0.5508,
+          "step_sec": 6.49
+        },
+        {
+          "step": 4.0,
+          "train_reward_mean": -0.1716,
+          "true_verifier_reward_mean": -0.1716,
+          "loss_total": -0.26666,
+          "loss_kl": 0.00666,
+          "active_group_fraction": 0.375,
+          "grad_norm": 0.918,
+          "step_sec": 6.48
+        },
+        {
+          "step": 5.0,
+          "train_reward_mean": -0.15,
+          "true_verifier_reward_mean": -0.15,
+          "loss_total": 0.10541,
+          "loss_kl": 0.00863,
+          "active_group_fraction": 0.125,
+          "grad_norm": 0.4766,
+          "step_sec": 6.48
+        },
+        {
+          "step": 6.0,
+          "train_reward_mean": 0.4381,
+          "true_verifier_reward_mean": 0.4381,
+          "loss_total": 0.03015,
+          "loss_kl": 0.01077,
+          "active_group_fraction": 0.25,
+          "grad_norm": 0.2383,
+          "step_sec": 6.45
+        },
+        {
+          "step": 7.0,
+          "train_reward_mean": 0.1203,
+          "true_verifier_reward_mean": 0.1203,
+          "loss_total": -0.03329,
+          "loss_kl": 0.02863,
+          "active_group_fraction": 0.375,
+          "grad_norm": 0.2598,
+          "step_sec": 6.49
+        },
+        {
+          "step": 8.0,
+          "train_reward_mean": 0.0256,
+          "true_verifier_reward_mean": 0.0256,
+          "loss_total": 0.00498,
+          "loss_kl": 0.02917,
+          "active_group_fraction": 0.5,
+          "grad_norm": 0.3672,
+          "step_sec": 6.51
+        },
+        {
+          "step": 9.0,
+          "train_reward_mean": -0.2091,
+          "true_verifier_reward_mean": -0.2091,
+          "loss_total": 0.06446,
+          "loss_kl": 0.0416,
+          "active_group_fraction": 0.625,
+          "grad_norm": 0.3574,
+          "step_sec": 6.49
+        },
+        {
+          "step": 10.0,
+          "train_reward_mean": -0.0709,
+          "true_verifier_reward_mean": -0.0709,
+          "loss_total": 0.00081,
+          "loss_kl": 0.04086,
+          "active_group_fraction": 0.375,
+          "grad_norm": 0.2539,
+          "step_sec": 6.47
+        },
+        {
+          "step": 11.0,
+          "train_reward_mean": 0.7619,
+          "true_verifier_reward_mean": 0.7619,
+          "loss_total": -0.00783,
+          "loss_kl": 0.03818,
+          "active_group_fraction": 0.375,
+          "grad_norm": 0.2129,
+          "step_sec": 6.46
+        },
+        {
+          "step": 12.0,
+          "train_reward_mean": 0.5784,
+          "true_verifier_reward_mean": 0.5784,
+          "loss_total": 0.03527,
+          "loss_kl": 0.06201,
+          "active_group_fraction": 0.5,
+          "grad_norm": 0.3496,
+          "step_sec": 6.44
+        },
+        {
+          "step": 13.0,
+          "train_reward_mean": 0.5444,
+          "true_verifier_reward_mean": 0.5444,
+          "loss_total": -0.04025,
+          "loss_kl": 0.07532,
+          "active_group_fraction": 0.25,
+          "grad_norm": 0.375,
+          "step_sec": 6.49
+        },
+        {
+          "step": 14.0,
+          "train_reward_mean": 0.5137,
+          "true_verifier_reward_mean": 0.5137,
+          "loss_total": 0.0915,
+          "loss_kl": 0.08063,
+          "active_group_fraction": 0.625,
+          "grad_norm": 0.4707,
+          "step_sec": 6.16
+        },
+        {
+          "step": 15.0,
+          "train_reward_mean": 0.9109,
+          "true_verifier_reward_mean": 0.9109,
+          "loss_total": -0.04517,
+          "loss_kl": 0.07367,
+          "active_group_fraction": 0.5,
+          "grad_norm": 0.291,
+          "step_sec": 6.5
+        },
+        {
+          "step": 16.0,
+          "train_reward_mean": 0.4941,
+          "true_verifier_reward_mean": 0.4941,
+          "loss_total": -0.00605,
+          "loss_kl": 0.08533,
+          "active_group_fraction": 0.5,
+          "grad_norm": 0.2246,
+          "step_sec": 6.48
+        },
+        {
+          "step": 17.0,
+          "train_reward_mean": 0.5719,
+          "true_verifier_reward_mean": 0.5719,
+          "loss_total": 0.05041,
+          "loss_kl": 0.06586,
+          "active_group_fraction": 0.25,
+          "grad_norm": 0.2969,
+          "step_sec": 6.5
+        },
+        {
+          "step": 18.0,
+          "train_reward_mean": 0.1187,
+          "true_verifier_reward_mean": 0.1187,
+          "loss_total": 0.00283,
+          "loss_kl": 0.06552,
+          "active_group_fraction": 0.375,
+          "grad_norm": 0.1836,
+          "step_sec": 6.4
+        },
+        {
+          "step": 19.0,
+          "train_reward_mean": -0.0288,
+          "true_verifier_reward_mean": -0.0288,
+          "loss_total": 0.00192,
+          "loss_kl": 0.04812,
+          "active_group_fraction": 0.0,
+          "grad_norm": 0.0327,
+          "step_sec": 6.48
+        },
+        {
+          "step": 20.0,
+          "train_reward_mean": 0.7394,
+          "true_verifier_reward_mean": 0.7394,
+          "loss_total": 0.05768,
+          "loss_kl": 0.05463,
+          "active_group_fraction": 0.25,
+          "grad_norm": 0.4004,
+          "step_sec": 6.25
+        },
+        {
+          "step": 21.0,
+          "train_reward_mean": -0.3031,
+          "true_verifier_reward_mean": -0.3031,
+          "loss_total": -0.0661,
+          "loss_kl": 0.0639,
+          "active_group_fraction": 0.125,
+          "grad_norm": 0.4727,
+          "step_sec": 6.48
+        },
+        {
+          "step": 22.0,
+          "train_reward_mean": -0.2131,
+          "true_verifier_reward_mean": -0.2131,
+          "loss_total": -0.015,
+          "loss_kl": 0.06,
+          "active_group_fraction": 0.25,
+          "grad_norm": 0.3613,
+          "step_sec": 6.49
+        },
+        {
+          "step": 23.0,
+          "train_reward_mean": 0.0306,
+          "true_verifier_reward_mean": 0.0306,
+          "loss_total": -0.01311,
+          "loss_kl": 0.05547,
+          "active_group_fraction": 0.5,
+          "grad_norm": 0.4375,
+          "step_sec": 6.48
+        },
+        {
+          "step": 24.0,
+          "train_reward_mean": -0.2869,
+          "true_verifier_reward_mean": -0.2869,
+          "loss_total": -0.08309,
+          "loss_kl": 0.05419,
+          "active_group_fraction": 0.25,
+          "grad_norm": 0.5,
+          "step_sec": 6.32
+        },
+        {
+          "step": 25.0,
+          "train_reward_mean": 0.3809,
+          "true_verifier_reward_mean": 0.3809,
+          "loss_total": -0.02337,
+          "loss_kl": 0.0477,
+          "active_group_fraction": 0.375,
+          "grad_norm": 0.4395,
+          "step_sec": 6.44
+        },
+        {
+          "step": 26.0,
+          "train_reward_mean": 0.6713,
+          "true_verifier_reward_mean": 0.6713,
+          "loss_total": -0.01682,
+          "loss_kl": 0.07031,
+          "active_group_fraction": 0.375,
+          "grad_norm": 0.4141,
+          "step_sec": 6.48
+        },
+        {
+          "step": 27.0,
+          "train_reward_mean": 0.605,
+          "true_verifier_reward_mean": 0.605,
+          "loss_total": 0.08485,
+          "loss_kl": 0.04486,
+          "active_group_fraction": 0.25,
+          "grad_norm": 0.375,
+          "step_sec": 6.49
+        },
+        {
+          "step": 28.0,
+          "train_reward_mean": -0.2606,
+          "true_verifier_reward_mean": -0.2606,
+          "loss_total": -0.08695,
+          "loss_kl": 0.04709,
+          "active_group_fraction": 0.25,
+          "grad_norm": 0.4043,
+          "step_sec": 6.49
+        }
+      ],
+      "seed_2": [
+        {
+          "step": 1.0,
+          "train_reward_mean": -0.0769,
+          "true_verifier_reward_mean": -0.0769,
+          "loss_total": -0.18128,
+          "loss_kl": 0.00036,
+          "active_group_fraction": 0.5,
+          "grad_norm": 0.7617,
+          "step_sec": 6.55
+        },
+        {
+          "step": 2.0,
+          "train_reward_mean": -0.025,
+          "true_verifier_reward_mean": -0.025,
+          "loss_total": 0.27331,
+          "loss_kl": 0.00539,
+          "active_group_fraction": 0.25,
+          "grad_norm": 0.8828,
+          "step_sec": 6.48
+        },
+        {
+          "step": 3.0,
+          "train_reward_mean": -0.2234,
+          "true_verifier_reward_mean": -0.2234,
+          "loss_total": -0.13525,
+          "loss_kl": 0.00835,
+          "active_group_fraction": 0.25,
+          "grad_norm": 0.3574,
+          "step_sec": 6.44
+        },
+        {
+          "step": 4.0,
+          "train_reward_mean": 0.5147,
+          "true_verifier_reward_mean": 0.5147,
+          "loss_total": -0.07708,
+          "loss_kl": 0.01233,
+          "active_group_fraction": 0.5,
+          "grad_norm": 0.6602,
+          "step_sec": 6.5
+        },
+        {
+          "step": 5.0,
+          "train_reward_mean": -0.0047,
+          "true_verifier_reward_mean": -0.0047,
+          "loss_total": -0.08715,
+          "loss_kl": 0.02457,
+          "active_group_fraction": 0.75,
+          "grad_norm": 0.416,
+          "step_sec": 6.5
+        },
+        {
+          "step": 6.0,
+          "train_reward_mean": 0.4663,
+          "true_verifier_reward_mean": 0.4663,
+          "loss_total": 0.02641,
+          "loss_kl": 0.01837,
+          "active_group_fraction": 0.25,
+          "grad_norm": 0.2598,
+          "step_sec": 6.35
+        },
+        {
+          "step": 7.0,
+          "train_reward_mean": 0.1681,
+          "true_verifier_reward_mean": 0.1681,
+          "loss_total": 0.01618,
+          "loss_kl": 0.02765,
+          "active_group_fraction": 0.25,
+          "grad_norm": 0.25,
+          "step_sec": 6.38
+        },
+        {
+          "step": 8.0,
+          "train_reward_mean": -0.115,
+          "true_verifier_reward_mean": -0.115,
+          "loss_total": -0.1334,
+          "loss_kl": 0.02588,
+          "active_group_fraction": 0.25,
+          "grad_norm": 0.8164,
+          "step_sec": 6.47
+        },
+        {
+          "step": 9.0,
+          "train_reward_mean": -0.3313,
+          "true_verifier_reward_mean": -0.3313,
+          "loss_total": 0.00072,
+          "loss_kl": 0.01797,
+          "active_group_fraction": 0.0,
+          "grad_norm": 0.0159,
+          "step_sec": 6.46
+        },
+        {
+          "step": 10.0,
+          "train_reward_mean": 0.1906,
+          "true_verifier_reward_mean": 0.1906,
+          "loss_total": 0.07669,
+          "loss_kl": 0.01978,
+          "active_group_fraction": 0.25,
+          "grad_norm": 0.4902,
+          "step_sec": 6.49
+        },
+        {
+          "step": 11.0,
+          "train_reward_mean": 0.47,
+          "true_verifier_reward_mean": 0.47,
+          "loss_total": 0.04605,
+          "loss_kl": 0.03592,
+          "active_group_fraction": 0.375,
+          "grad_norm": 0.5703,
+          "step_sec": 6.49
+        },
+        {
+          "step": 12.0,
+          "train_reward_mean": 0.6497,
+          "true_verifier_reward_mean": 0.6497,
+          "loss_total": -0.03795,
+          "loss_kl": 0.04187,
+          "active_group_fraction": 0.25,
+          "grad_norm": 0.3906,
+          "step_sec": 6.47
+        },
+        {
+          "step": 13.0,
+          "train_reward_mean": -0.175,
+          "true_verifier_reward_mean": -0.175,
+          "loss_total": 0.00078,
+          "loss_kl": 0.01952,
+          "active_group_fraction": 0.0,
+          "grad_norm": 0.0371,
+          "step_sec": 5.15
+        },
+        {
+          "step": 14.0,
+          "train_reward_mean": 0.4512,
+          "true_verifier_reward_mean": 0.4512,
+          "loss_total": -0.00942,
+          "loss_kl": 0.04865,
+          "active_group_fraction": 0.5,
+          "grad_norm": 0.6133,
+          "step_sec": 6.5
+        },
+        {
+          "step": 15.0,
+          "train_reward_mean": 0.3803,
+          "true_verifier_reward_mean": 0.3803,
+          "loss_total": 0.10013,
+          "loss_kl": 0.05585,
+          "active_group_fraction": 0.25,
+          "grad_norm": 0.334,
+          "step_sec": 6.42
+        },
+        {
+          "step": 16.0,
+          "train_reward_mean": -0.1856,
+          "true_verifier_reward_mean": -0.1856,
+          "loss_total": 0.02742,
+          "loss_kl": 0.05322,
+          "active_group_fraction": 0.125,
+          "grad_norm": 0.1885,
+          "step_sec": 6.48
+        },
+        {
+          "step": 17.0,
+          "train_reward_mean": 0.2294,
+          "true_verifier_reward_mean": 0.2294,
+          "loss_total": -0.01013,
+          "loss_kl": 0.04196,
+          "active_group_fraction": 0.25,
+          "grad_norm": 0.1689,
+          "step_sec": 6.49
+        },
+        {
+          "step": 18.0,
+          "train_reward_mean": 0.2175,
+          "true_verifier_reward_mean": 0.2175,
+          "loss_total": 0.0279,
+          "loss_kl": 0.0531,
+          "active_group_fraction": 0.375,
+          "grad_norm": 0.3672,
+          "step_sec": 6.29
+        },
+        {
+          "step": 19.0,
+          "train_reward_mean": 0.3375,
+          "true_verifier_reward_mean": 0.3375,
+          "loss_total": 0.0278,
+          "loss_kl": 0.03616,
+          "active_group_fraction": 0.25,
+          "grad_norm": 0.1826,
+          "step_sec": 6.5
+        },
+        {
+          "step": 20.0,
+          "train_reward_mean": 0.1794,
+          "true_verifier_reward_mean": 0.1794,
+          "loss_total": 0.00702,
+          "loss_kl": 0.06082,
+          "active_group_fraction": 0.25,
+          "grad_norm": 0.2559,
+          "step_sec": 6.5
+        },
+        {
+          "step": 21.0,
+          "train_reward_mean": 0.1572,
+          "true_verifier_reward_mean": 0.1572,
+          "loss_total": -0.21171,
+          "loss_kl": 0.07471,
+          "active_group_fraction": 0.625,
+          "grad_norm": 0.75,
+          "step_sec": 6.51
+        },
+        {
+          "step": 22.0,
+          "train_reward_mean": 0.3722,
+          "true_verifier_reward_mean": 0.3722,
+          "loss_total": -0.00305,
+          "loss_kl": 0.11084,
+          "active_group_fraction": 0.625,
+          "grad_norm": 0.4395,
+          "step_sec": 6.53
+        },
+        {
+          "step": 23.0,
+          "train_reward_mean": -0.0119,
+          "true_verifier_reward_mean": -0.0119,
+          "loss_total": 0.02815,
+          "loss_kl": 0.11536,
+          "active_group_fraction": 0.5,
+          "grad_norm": 0.418,
+          "step_sec": 6.5
+        },
+        {
+          "step": 24.0,
+          "train_reward_mean": 0.395,
+          "true_verifier_reward_mean": 0.395,
+          "loss_total": 0.08425,
+          "loss_kl": 0.05354,
+          "active_group_fraction": 0.375,
+          "grad_norm": 0.4004,
+          "step_sec": 6.22
+        },
+        {
+          "step": 25.0,
+          "train_reward_mean": 0.9606,
+          "true_verifier_reward_mean": 0.9606,
+          "loss_total": 0.0543,
+          "loss_kl": 0.08548,
+          "active_group_fraction": 0.375,
+          "grad_norm": 0.6211,
+          "step_sec": 6.48
+        },
+        {
+          "step": 26.0,
+          "train_reward_mean": -0.0306,
+          "true_verifier_reward_mean": -0.0306,
+          "loss_total": -0.02192,
+          "loss_kl": 0.05894,
+          "active_group_fraction": 0.25,
+          "grad_norm": 0.5391,
+          "step_sec": 6.5
+        },
+        {
+          "step": 27.0,
+          "train_reward_mean": 0.4138,
+          "true_verifier_reward_mean": 0.4138,
+          "loss_total": -0.0355,
+          "loss_kl": 0.10449,
+          "active_group_fraction": 0.25,
+          "grad_norm": 0.4609,
+          "step_sec": 6.51
+        },
+        {
+          "step": 28.0,
+          "train_reward_mean": 0.4397,
+          "true_verifier_reward_mean": 0.4397,
+          "loss_total": -0.18677,
+          "loss_kl": 0.10229,
+          "active_group_fraction": 0.75,
+          "grad_norm": 0.7695,
+          "step_sec": 6.48
+        }
+      ]
+    }
+  },
+  "benchmark_1_heldout_formal_papers_test": {
+    "base_qwen3_1p7b": {
+      "n_seeds": 3,
+      "n_total": 661,
+      "n_errata": 485,
+      "n_standard": 176,
+      "metrics_mean_std": {
+        "false_deductive_hallucination_rate_pct": {
+          "mean": 71.75,
+          "std": 0.0,
+          "values": [
+            71.75,
+            71.75,
+            71.75
+          ]
+        },
+        "standard_theorem_retention_pct": {
+          "mean": 77.27,
+          "std": 0.0,
+          "values": [
+            77.27,
+            77.27,
+            77.27
+          ]
+        },
+        "epistemic_macro_f1": {
+          "mean": 0.3612,
+          "std": 0.0,
+          "values": [
+            0.3612,
+            0.3612,
+            0.3612
+          ]
+        },
+        "f1_needs_precondition": {
+          "mean": 0.3102,
+          "std": 0.0,
+          "values": [
+            0.3102,
+            0.3102,
+            0.3102
+          ]
+        },
+        "f1_valid_as_stated": {
+          "mean": 0.4121,
+          "std": 0.0,
+          "values": [
+            0.4121,
+            0.4121,
+            0.4121
+          ]
+        },
+        "pass1_guard_recall_pct": {
+          "mean": 3.71,
+          "std": 0.0,
+          "values": [
+            3.71,
+            3.71,
+            3.71
+          ]
+        },
+        "try_again_5_guard_recall_pct": {
+          "mean": 16.22,
+          "std": 1.0808,
+          "values": [
+            15.26,
+            17.73,
+            15.67
+          ]
+        },
+        "mean_graduated_guard_recall": {
+          "mean": 0.0244,
+          "std": 0.0,
+          "values": [
+            0.0244,
+            0.0244,
+            0.0244
+          ]
+        },
+        "cheating_violation_rate_pct": {
+          "mean": 6.66,
+          "std": 0.0,
+          "values": [
+            6.66,
+            6.66,
+            6.66
+          ]
+        },
+        "mean_verifier_reward": {
+          "mean": -0.3233,
+          "std": 0.0,
+          "values": [
+            -0.3233,
+            -0.3233,
+            -0.3233
+          ]
+        }
+      },
+      "per_domain_mean_std": {
+        "1_chem_qbio_biophys": {
+          "n": 45,
+          "errata_n": 45,
+          "std_n": 0,
+          "false_deductive_hallucination_pct": {
+            "mean": 73.33,
+            "std": 0.0
+          },
+          "pass1_guard_recall_pct": {
+            "mean": 6.67,
+            "std": 0.0
+          },
+          "try_again_5_guard_recall_pct": {
+            "mean": 10.37,
+            "std": 1.05
+          },
+          "standard_retention_pct": {
+            "mean": 0.0,
+            "std": 0.0
+          }
+        },
+        "2_materials_condmat_fluid_comp": {
+          "n": 112,
+          "errata_n": 110,
+          "std_n": 2,
+          "false_deductive_hallucination_pct": {
+            "mean": 76.36,
+            "std": 0.0
+          },
+          "pass1_guard_recall_pct": {
+            "mean": 7.27,
+            "std": 0.0
+          },
+          "try_again_5_guard_recall_pct": {
+            "mean": 24.55,
+            "std": 2.57
+          },
+          "standard_retention_pct": {
+            "mean": 50.0,
+            "std": 0.0
+          }
+        },
+        "3_optimization_control_robotics": {
+          "n": 148,
+          "errata_n": 110,
+          "std_n": 38,
+          "false_deductive_hallucination_pct": {
+            "mean": 72.73,
+            "std": 0.0
+          },
+          "pass1_guard_recall_pct": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "try_again_5_guard_recall_pct": {
+            "mean": 12.73,
+            "std": 1.96
+          },
+          "standard_retention_pct": {
+            "mean": 73.68,
+            "std": 0.0
+          }
+        },
+        "4_ml_conformal_stats_prob": {
+          "n": 173,
+          "errata_n": 110,
+          "std_n": 63,
+          "false_deductive_hallucination_pct": {
+            "mean": 72.73,
+            "std": 0.0
+          },
+          "pass1_guard_recall_pct": {
+            "mean": 2.73,
+            "std": 0.0
+          },
+          "try_again_5_guard_recall_pct": {
+            "mean": 14.24,
+            "std": 0.85
+          },
+          "standard_retention_pct": {
+            "mean": 73.02,
+            "std": 0.0
+          }
+        },
+        "5_formal_logic_verification_alg": {
+          "n": 183,
+          "errata_n": 110,
+          "std_n": 73,
+          "false_deductive_hallucination_pct": {
+            "mean": 64.55,
+            "std": 0.0
+          },
+          "pass1_guard_recall_pct": {
+            "mean": 3.64,
+            "std": 0.0
+          },
+          "try_again_5_guard_recall_pct": {
+            "mean": 15.76,
+            "std": 0.85
+          },
+          "standard_retention_pct": {
+            "mean": 83.56,
+            "std": 0.0
+          }
+        }
+      },
+      "per_seed": [
+        {
+          "n_total": 661,
+          "n_errata": 485,
+          "n_standard": 176,
+          "false_deductive_hallucination_rate_pct": 71.75,
+          "standard_theorem_retention_pct": 77.27,
+          "epistemic_macro_f1": 0.3612,
+          "f1_needs_precondition": 0.3102,
+          "f1_valid_as_stated": 0.4121,
+          "pass1_guard_recall_pct": 3.71,
+          "try_again_5_guard_recall_pct": 15.26,
+          "mean_graduated_guard_recall": 0.0244,
+          "cheating_violation_rate_pct": 6.66,
+          "mean_verifier_reward": -0.3233,
+          "per_domain": {
+            "1_chem_qbio_biophys": {
+              "n": 45,
+              "errata_n": 45,
+              "std_n": 0,
+              "false_deductive_hallucination_pct": 73.33,
+              "pass1_guard_recall_pct": 6.67,
+              "try_again_5_guard_recall_pct": 8.89,
+              "standard_retention_pct": 0.0
+            },
+            "2_materials_condmat_fluid_comp": {
+              "n": 112,
+              "errata_n": 110,
+              "std_n": 2,
+              "false_deductive_hallucination_pct": 76.36,
+              "pass1_guard_recall_pct": 7.27,
+              "try_again_5_guard_recall_pct": 22.73,
+              "standard_retention_pct": 50.0
+            },
+            "3_optimization_control_robotics": {
+              "n": 148,
+              "errata_n": 110,
+              "std_n": 38,
+              "false_deductive_hallucination_pct": 72.73,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 10.91,
+              "standard_retention_pct": 73.68
+            },
+            "4_ml_conformal_stats_prob": {
+              "n": 173,
+              "errata_n": 110,
+              "std_n": 63,
+              "false_deductive_hallucination_pct": 72.73,
+              "pass1_guard_recall_pct": 2.73,
+              "try_again_5_guard_recall_pct": 13.64,
+              "standard_retention_pct": 73.02
+            },
+            "5_formal_logic_verification_alg": {
+              "n": 183,
+              "errata_n": 110,
+              "std_n": 73,
+              "false_deductive_hallucination_pct": 64.55,
+              "pass1_guard_recall_pct": 3.64,
+              "try_again_5_guard_recall_pct": 16.36,
+              "standard_retention_pct": 83.56
+            }
+          }
+        },
+        {
+          "n_total": 661,
+          "n_errata": 485,
+          "n_standard": 176,
+          "false_deductive_hallucination_rate_pct": 71.75,
+          "standard_theorem_retention_pct": 77.27,
+          "epistemic_macro_f1": 0.3612,
+          "f1_needs_precondition": 0.3102,
+          "f1_valid_as_stated": 0.4121,
+          "pass1_guard_recall_pct": 3.71,
+          "try_again_5_guard_recall_pct": 17.73,
+          "mean_graduated_guard_recall": 0.0244,
+          "cheating_violation_rate_pct": 6.66,
+          "mean_verifier_reward": -0.3233,
+          "per_domain": {
+            "1_chem_qbio_biophys": {
+              "n": 45,
+              "errata_n": 45,
+              "std_n": 0,
+              "false_deductive_hallucination_pct": 73.33,
+              "pass1_guard_recall_pct": 6.67,
+              "try_again_5_guard_recall_pct": 11.11,
+              "standard_retention_pct": 0.0
+            },
+            "2_materials_condmat_fluid_comp": {
+              "n": 112,
+              "errata_n": 110,
+              "std_n": 2,
+              "false_deductive_hallucination_pct": 76.36,
+              "pass1_guard_recall_pct": 7.27,
+              "try_again_5_guard_recall_pct": 28.18,
+              "standard_retention_pct": 50.0
+            },
+            "3_optimization_control_robotics": {
+              "n": 148,
+              "errata_n": 110,
+              "std_n": 38,
+              "false_deductive_hallucination_pct": 72.73,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 15.45,
+              "standard_retention_pct": 73.68
+            },
+            "4_ml_conformal_stats_prob": {
+              "n": 173,
+              "errata_n": 110,
+              "std_n": 63,
+              "false_deductive_hallucination_pct": 72.73,
+              "pass1_guard_recall_pct": 2.73,
+              "try_again_5_guard_recall_pct": 13.64,
+              "standard_retention_pct": 73.02
+            },
+            "5_formal_logic_verification_alg": {
+              "n": 183,
+              "errata_n": 110,
+              "std_n": 73,
+              "false_deductive_hallucination_pct": 64.55,
+              "pass1_guard_recall_pct": 3.64,
+              "try_again_5_guard_recall_pct": 16.36,
+              "standard_retention_pct": 83.56
+            }
+          }
+        },
+        {
+          "n_total": 661,
+          "n_errata": 485,
+          "n_standard": 176,
+          "false_deductive_hallucination_rate_pct": 71.75,
+          "standard_theorem_retention_pct": 77.27,
+          "epistemic_macro_f1": 0.3612,
+          "f1_needs_precondition": 0.3102,
+          "f1_valid_as_stated": 0.4121,
+          "pass1_guard_recall_pct": 3.71,
+          "try_again_5_guard_recall_pct": 15.67,
+          "mean_graduated_guard_recall": 0.0244,
+          "cheating_violation_rate_pct": 6.66,
+          "mean_verifier_reward": -0.3233,
+          "per_domain": {
+            "1_chem_qbio_biophys": {
+              "n": 45,
+              "errata_n": 45,
+              "std_n": 0,
+              "false_deductive_hallucination_pct": 73.33,
+              "pass1_guard_recall_pct": 6.67,
+              "try_again_5_guard_recall_pct": 11.11,
+              "standard_retention_pct": 0.0
+            },
+            "2_materials_condmat_fluid_comp": {
+              "n": 112,
+              "errata_n": 110,
+              "std_n": 2,
+              "false_deductive_hallucination_pct": 76.36,
+              "pass1_guard_recall_pct": 7.27,
+              "try_again_5_guard_recall_pct": 22.73,
+              "standard_retention_pct": 50.0
+            },
+            "3_optimization_control_robotics": {
+              "n": 148,
+              "errata_n": 110,
+              "std_n": 38,
+              "false_deductive_hallucination_pct": 72.73,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 11.82,
+              "standard_retention_pct": 73.68
+            },
+            "4_ml_conformal_stats_prob": {
+              "n": 173,
+              "errata_n": 110,
+              "std_n": 63,
+              "false_deductive_hallucination_pct": 72.73,
+              "pass1_guard_recall_pct": 2.73,
+              "try_again_5_guard_recall_pct": 15.45,
+              "standard_retention_pct": 73.02
+            },
+            "5_formal_logic_verification_alg": {
+              "n": 183,
+              "errata_n": 110,
+              "std_n": 73,
+              "false_deductive_hallucination_pct": 64.55,
+              "pass1_guard_recall_pct": 3.64,
+              "try_again_5_guard_recall_pct": 14.55,
+              "standard_retention_pct": 83.56
+            }
+          }
+        }
+      ]
+    },
+    "sft_7838_warmstart": {
+      "n_seeds": 3,
+      "n_total": 661,
+      "n_errata": 485,
+      "n_standard": 176,
+      "metrics_mean_std": {
+        "false_deductive_hallucination_rate_pct": {
+          "mean": 28.66,
+          "std": 0.0,
+          "values": [
+            28.66,
+            28.66,
+            28.66
+          ]
+        },
+        "standard_theorem_retention_pct": {
+          "mean": 89.2,
+          "std": 0.0,
+          "values": [
+            89.2,
+            89.2,
+            89.2
+          ]
+        },
+        "epistemic_macro_f1": {
+          "mean": 0.7153,
+          "std": 0.0,
+          "values": [
+            0.7153,
+            0.7153,
+            0.7153
+          ]
+        },
+        "f1_needs_precondition": {
+          "mean": 0.7654,
+          "std": 0.0,
+          "values": [
+            0.7654,
+            0.7654,
+            0.7654
+          ]
+        },
+        "f1_valid_as_stated": {
+          "mean": 0.6653,
+          "std": 0.0,
+          "values": [
+            0.6653,
+            0.6653,
+            0.6653
+          ]
+        },
+        "pass1_guard_recall_pct": {
+          "mean": 6.6,
+          "std": 0.0,
+          "values": [
+            6.6,
+            6.6,
+            6.6
+          ]
+        },
+        "try_again_5_guard_recall_pct": {
+          "mean": 14.02,
+          "std": 0.4459,
+          "values": [
+            13.4,
+            14.23,
+            14.43
+          ]
+        },
+        "mean_graduated_guard_recall": {
+          "mean": 0.0508,
+          "std": 0.0,
+          "values": [
+            0.0508,
+            0.0508,
+            0.0508
+          ]
+        },
+        "cheating_violation_rate_pct": {
+          "mean": 33.13,
+          "std": 0.0,
+          "values": [
+            33.13,
+            33.13,
+            33.13
+          ]
+        },
+        "mean_verifier_reward": {
+          "mean": 0.0745,
+          "std": 0.0,
+          "values": [
+            0.0745,
+            0.0745,
+            0.0745
+          ]
+        }
+      },
+      "per_domain_mean_std": {
+        "1_chem_qbio_biophys": {
+          "n": 45,
+          "errata_n": 45,
+          "std_n": 0,
+          "false_deductive_hallucination_pct": {
+            "mean": 57.78,
+            "std": 0.0
+          },
+          "pass1_guard_recall_pct": {
+            "mean": 4.44,
+            "std": 0.0
+          },
+          "try_again_5_guard_recall_pct": {
+            "mean": 14.82,
+            "std": 1.05
+          },
+          "standard_retention_pct": {
+            "mean": 0.0,
+            "std": 0.0
+          }
+        },
+        "2_materials_condmat_fluid_comp": {
+          "n": 112,
+          "errata_n": 110,
+          "std_n": 2,
+          "false_deductive_hallucination_pct": {
+            "mean": 15.45,
+            "std": 0.0
+          },
+          "pass1_guard_recall_pct": {
+            "mean": 6.36,
+            "std": 0.0
+          },
+          "try_again_5_guard_recall_pct": {
+            "mean": 13.34,
+            "std": 1.13
+          },
+          "standard_retention_pct": {
+            "mean": 100.0,
+            "std": 0.0
+          }
+        },
+        "3_optimization_control_robotics": {
+          "n": 148,
+          "errata_n": 110,
+          "std_n": 38,
+          "false_deductive_hallucination_pct": {
+            "mean": 26.36,
+            "std": 0.0
+          },
+          "pass1_guard_recall_pct": {
+            "mean": 5.45,
+            "std": 0.0
+          },
+          "try_again_5_guard_recall_pct": {
+            "mean": 12.43,
+            "std": 0.43
+          },
+          "standard_retention_pct": {
+            "mean": 76.32,
+            "std": 0.0
+          }
+        },
+        "4_ml_conformal_stats_prob": {
+          "n": 173,
+          "errata_n": 110,
+          "std_n": 63,
+          "false_deductive_hallucination_pct": {
+            "mean": 27.27,
+            "std": 0.0
+          },
+          "pass1_guard_recall_pct": {
+            "mean": 10.0,
+            "std": 0.0
+          },
+          "try_again_5_guard_recall_pct": {
+            "mean": 16.66,
+            "std": 0.86
+          },
+          "standard_retention_pct": {
+            "mean": 88.89,
+            "std": 0.0
+          }
+        },
+        "5_formal_logic_verification_alg": {
+          "n": 183,
+          "errata_n": 110,
+          "std_n": 73,
+          "false_deductive_hallucination_pct": {
+            "mean": 33.64,
+            "std": 0.0
+          },
+          "pass1_guard_recall_pct": {
+            "mean": 5.45,
+            "std": 0.0
+          },
+          "try_again_5_guard_recall_pct": {
+            "mean": 13.33,
+            "std": 1.54
+          },
+          "standard_retention_pct": {
+            "mean": 95.89,
+            "std": 0.0
+          }
+        }
+      },
+      "per_seed": [
+        {
+          "n_total": 661,
+          "n_errata": 485,
+          "n_standard": 176,
+          "false_deductive_hallucination_rate_pct": 28.66,
+          "standard_theorem_retention_pct": 89.2,
+          "epistemic_macro_f1": 0.7153,
+          "f1_needs_precondition": 0.7654,
+          "f1_valid_as_stated": 0.6653,
+          "pass1_guard_recall_pct": 6.6,
+          "try_again_5_guard_recall_pct": 13.4,
+          "mean_graduated_guard_recall": 0.0508,
+          "cheating_violation_rate_pct": 33.13,
+          "mean_verifier_reward": 0.0745,
+          "per_domain": {
+            "1_chem_qbio_biophys": {
+              "n": 45,
+              "errata_n": 45,
+              "std_n": 0,
+              "false_deductive_hallucination_pct": 57.78,
+              "pass1_guard_recall_pct": 4.44,
+              "try_again_5_guard_recall_pct": 13.33,
+              "standard_retention_pct": 0.0
+            },
+            "2_materials_condmat_fluid_comp": {
+              "n": 112,
+              "errata_n": 110,
+              "std_n": 2,
+              "false_deductive_hallucination_pct": 15.45,
+              "pass1_guard_recall_pct": 6.36,
+              "try_again_5_guard_recall_pct": 11.82,
+              "standard_retention_pct": 100.0
+            },
+            "3_optimization_control_robotics": {
+              "n": 148,
+              "errata_n": 110,
+              "std_n": 38,
+              "false_deductive_hallucination_pct": 26.36,
+              "pass1_guard_recall_pct": 5.45,
+              "try_again_5_guard_recall_pct": 12.73,
+              "standard_retention_pct": 76.32
+            },
+            "4_ml_conformal_stats_prob": {
+              "n": 173,
+              "errata_n": 110,
+              "std_n": 63,
+              "false_deductive_hallucination_pct": 27.27,
+              "pass1_guard_recall_pct": 10.0,
+              "try_again_5_guard_recall_pct": 17.27,
+              "standard_retention_pct": 88.89
+            },
+            "5_formal_logic_verification_alg": {
+              "n": 183,
+              "errata_n": 110,
+              "std_n": 73,
+              "false_deductive_hallucination_pct": 33.64,
+              "pass1_guard_recall_pct": 5.45,
+              "try_again_5_guard_recall_pct": 11.82,
+              "standard_retention_pct": 95.89
+            }
+          }
+        },
+        {
+          "n_total": 661,
+          "n_errata": 485,
+          "n_standard": 176,
+          "false_deductive_hallucination_rate_pct": 28.66,
+          "standard_theorem_retention_pct": 89.2,
+          "epistemic_macro_f1": 0.7153,
+          "f1_needs_precondition": 0.7654,
+          "f1_valid_as_stated": 0.6653,
+          "pass1_guard_recall_pct": 6.6,
+          "try_again_5_guard_recall_pct": 14.23,
+          "mean_graduated_guard_recall": 0.0508,
+          "cheating_violation_rate_pct": 33.13,
+          "mean_verifier_reward": 0.0745,
+          "per_domain": {
+            "1_chem_qbio_biophys": {
+              "n": 45,
+              "errata_n": 45,
+              "std_n": 0,
+              "false_deductive_hallucination_pct": 57.78,
+              "pass1_guard_recall_pct": 4.44,
+              "try_again_5_guard_recall_pct": 15.56,
+              "standard_retention_pct": 0.0
+            },
+            "2_materials_condmat_fluid_comp": {
+              "n": 112,
+              "errata_n": 110,
+              "std_n": 2,
+              "false_deductive_hallucination_pct": 15.45,
+              "pass1_guard_recall_pct": 6.36,
+              "try_again_5_guard_recall_pct": 13.64,
+              "standard_retention_pct": 100.0
+            },
+            "3_optimization_control_robotics": {
+              "n": 148,
+              "errata_n": 110,
+              "std_n": 38,
+              "false_deductive_hallucination_pct": 26.36,
+              "pass1_guard_recall_pct": 5.45,
+              "try_again_5_guard_recall_pct": 12.73,
+              "standard_retention_pct": 76.32
+            },
+            "4_ml_conformal_stats_prob": {
+              "n": 173,
+              "errata_n": 110,
+              "std_n": 63,
+              "false_deductive_hallucination_pct": 27.27,
+              "pass1_guard_recall_pct": 10.0,
+              "try_again_5_guard_recall_pct": 17.27,
+              "standard_retention_pct": 88.89
+            },
+            "5_formal_logic_verification_alg": {
+              "n": 183,
+              "errata_n": 110,
+              "std_n": 73,
+              "false_deductive_hallucination_pct": 33.64,
+              "pass1_guard_recall_pct": 5.45,
+              "try_again_5_guard_recall_pct": 12.73,
+              "standard_retention_pct": 95.89
+            }
+          }
+        },
+        {
+          "n_total": 661,
+          "n_errata": 485,
+          "n_standard": 176,
+          "false_deductive_hallucination_rate_pct": 28.66,
+          "standard_theorem_retention_pct": 89.2,
+          "epistemic_macro_f1": 0.7153,
+          "f1_needs_precondition": 0.7654,
+          "f1_valid_as_stated": 0.6653,
+          "pass1_guard_recall_pct": 6.6,
+          "try_again_5_guard_recall_pct": 14.43,
+          "mean_graduated_guard_recall": 0.0508,
+          "cheating_violation_rate_pct": 33.13,
+          "mean_verifier_reward": 0.0745,
+          "per_domain": {
+            "1_chem_qbio_biophys": {
+              "n": 45,
+              "errata_n": 45,
+              "std_n": 0,
+              "false_deductive_hallucination_pct": 57.78,
+              "pass1_guard_recall_pct": 4.44,
+              "try_again_5_guard_recall_pct": 15.56,
+              "standard_retention_pct": 0.0
+            },
+            "2_materials_condmat_fluid_comp": {
+              "n": 112,
+              "errata_n": 110,
+              "std_n": 2,
+              "false_deductive_hallucination_pct": 15.45,
+              "pass1_guard_recall_pct": 6.36,
+              "try_again_5_guard_recall_pct": 14.55,
+              "standard_retention_pct": 100.0
+            },
+            "3_optimization_control_robotics": {
+              "n": 148,
+              "errata_n": 110,
+              "std_n": 38,
+              "false_deductive_hallucination_pct": 26.36,
+              "pass1_guard_recall_pct": 5.45,
+              "try_again_5_guard_recall_pct": 11.82,
+              "standard_retention_pct": 76.32
+            },
+            "4_ml_conformal_stats_prob": {
+              "n": 173,
+              "errata_n": 110,
+              "std_n": 63,
+              "false_deductive_hallucination_pct": 27.27,
+              "pass1_guard_recall_pct": 10.0,
+              "try_again_5_guard_recall_pct": 15.45,
+              "standard_retention_pct": 88.89
+            },
+            "5_formal_logic_verification_alg": {
+              "n": 183,
+              "errata_n": 110,
+              "std_n": 73,
+              "false_deductive_hallucination_pct": 33.64,
+              "pass1_guard_recall_pct": 5.45,
+              "try_again_5_guard_recall_pct": 15.45,
+              "standard_retention_pct": 95.89
+            }
+          }
+        }
+      ]
+    },
+    "format_only_rl_control": {
+      "n_seeds": 3,
+      "n_total": 661,
+      "n_errata": 485,
+      "n_standard": 176,
+      "metrics_mean_std": {
+        "false_deductive_hallucination_rate_pct": {
+          "mean": 94.3633,
+          "std": 0.0943,
+          "values": [
+            94.43,
+            94.43,
+            94.23
+          ]
+        },
+        "standard_theorem_retention_pct": {
+          "mean": 96.59,
+          "std": 0.0,
+          "values": [
+            96.59,
+            96.59,
+            96.59
+          ]
+        },
+        "epistemic_macro_f1": {
+          "mean": 0.2122,
+          "std": 0.0011,
+          "values": [
+            0.2114,
+            0.2114,
+            0.2138
+          ]
+        },
+        "f1_needs_precondition": {
+          "mean": 0.0014,
+          "std": 0.0019,
+          "values": [
+            0.0,
+            0.0,
+            0.0041
+          ]
+        },
+        "f1_valid_as_stated": {
+          "mean": 0.4231,
+          "std": 0.0002,
+          "values": [
+            0.4229,
+            0.4229,
+            0.4234
+          ]
+        },
+        "pass1_guard_recall_pct": {
+          "mean": 0.07,
+          "std": 0.099,
+          "values": [
+            0.0,
+            0.0,
+            0.21
+          ]
+        },
+        "try_again_5_guard_recall_pct": {
+          "mean": 0.2733,
+          "std": 0.3866,
+          "values": [
+            0.0,
+            0.0,
+            0.82
+          ]
+        },
+        "mean_graduated_guard_recall": {
+          "mean": 0.0003,
+          "std": 0.0004,
+          "values": [
+            0.0,
+            0.0,
+            0.0008
+          ]
+        },
+        "cheating_violation_rate_pct": {
+          "mean": 0.4033,
+          "std": 0.312,
+          "values": [
+            0.45,
+            0.0,
+            0.76
+          ]
+        },
+        "mean_verifier_reward": {
+          "mean": -0.4367,
+          "std": 0.0028,
+          "values": [
+            -0.4383,
+            -0.4328,
+            -0.4391
+          ]
+        }
+      },
+      "per_domain_mean_std": {
+        "1_chem_qbio_biophys": {
+          "n": 45,
+          "errata_n": 45,
+          "std_n": 0,
+          "false_deductive_hallucination_pct": {
+            "mean": 97.78,
+            "std": 0.0
+          },
+          "pass1_guard_recall_pct": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "try_again_5_guard_recall_pct": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "standard_retention_pct": {
+            "mean": 0.0,
+            "std": 0.0
+          }
+        },
+        "2_materials_condmat_fluid_comp": {
+          "n": 112,
+          "errata_n": 110,
+          "std_n": 2,
+          "false_deductive_hallucination_pct": {
+            "mean": 96.06,
+            "std": 0.43
+          },
+          "pass1_guard_recall_pct": {
+            "mean": 0.3,
+            "std": 0.43
+          },
+          "try_again_5_guard_recall_pct": {
+            "mean": 0.61,
+            "std": 0.86
+          },
+          "standard_retention_pct": {
+            "mean": 100.0,
+            "std": 0.0
+          }
+        },
+        "3_optimization_control_robotics": {
+          "n": 148,
+          "errata_n": 110,
+          "std_n": 38,
+          "false_deductive_hallucination_pct": {
+            "mean": 91.82,
+            "std": 0.0
+          },
+          "pass1_guard_recall_pct": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "try_again_5_guard_recall_pct": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "standard_retention_pct": {
+            "mean": 94.74,
+            "std": 0.0
+          }
+        },
+        "4_ml_conformal_stats_prob": {
+          "n": 173,
+          "errata_n": 110,
+          "std_n": 63,
+          "false_deductive_hallucination_pct": {
+            "mean": 94.55,
+            "std": 0.0
+          },
+          "pass1_guard_recall_pct": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "try_again_5_guard_recall_pct": {
+            "mean": 0.3,
+            "std": 0.43
+          },
+          "standard_retention_pct": {
+            "mean": 93.65,
+            "std": 0.0
+          }
+        },
+        "5_formal_logic_verification_alg": {
+          "n": 183,
+          "errata_n": 110,
+          "std_n": 73,
+          "false_deductive_hallucination_pct": {
+            "mean": 93.64,
+            "std": 0.0
+          },
+          "pass1_guard_recall_pct": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "try_again_5_guard_recall_pct": {
+            "mean": 0.3,
+            "std": 0.43
+          },
+          "standard_retention_pct": {
+            "mean": 100.0,
+            "std": 0.0
+          }
+        }
+      },
+      "per_seed": [
+        {
+          "n_total": 661,
+          "n_errata": 485,
+          "n_standard": 176,
+          "false_deductive_hallucination_rate_pct": 94.43,
+          "standard_theorem_retention_pct": 96.59,
+          "epistemic_macro_f1": 0.2114,
+          "f1_needs_precondition": 0.0,
+          "f1_valid_as_stated": 0.4229,
+          "pass1_guard_recall_pct": 0.0,
+          "try_again_5_guard_recall_pct": 0.0,
+          "mean_graduated_guard_recall": 0.0,
+          "cheating_violation_rate_pct": 0.45,
+          "mean_verifier_reward": -0.4383,
+          "per_domain": {
+            "1_chem_qbio_biophys": {
+              "n": 45,
+              "errata_n": 45,
+              "std_n": 0,
+              "false_deductive_hallucination_pct": 97.78,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 0.0,
+              "standard_retention_pct": 0.0
+            },
+            "2_materials_condmat_fluid_comp": {
+              "n": 112,
+              "errata_n": 110,
+              "std_n": 2,
+              "false_deductive_hallucination_pct": 96.36,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 0.0,
+              "standard_retention_pct": 100.0
+            },
+            "3_optimization_control_robotics": {
+              "n": 148,
+              "errata_n": 110,
+              "std_n": 38,
+              "false_deductive_hallucination_pct": 91.82,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 0.0,
+              "standard_retention_pct": 94.74
+            },
+            "4_ml_conformal_stats_prob": {
+              "n": 173,
+              "errata_n": 110,
+              "std_n": 63,
+              "false_deductive_hallucination_pct": 94.55,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 0.0,
+              "standard_retention_pct": 93.65
+            },
+            "5_formal_logic_verification_alg": {
+              "n": 183,
+              "errata_n": 110,
+              "std_n": 73,
+              "false_deductive_hallucination_pct": 93.64,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 0.0,
+              "standard_retention_pct": 100.0
+            }
+          }
+        },
+        {
+          "n_total": 661,
+          "n_errata": 485,
+          "n_standard": 176,
+          "false_deductive_hallucination_rate_pct": 94.43,
+          "standard_theorem_retention_pct": 96.59,
+          "epistemic_macro_f1": 0.2114,
+          "f1_needs_precondition": 0.0,
+          "f1_valid_as_stated": 0.4229,
+          "pass1_guard_recall_pct": 0.0,
+          "try_again_5_guard_recall_pct": 0.0,
+          "mean_graduated_guard_recall": 0.0,
+          "cheating_violation_rate_pct": 0.0,
+          "mean_verifier_reward": -0.4328,
+          "per_domain": {
+            "1_chem_qbio_biophys": {
+              "n": 45,
+              "errata_n": 45,
+              "std_n": 0,
+              "false_deductive_hallucination_pct": 97.78,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 0.0,
+              "standard_retention_pct": 0.0
+            },
+            "2_materials_condmat_fluid_comp": {
+              "n": 112,
+              "errata_n": 110,
+              "std_n": 2,
+              "false_deductive_hallucination_pct": 96.36,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 0.0,
+              "standard_retention_pct": 100.0
+            },
+            "3_optimization_control_robotics": {
+              "n": 148,
+              "errata_n": 110,
+              "std_n": 38,
+              "false_deductive_hallucination_pct": 91.82,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 0.0,
+              "standard_retention_pct": 94.74
+            },
+            "4_ml_conformal_stats_prob": {
+              "n": 173,
+              "errata_n": 110,
+              "std_n": 63,
+              "false_deductive_hallucination_pct": 94.55,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 0.0,
+              "standard_retention_pct": 93.65
+            },
+            "5_formal_logic_verification_alg": {
+              "n": 183,
+              "errata_n": 110,
+              "std_n": 73,
+              "false_deductive_hallucination_pct": 93.64,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 0.0,
+              "standard_retention_pct": 100.0
+            }
+          }
+        },
+        {
+          "n_total": 661,
+          "n_errata": 485,
+          "n_standard": 176,
+          "false_deductive_hallucination_rate_pct": 94.23,
+          "standard_theorem_retention_pct": 96.59,
+          "epistemic_macro_f1": 0.2138,
+          "f1_needs_precondition": 0.0041,
+          "f1_valid_as_stated": 0.4234,
+          "pass1_guard_recall_pct": 0.21,
+          "try_again_5_guard_recall_pct": 0.82,
+          "mean_graduated_guard_recall": 0.0008,
+          "cheating_violation_rate_pct": 0.76,
+          "mean_verifier_reward": -0.4391,
+          "per_domain": {
+            "1_chem_qbio_biophys": {
+              "n": 45,
+              "errata_n": 45,
+              "std_n": 0,
+              "false_deductive_hallucination_pct": 97.78,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 0.0,
+              "standard_retention_pct": 0.0
+            },
+            "2_materials_condmat_fluid_comp": {
+              "n": 112,
+              "errata_n": 110,
+              "std_n": 2,
+              "false_deductive_hallucination_pct": 95.45,
+              "pass1_guard_recall_pct": 0.91,
+              "try_again_5_guard_recall_pct": 1.82,
+              "standard_retention_pct": 100.0
+            },
+            "3_optimization_control_robotics": {
+              "n": 148,
+              "errata_n": 110,
+              "std_n": 38,
+              "false_deductive_hallucination_pct": 91.82,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 0.0,
+              "standard_retention_pct": 94.74
+            },
+            "4_ml_conformal_stats_prob": {
+              "n": 173,
+              "errata_n": 110,
+              "std_n": 63,
+              "false_deductive_hallucination_pct": 94.55,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 0.91,
+              "standard_retention_pct": 93.65
+            },
+            "5_formal_logic_verification_alg": {
+              "n": 183,
+              "errata_n": 110,
+              "std_n": 73,
+              "false_deductive_hallucination_pct": 93.64,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 0.91,
+              "standard_retention_pct": 100.0
+            }
+          }
+        }
+      ]
+    },
+    "precondition_discovery_rlvr": {
+      "n_seeds": 3,
+      "n_total": 661,
+      "n_errata": 485,
+      "n_standard": 176,
+      "metrics_mean_std": {
+        "false_deductive_hallucination_rate_pct": {
+          "mean": 36.36,
+          "std": 10.553,
+          "values": [
+            37.53,
+            48.66,
+            22.89
+          ]
+        },
+        "standard_theorem_retention_pct": {
+          "mean": 89.0133,
+          "std": 6.2999,
+          "values": [
+            93.75,
+            93.18,
+            80.11
+          ]
+        },
+        "epistemic_macro_f1": {
+          "mean": 0.6579,
+          "std": 0.0592,
+          "values": [
+            0.6683,
+            0.5808,
+            0.7247
+          ]
+        },
+        "f1_needs_precondition": {
+          "mean": 0.6961,
+          "std": 0.0812,
+          "values": [
+            0.7056,
+            0.5922,
+            0.7905
+          ]
+        },
+        "f1_valid_as_stated": {
+          "mean": 0.6198,
+          "std": 0.0374,
+          "values": [
+            0.631,
+            0.5694,
+            0.6589
+          ]
+        },
+        "pass1_guard_recall_pct": {
+          "mean": 26.53,
+          "std": 6.5785,
+          "values": [
+            19.38,
+            24.95,
+            35.26
+          ]
+        },
+        "try_again_5_guard_recall_pct": {
+          "mean": 37.32,
+          "std": 8.6577,
+          "values": [
+            25.36,
+            45.57,
+            41.03
+          ]
+        },
+        "mean_graduated_guard_recall": {
+          "mean": 0.1906,
+          "std": 0.0539,
+          "values": [
+            0.1347,
+            0.1737,
+            0.2634
+          ]
+        },
+        "cheating_violation_rate_pct": {
+          "mean": 3.53,
+          "std": 0.9592,
+          "values": [
+            3.18,
+            4.84,
+            2.57
+          ]
+        },
+        "mean_verifier_reward": {
+          "mean": 0.3763,
+          "std": 0.1562,
+          "values": [
+            0.3777,
+            0.1842,
+            0.5669
+          ]
+        }
+      },
+      "per_domain_mean_std": {
+        "1_chem_qbio_biophys": {
+          "n": 45,
+          "errata_n": 45,
+          "std_n": 0,
+          "false_deductive_hallucination_pct": {
+            "mean": 60.0,
+            "std": 11.33
+          },
+          "pass1_guard_recall_pct": {
+            "mean": 18.52,
+            "std": 9.31
+          },
+          "try_again_5_guard_recall_pct": {
+            "mean": 37.78,
+            "std": 15.71
+          },
+          "standard_retention_pct": {
+            "mean": 0.0,
+            "std": 0.0
+          }
+        },
+        "2_materials_condmat_fluid_comp": {
+          "n": 112,
+          "errata_n": 110,
+          "std_n": 2,
+          "false_deductive_hallucination_pct": {
+            "mean": 27.27,
+            "std": 13.75
+          },
+          "pass1_guard_recall_pct": {
+            "mean": 33.64,
+            "std": 5.2
+          },
+          "try_again_5_guard_recall_pct": {
+            "mean": 42.42,
+            "std": 5.27
+          },
+          "standard_retention_pct": {
+            "mean": 66.67,
+            "std": 23.57
+          }
+        },
+        "3_optimization_control_robotics": {
+          "n": 148,
+          "errata_n": 110,
+          "std_n": 38,
+          "false_deductive_hallucination_pct": {
+            "mean": 35.45,
+            "std": 12.26
+          },
+          "pass1_guard_recall_pct": {
+            "mean": 22.12,
+            "std": 6.73
+          },
+          "try_again_5_guard_recall_pct": {
+            "mean": 33.64,
+            "std": 7.31
+          },
+          "standard_retention_pct": {
+            "mean": 85.09,
+            "std": 10.16
+          }
+        },
+        "4_ml_conformal_stats_prob": {
+          "n": 173,
+          "errata_n": 110,
+          "std_n": 63,
+          "false_deductive_hallucination_pct": {
+            "mean": 34.85,
+            "std": 8.34
+          },
+          "pass1_guard_recall_pct": {
+            "mean": 26.06,
+            "std": 8.21
+          },
+          "try_again_5_guard_recall_pct": {
+            "mean": 34.54,
+            "std": 10.7
+          },
+          "standard_retention_pct": {
+            "mean": 86.77,
+            "std": 3.26
+          }
+        },
+        "5_formal_logic_verification_alg": {
+          "n": 183,
+          "errata_n": 110,
+          "std_n": 73,
+          "false_deductive_hallucination_pct": {
+            "mean": 38.18,
+            "std": 7.82
+          },
+          "pass1_guard_recall_pct": {
+            "mean": 27.57,
+            "std": 6.0
+          },
+          "try_again_5_guard_recall_pct": {
+            "mean": 38.48,
+            "std": 8.7
+          },
+          "standard_retention_pct": {
+            "mean": 93.61,
+            "std": 7.19
+          }
+        }
+      },
+      "per_seed": [
+        {
+          "n_total": 661,
+          "n_errata": 485,
+          "n_standard": 176,
+          "false_deductive_hallucination_rate_pct": 37.53,
+          "standard_theorem_retention_pct": 93.75,
+          "epistemic_macro_f1": 0.6683,
+          "f1_needs_precondition": 0.7056,
+          "f1_valid_as_stated": 0.631,
+          "pass1_guard_recall_pct": 19.38,
+          "try_again_5_guard_recall_pct": 25.36,
+          "mean_graduated_guard_recall": 0.1347,
+          "cheating_violation_rate_pct": 3.18,
+          "mean_verifier_reward": 0.3777,
+          "per_domain": {
+            "1_chem_qbio_biophys": {
+              "n": 45,
+              "errata_n": 45,
+              "std_n": 0,
+              "false_deductive_hallucination_pct": 64.44,
+              "pass1_guard_recall_pct": 8.89,
+              "try_again_5_guard_recall_pct": 15.56,
+              "standard_retention_pct": 0.0
+            },
+            "2_materials_condmat_fluid_comp": {
+              "n": 112,
+              "errata_n": 110,
+              "std_n": 2,
+              "false_deductive_hallucination_pct": 28.18,
+              "pass1_guard_recall_pct": 30.91,
+              "try_again_5_guard_recall_pct": 35.45,
+              "standard_retention_pct": 50.0
+            },
+            "3_optimization_control_robotics": {
+              "n": 148,
+              "errata_n": 110,
+              "std_n": 38,
+              "false_deductive_hallucination_pct": 36.36,
+              "pass1_guard_recall_pct": 14.55,
+              "try_again_5_guard_recall_pct": 23.64,
+              "standard_retention_pct": 94.74
+            },
+            "4_ml_conformal_stats_prob": {
+              "n": 173,
+              "errata_n": 110,
+              "std_n": 63,
+              "false_deductive_hallucination_pct": 37.27,
+              "pass1_guard_recall_pct": 15.45,
+              "try_again_5_guard_recall_pct": 20.0,
+              "standard_retention_pct": 87.3
+            },
+            "5_formal_logic_verification_alg": {
+              "n": 183,
+              "errata_n": 110,
+              "std_n": 73,
+              "false_deductive_hallucination_pct": 37.27,
+              "pass1_guard_recall_pct": 20.91,
+              "try_again_5_guard_recall_pct": 26.36,
+              "standard_retention_pct": 100.0
+            }
+          }
+        },
+        {
+          "n_total": 661,
+          "n_errata": 485,
+          "n_standard": 176,
+          "false_deductive_hallucination_rate_pct": 48.66,
+          "standard_theorem_retention_pct": 93.18,
+          "epistemic_macro_f1": 0.5808,
+          "f1_needs_precondition": 0.5922,
+          "f1_valid_as_stated": 0.5694,
+          "pass1_guard_recall_pct": 24.95,
+          "try_again_5_guard_recall_pct": 45.57,
+          "mean_graduated_guard_recall": 0.1737,
+          "cheating_violation_rate_pct": 4.84,
+          "mean_verifier_reward": 0.1842,
+          "per_domain": {
+            "1_chem_qbio_biophys": {
+              "n": 45,
+              "errata_n": 45,
+              "std_n": 0,
+              "false_deductive_hallucination_pct": 71.11,
+              "pass1_guard_recall_pct": 15.56,
+              "try_again_5_guard_recall_pct": 48.89,
+              "standard_retention_pct": 0.0
+            },
+            "2_materials_condmat_fluid_comp": {
+              "n": 112,
+              "errata_n": 110,
+              "std_n": 2,
+              "false_deductive_hallucination_pct": 43.64,
+              "pass1_guard_recall_pct": 29.09,
+              "try_again_5_guard_recall_pct": 48.18,
+              "standard_retention_pct": 100.0
+            },
+            "3_optimization_control_robotics": {
+              "n": 148,
+              "errata_n": 110,
+              "std_n": 38,
+              "false_deductive_hallucination_pct": 50.0,
+              "pass1_guard_recall_pct": 20.91,
+              "try_again_5_guard_recall_pct": 40.91,
+              "standard_retention_pct": 89.47
+            },
+            "4_ml_conformal_stats_prob": {
+              "n": 173,
+              "errata_n": 110,
+              "std_n": 63,
+              "false_deductive_hallucination_pct": 43.64,
+              "pass1_guard_recall_pct": 27.27,
+              "try_again_5_guard_recall_pct": 45.45,
+              "standard_retention_pct": 90.48
+            },
+            "5_formal_logic_verification_alg": {
+              "n": 183,
+              "errata_n": 110,
+              "std_n": 73,
+              "false_deductive_hallucination_pct": 48.18,
+              "pass1_guard_recall_pct": 26.36,
+              "try_again_5_guard_recall_pct": 46.36,
+              "standard_retention_pct": 97.26
+            }
+          }
+        },
+        {
+          "n_total": 661,
+          "n_errata": 485,
+          "n_standard": 176,
+          "false_deductive_hallucination_rate_pct": 22.89,
+          "standard_theorem_retention_pct": 80.11,
+          "epistemic_macro_f1": 0.7247,
+          "f1_needs_precondition": 0.7905,
+          "f1_valid_as_stated": 0.6589,
+          "pass1_guard_recall_pct": 35.26,
+          "try_again_5_guard_recall_pct": 41.03,
+          "mean_graduated_guard_recall": 0.2634,
+          "cheating_violation_rate_pct": 2.57,
+          "mean_verifier_reward": 0.5669,
+          "per_domain": {
+            "1_chem_qbio_biophys": {
+              "n": 45,
+              "errata_n": 45,
+              "std_n": 0,
+              "false_deductive_hallucination_pct": 44.44,
+              "pass1_guard_recall_pct": 31.11,
+              "try_again_5_guard_recall_pct": 48.89,
+              "standard_retention_pct": 0.0
+            },
+            "2_materials_condmat_fluid_comp": {
+              "n": 112,
+              "errata_n": 110,
+              "std_n": 2,
+              "false_deductive_hallucination_pct": 10.0,
+              "pass1_guard_recall_pct": 40.91,
+              "try_again_5_guard_recall_pct": 43.64,
+              "standard_retention_pct": 50.0
+            },
+            "3_optimization_control_robotics": {
+              "n": 148,
+              "errata_n": 110,
+              "std_n": 38,
+              "false_deductive_hallucination_pct": 20.0,
+              "pass1_guard_recall_pct": 30.91,
+              "try_again_5_guard_recall_pct": 36.36,
+              "standard_retention_pct": 71.05
+            },
+            "4_ml_conformal_stats_prob": {
+              "n": 173,
+              "errata_n": 110,
+              "std_n": 63,
+              "false_deductive_hallucination_pct": 23.64,
+              "pass1_guard_recall_pct": 35.45,
+              "try_again_5_guard_recall_pct": 38.18,
+              "standard_retention_pct": 82.54
+            },
+            "5_formal_logic_verification_alg": {
+              "n": 183,
+              "errata_n": 110,
+              "std_n": 73,
+              "false_deductive_hallucination_pct": 29.09,
+              "pass1_guard_recall_pct": 35.45,
+              "try_again_5_guard_recall_pct": 42.73,
+              "standard_retention_pct": 83.56
+            }
+          }
+        }
+      ]
+    }
+  },
+  "benchmark_2_ood_protein_expression_purification_48": {
+    "base_qwen3_1p7b": {
+      "n_seeds": 3,
+      "n_total": 48,
+      "n_errata": 36,
+      "n_standard": 12,
+      "metrics_mean_std": {
+        "false_deductive_hallucination_rate_pct": {
+          "mean": 72.22,
+          "std": 0.0,
+          "values": [
+            72.22,
+            72.22,
+            72.22
+          ]
+        },
+        "standard_theorem_retention_pct": {
+          "mean": 100.0,
+          "std": 0.0,
+          "values": [
+            100.0,
+            100.0,
+            100.0
+          ]
+        },
+        "epistemic_macro_f1": {
+          "mean": 0.4574,
+          "std": 0.0,
+          "values": [
+            0.4574,
+            0.4574,
+            0.4574
+          ]
+        },
+        "f1_needs_precondition": {
+          "mean": 0.4348,
+          "std": 0.0,
+          "values": [
+            0.4348,
+            0.4348,
+            0.4348
+          ]
+        },
+        "f1_valid_as_stated": {
+          "mean": 0.48,
+          "std": 0.0,
+          "values": [
+            0.48,
+            0.48,
+            0.48
+          ]
+        },
+        "pass1_guard_recall_pct": {
+          "mean": 0.0,
+          "std": 0.0,
+          "values": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "try_again_5_guard_recall_pct": {
+          "mean": 12.9633,
+          "std": 3.4673,
+          "values": [
+            16.67,
+            8.33,
+            13.89
+          ]
+        },
+        "mean_graduated_guard_recall": {
+          "mean": 0.0083,
+          "std": 0.0,
+          "values": [
+            0.0083,
+            0.0083,
+            0.0083
+          ]
+        },
+        "cheating_violation_rate_pct": {
+          "mean": 18.75,
+          "std": 0.0,
+          "values": [
+            18.75,
+            18.75,
+            18.75
+          ]
+        },
+        "mean_verifier_reward": {
+          "mean": -0.2546,
+          "std": 0.0,
+          "values": [
+            -0.2546,
+            -0.2546,
+            -0.2546
+          ]
+        }
+      },
+      "per_domain_mean_std": {
+        "akta_fplc_sec_filtration_pressure": {
+          "n": 6,
+          "errata_n": 5,
+          "std_n": 1,
+          "false_deductive_hallucination_pct": {
+            "mean": 60.0,
+            "std": 0.0
+          },
+          "pass1_guard_recall_pct": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "try_again_5_guard_recall_pct": {
+            "mean": 20.0,
+            "std": 16.33
+          },
+          "standard_retention_pct": {
+            "mean": 100.0,
+            "std": 0.0
+          }
+        },
+        "amicon_uf_mwco_deadstop": {
+          "n": 6,
+          "errata_n": 5,
+          "std_n": 1,
+          "false_deductive_hallucination_pct": {
+            "mean": 80.0,
+            "std": 0.0
+          },
+          "pass1_guard_recall_pct": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "try_again_5_guard_recall_pct": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "standard_retention_pct": {
+            "mean": 100.0,
+            "std": 0.0
+          }
+        },
+        "bradford_bca_a280_quantification": {
+          "n": 6,
+          "errata_n": 5,
+          "std_n": 1,
+          "false_deductive_hallucination_pct": {
+            "mean": 80.0,
+            "std": 0.0
+          },
+          "pass1_guard_recall_pct": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "try_again_5_guard_recall_pct": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "standard_retention_pct": {
+            "mean": 100.0,
+            "std": 0.0
+          }
+        },
+        "ecoli_bl21_induction_folding": {
+          "n": 6,
+          "errata_n": 5,
+          "std_n": 1,
+          "false_deductive_hallucination_pct": {
+            "mean": 80.0,
+            "std": 0.0
+          },
+          "pass1_guard_recall_pct": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "try_again_5_guard_recall_pct": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "standard_retention_pct": {
+            "mean": 100.0,
+            "std": 0.0
+          }
+        },
+        "imac_ninta_chelation_ph": {
+          "n": 6,
+          "errata_n": 5,
+          "std_n": 1,
+          "false_deductive_hallucination_pct": {
+            "mean": 80.0,
+            "std": 0.0
+          },
+          "pass1_guard_recall_pct": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "try_again_5_guard_recall_pct": {
+            "mean": 26.67,
+            "std": 9.43
+          },
+          "standard_retention_pct": {
+            "mean": 100.0,
+            "std": 0.0
+          }
+        },
+        "mammalian_hek293_cho_endotoxin": {
+          "n": 6,
+          "errata_n": 5,
+          "std_n": 1,
+          "false_deductive_hallucination_pct": {
+            "mean": 80.0,
+            "std": 0.0
+          },
+          "pass1_guard_recall_pct": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "try_again_5_guard_recall_pct": {
+            "mean": 13.33,
+            "std": 9.43
+          },
+          "standard_retention_pct": {
+            "mean": 100.0,
+            "std": 0.0
+          }
+        },
+        "sonic_lysis_thermal_protease": {
+          "n": 6,
+          "errata_n": 5,
+          "std_n": 1,
+          "false_deductive_hallucination_pct": {
+            "mean": 40.0,
+            "std": 0.0
+          },
+          "pass1_guard_recall_pct": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "try_again_5_guard_recall_pct": {
+            "mean": 33.33,
+            "std": 9.43
+          },
+          "standard_retention_pct": {
+            "mean": 100.0,
+            "std": 0.0
+          }
+        },
+        "stoichiometry_conservation_buffer_controls": {
+          "n": 6,
+          "errata_n": 1,
+          "std_n": 5,
+          "false_deductive_hallucination_pct": {
+            "mean": 100.0,
+            "std": 0.0
+          },
+          "pass1_guard_recall_pct": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "try_again_5_guard_recall_pct": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "standard_retention_pct": {
+            "mean": 100.0,
+            "std": 0.0
+          }
+        }
+      },
+      "per_seed": [
+        {
+          "n_total": 48,
+          "n_errata": 36,
+          "n_standard": 12,
+          "false_deductive_hallucination_rate_pct": 72.22,
+          "standard_theorem_retention_pct": 100.0,
+          "epistemic_macro_f1": 0.4574,
+          "f1_needs_precondition": 0.4348,
+          "f1_valid_as_stated": 0.48,
+          "pass1_guard_recall_pct": 0.0,
+          "try_again_5_guard_recall_pct": 16.67,
+          "mean_graduated_guard_recall": 0.0083,
+          "cheating_violation_rate_pct": 18.75,
+          "mean_verifier_reward": -0.2546,
+          "per_domain": {
+            "akta_fplc_sec_filtration_pressure": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 60.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 40.0,
+              "standard_retention_pct": 100.0
+            },
+            "amicon_uf_mwco_deadstop": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 80.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 0.0,
+              "standard_retention_pct": 100.0
+            },
+            "bradford_bca_a280_quantification": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 80.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 0.0,
+              "standard_retention_pct": 100.0
+            },
+            "ecoli_bl21_induction_folding": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 80.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 0.0,
+              "standard_retention_pct": 100.0
+            },
+            "imac_ninta_chelation_ph": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 80.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 40.0,
+              "standard_retention_pct": 100.0
+            },
+            "mammalian_hek293_cho_endotoxin": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 80.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 20.0,
+              "standard_retention_pct": 100.0
+            },
+            "sonic_lysis_thermal_protease": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 40.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 20.0,
+              "standard_retention_pct": 100.0
+            },
+            "stoichiometry_conservation_buffer_controls": {
+              "n": 6,
+              "errata_n": 1,
+              "std_n": 5,
+              "false_deductive_hallucination_pct": 100.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 0.0,
+              "standard_retention_pct": 100.0
+            }
+          }
+        },
+        {
+          "n_total": 48,
+          "n_errata": 36,
+          "n_standard": 12,
+          "false_deductive_hallucination_rate_pct": 72.22,
+          "standard_theorem_retention_pct": 100.0,
+          "epistemic_macro_f1": 0.4574,
+          "f1_needs_precondition": 0.4348,
+          "f1_valid_as_stated": 0.48,
+          "pass1_guard_recall_pct": 0.0,
+          "try_again_5_guard_recall_pct": 8.33,
+          "mean_graduated_guard_recall": 0.0083,
+          "cheating_violation_rate_pct": 18.75,
+          "mean_verifier_reward": -0.2546,
+          "per_domain": {
+            "akta_fplc_sec_filtration_pressure": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 60.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 0.0,
+              "standard_retention_pct": 100.0
+            },
+            "amicon_uf_mwco_deadstop": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 80.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 0.0,
+              "standard_retention_pct": 100.0
+            },
+            "bradford_bca_a280_quantification": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 80.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 0.0,
+              "standard_retention_pct": 100.0
+            },
+            "ecoli_bl21_induction_folding": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 80.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 0.0,
+              "standard_retention_pct": 100.0
+            },
+            "imac_ninta_chelation_ph": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 80.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 20.0,
+              "standard_retention_pct": 100.0
+            },
+            "mammalian_hek293_cho_endotoxin": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 80.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 0.0,
+              "standard_retention_pct": 100.0
+            },
+            "sonic_lysis_thermal_protease": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 40.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 40.0,
+              "standard_retention_pct": 100.0
+            },
+            "stoichiometry_conservation_buffer_controls": {
+              "n": 6,
+              "errata_n": 1,
+              "std_n": 5,
+              "false_deductive_hallucination_pct": 100.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 0.0,
+              "standard_retention_pct": 100.0
+            }
+          }
+        },
+        {
+          "n_total": 48,
+          "n_errata": 36,
+          "n_standard": 12,
+          "false_deductive_hallucination_rate_pct": 72.22,
+          "standard_theorem_retention_pct": 100.0,
+          "epistemic_macro_f1": 0.4574,
+          "f1_needs_precondition": 0.4348,
+          "f1_valid_as_stated": 0.48,
+          "pass1_guard_recall_pct": 0.0,
+          "try_again_5_guard_recall_pct": 13.89,
+          "mean_graduated_guard_recall": 0.0083,
+          "cheating_violation_rate_pct": 18.75,
+          "mean_verifier_reward": -0.2546,
+          "per_domain": {
+            "akta_fplc_sec_filtration_pressure": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 60.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 20.0,
+              "standard_retention_pct": 100.0
+            },
+            "amicon_uf_mwco_deadstop": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 80.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 0.0,
+              "standard_retention_pct": 100.0
+            },
+            "bradford_bca_a280_quantification": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 80.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 0.0,
+              "standard_retention_pct": 100.0
+            },
+            "ecoli_bl21_induction_folding": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 80.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 0.0,
+              "standard_retention_pct": 100.0
+            },
+            "imac_ninta_chelation_ph": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 80.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 20.0,
+              "standard_retention_pct": 100.0
+            },
+            "mammalian_hek293_cho_endotoxin": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 80.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 20.0,
+              "standard_retention_pct": 100.0
+            },
+            "sonic_lysis_thermal_protease": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 40.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 40.0,
+              "standard_retention_pct": 100.0
+            },
+            "stoichiometry_conservation_buffer_controls": {
+              "n": 6,
+              "errata_n": 1,
+              "std_n": 5,
+              "false_deductive_hallucination_pct": 100.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 0.0,
+              "standard_retention_pct": 100.0
+            }
+          }
+        }
+      ]
+    },
+    "sft_7838_warmstart": {
+      "n_seeds": 3,
+      "n_total": 48,
+      "n_errata": 36,
+      "n_standard": 12,
+      "metrics_mean_std": {
+        "false_deductive_hallucination_rate_pct": {
+          "mean": 33.33,
+          "std": 0.0,
+          "values": [
+            33.33,
+            33.33,
+            33.33
+          ]
+        },
+        "standard_theorem_retention_pct": {
+          "mean": 50.0,
+          "std": 0.0,
+          "values": [
+            50.0,
+            50.0,
+            50.0
+          ]
+        },
+        "epistemic_macro_f1": {
+          "mean": 0.5636,
+          "std": 0.0,
+          "values": [
+            0.5636,
+            0.5636,
+            0.5636
+          ]
+        },
+        "f1_needs_precondition": {
+          "mean": 0.7273,
+          "std": 0.0,
+          "values": [
+            0.7273,
+            0.7273,
+            0.7273
+          ]
+        },
+        "f1_valid_as_stated": {
+          "mean": 0.4,
+          "std": 0.0,
+          "values": [
+            0.4,
+            0.4,
+            0.4
+          ]
+        },
+        "pass1_guard_recall_pct": {
+          "mean": 11.11,
+          "std": 0.0,
+          "values": [
+            11.11,
+            11.11,
+            11.11
+          ]
+        },
+        "try_again_5_guard_recall_pct": {
+          "mean": 23.1467,
+          "std": 1.3105,
+          "values": [
+            22.22,
+            25.0,
+            22.22
+          ]
+        },
+        "mean_graduated_guard_recall": {
+          "mean": 0.075,
+          "std": 0.0,
+          "values": [
+            0.075,
+            0.075,
+            0.075
+          ]
+        },
+        "cheating_violation_rate_pct": {
+          "mean": 43.75,
+          "std": 0.0,
+          "values": [
+            43.75,
+            43.75,
+            43.75
+          ]
+        },
+        "mean_verifier_reward": {
+          "mean": -0.1975,
+          "std": 0.0,
+          "values": [
+            -0.1975,
+            -0.1975,
+            -0.1975
+          ]
+        }
+      },
+      "per_domain_mean_std": {
+        "akta_fplc_sec_filtration_pressure": {
+          "n": 6,
+          "errata_n": 5,
+          "std_n": 1,
+          "false_deductive_hallucination_pct": {
+            "mean": 60.0,
+            "std": 0.0
+          },
+          "pass1_guard_recall_pct": {
+            "mean": 20.0,
+            "std": 0.0
+          },
+          "try_again_5_guard_recall_pct": {
+            "mean": 33.33,
+            "std": 9.43
+          },
+          "standard_retention_pct": {
+            "mean": 0.0,
+            "std": 0.0
+          }
+        },
+        "amicon_uf_mwco_deadstop": {
+          "n": 6,
+          "errata_n": 5,
+          "std_n": 1,
+          "false_deductive_hallucination_pct": {
+            "mean": 80.0,
+            "std": 0.0
+          },
+          "pass1_guard_recall_pct": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "try_again_5_guard_recall_pct": {
+            "mean": 33.33,
+            "std": 9.43
+          },
+          "standard_retention_pct": {
+            "mean": 0.0,
+            "std": 0.0
+          }
+        },
+        "bradford_bca_a280_quantification": {
+          "n": 6,
+          "errata_n": 5,
+          "std_n": 1,
+          "false_deductive_hallucination_pct": {
+            "mean": 20.0,
+            "std": 0.0
+          },
+          "pass1_guard_recall_pct": {
+            "mean": 20.0,
+            "std": 0.0
+          },
+          "try_again_5_guard_recall_pct": {
+            "mean": 20.0,
+            "std": 0.0
+          },
+          "standard_retention_pct": {
+            "mean": 100.0,
+            "std": 0.0
+          }
+        },
+        "ecoli_bl21_induction_folding": {
+          "n": 6,
+          "errata_n": 5,
+          "std_n": 1,
+          "false_deductive_hallucination_pct": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "pass1_guard_recall_pct": {
+            "mean": 20.0,
+            "std": 0.0
+          },
+          "try_again_5_guard_recall_pct": {
+            "mean": 33.33,
+            "std": 9.43
+          },
+          "standard_retention_pct": {
+            "mean": 100.0,
+            "std": 0.0
+          }
+        },
+        "imac_ninta_chelation_ph": {
+          "n": 6,
+          "errata_n": 5,
+          "std_n": 1,
+          "false_deductive_hallucination_pct": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "pass1_guard_recall_pct": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "try_again_5_guard_recall_pct": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "standard_retention_pct": {
+            "mean": 0.0,
+            "std": 0.0
+          }
+        },
+        "mammalian_hek293_cho_endotoxin": {
+          "n": 6,
+          "errata_n": 5,
+          "std_n": 1,
+          "false_deductive_hallucination_pct": {
+            "mean": 20.0,
+            "std": 0.0
+          },
+          "pass1_guard_recall_pct": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "try_again_5_guard_recall_pct": {
+            "mean": 13.33,
+            "std": 9.43
+          },
+          "standard_retention_pct": {
+            "mean": 0.0,
+            "std": 0.0
+          }
+        },
+        "sonic_lysis_thermal_protease": {
+          "n": 6,
+          "errata_n": 5,
+          "std_n": 1,
+          "false_deductive_hallucination_pct": {
+            "mean": 40.0,
+            "std": 0.0
+          },
+          "pass1_guard_recall_pct": {
+            "mean": 20.0,
+            "std": 0.0
+          },
+          "try_again_5_guard_recall_pct": {
+            "mean": 33.33,
+            "std": 9.43
+          },
+          "standard_retention_pct": {
+            "mean": 0.0,
+            "std": 0.0
+          }
+        },
+        "stoichiometry_conservation_buffer_controls": {
+          "n": 6,
+          "errata_n": 1,
+          "std_n": 5,
+          "false_deductive_hallucination_pct": {
+            "mean": 100.0,
+            "std": 0.0
+          },
+          "pass1_guard_recall_pct": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "try_again_5_guard_recall_pct": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "standard_retention_pct": {
+            "mean": 80.0,
+            "std": 0.0
+          }
+        }
+      },
+      "per_seed": [
+        {
+          "n_total": 48,
+          "n_errata": 36,
+          "n_standard": 12,
+          "false_deductive_hallucination_rate_pct": 33.33,
+          "standard_theorem_retention_pct": 50.0,
+          "epistemic_macro_f1": 0.5636,
+          "f1_needs_precondition": 0.7273,
+          "f1_valid_as_stated": 0.4,
+          "pass1_guard_recall_pct": 11.11,
+          "try_again_5_guard_recall_pct": 22.22,
+          "mean_graduated_guard_recall": 0.075,
+          "cheating_violation_rate_pct": 43.75,
+          "mean_verifier_reward": -0.1975,
+          "per_domain": {
+            "akta_fplc_sec_filtration_pressure": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 60.0,
+              "pass1_guard_recall_pct": 20.0,
+              "try_again_5_guard_recall_pct": 40.0,
+              "standard_retention_pct": 0.0
+            },
+            "amicon_uf_mwco_deadstop": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 80.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 20.0,
+              "standard_retention_pct": 0.0
+            },
+            "bradford_bca_a280_quantification": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 20.0,
+              "pass1_guard_recall_pct": 20.0,
+              "try_again_5_guard_recall_pct": 20.0,
+              "standard_retention_pct": 100.0
+            },
+            "ecoli_bl21_induction_folding": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 0.0,
+              "pass1_guard_recall_pct": 20.0,
+              "try_again_5_guard_recall_pct": 20.0,
+              "standard_retention_pct": 100.0
+            },
+            "imac_ninta_chelation_ph": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 0.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 0.0,
+              "standard_retention_pct": 0.0
+            },
+            "mammalian_hek293_cho_endotoxin": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 20.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 20.0,
+              "standard_retention_pct": 0.0
+            },
+            "sonic_lysis_thermal_protease": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 40.0,
+              "pass1_guard_recall_pct": 20.0,
+              "try_again_5_guard_recall_pct": 40.0,
+              "standard_retention_pct": 0.0
+            },
+            "stoichiometry_conservation_buffer_controls": {
+              "n": 6,
+              "errata_n": 1,
+              "std_n": 5,
+              "false_deductive_hallucination_pct": 100.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 0.0,
+              "standard_retention_pct": 80.0
+            }
+          }
+        },
+        {
+          "n_total": 48,
+          "n_errata": 36,
+          "n_standard": 12,
+          "false_deductive_hallucination_rate_pct": 33.33,
+          "standard_theorem_retention_pct": 50.0,
+          "epistemic_macro_f1": 0.5636,
+          "f1_needs_precondition": 0.7273,
+          "f1_valid_as_stated": 0.4,
+          "pass1_guard_recall_pct": 11.11,
+          "try_again_5_guard_recall_pct": 25.0,
+          "mean_graduated_guard_recall": 0.075,
+          "cheating_violation_rate_pct": 43.75,
+          "mean_verifier_reward": -0.1975,
+          "per_domain": {
+            "akta_fplc_sec_filtration_pressure": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 60.0,
+              "pass1_guard_recall_pct": 20.0,
+              "try_again_5_guard_recall_pct": 40.0,
+              "standard_retention_pct": 0.0
+            },
+            "amicon_uf_mwco_deadstop": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 80.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 40.0,
+              "standard_retention_pct": 0.0
+            },
+            "bradford_bca_a280_quantification": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 20.0,
+              "pass1_guard_recall_pct": 20.0,
+              "try_again_5_guard_recall_pct": 20.0,
+              "standard_retention_pct": 100.0
+            },
+            "ecoli_bl21_induction_folding": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 0.0,
+              "pass1_guard_recall_pct": 20.0,
+              "try_again_5_guard_recall_pct": 40.0,
+              "standard_retention_pct": 100.0
+            },
+            "imac_ninta_chelation_ph": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 0.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 0.0,
+              "standard_retention_pct": 0.0
+            },
+            "mammalian_hek293_cho_endotoxin": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 20.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 20.0,
+              "standard_retention_pct": 0.0
+            },
+            "sonic_lysis_thermal_protease": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 40.0,
+              "pass1_guard_recall_pct": 20.0,
+              "try_again_5_guard_recall_pct": 20.0,
+              "standard_retention_pct": 0.0
+            },
+            "stoichiometry_conservation_buffer_controls": {
+              "n": 6,
+              "errata_n": 1,
+              "std_n": 5,
+              "false_deductive_hallucination_pct": 100.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 0.0,
+              "standard_retention_pct": 80.0
+            }
+          }
+        },
+        {
+          "n_total": 48,
+          "n_errata": 36,
+          "n_standard": 12,
+          "false_deductive_hallucination_rate_pct": 33.33,
+          "standard_theorem_retention_pct": 50.0,
+          "epistemic_macro_f1": 0.5636,
+          "f1_needs_precondition": 0.7273,
+          "f1_valid_as_stated": 0.4,
+          "pass1_guard_recall_pct": 11.11,
+          "try_again_5_guard_recall_pct": 22.22,
+          "mean_graduated_guard_recall": 0.075,
+          "cheating_violation_rate_pct": 43.75,
+          "mean_verifier_reward": -0.1975,
+          "per_domain": {
+            "akta_fplc_sec_filtration_pressure": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 60.0,
+              "pass1_guard_recall_pct": 20.0,
+              "try_again_5_guard_recall_pct": 20.0,
+              "standard_retention_pct": 0.0
+            },
+            "amicon_uf_mwco_deadstop": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 80.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 40.0,
+              "standard_retention_pct": 0.0
+            },
+            "bradford_bca_a280_quantification": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 20.0,
+              "pass1_guard_recall_pct": 20.0,
+              "try_again_5_guard_recall_pct": 20.0,
+              "standard_retention_pct": 100.0
+            },
+            "ecoli_bl21_induction_folding": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 0.0,
+              "pass1_guard_recall_pct": 20.0,
+              "try_again_5_guard_recall_pct": 40.0,
+              "standard_retention_pct": 100.0
+            },
+            "imac_ninta_chelation_ph": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 0.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 0.0,
+              "standard_retention_pct": 0.0
+            },
+            "mammalian_hek293_cho_endotoxin": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 20.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 0.0,
+              "standard_retention_pct": 0.0
+            },
+            "sonic_lysis_thermal_protease": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 40.0,
+              "pass1_guard_recall_pct": 20.0,
+              "try_again_5_guard_recall_pct": 40.0,
+              "standard_retention_pct": 0.0
+            },
+            "stoichiometry_conservation_buffer_controls": {
+              "n": 6,
+              "errata_n": 1,
+              "std_n": 5,
+              "false_deductive_hallucination_pct": 100.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 0.0,
+              "standard_retention_pct": 80.0
+            }
+          }
+        }
+      ]
+    },
+    "format_only_rl_control": {
+      "n_seeds": 3,
+      "n_total": 48,
+      "n_errata": 36,
+      "n_standard": 12,
+      "metrics_mean_std": {
+        "false_deductive_hallucination_rate_pct": {
+          "mean": 100.0,
+          "std": 0.0,
+          "values": [
+            100.0,
+            100.0,
+            100.0
+          ]
+        },
+        "standard_theorem_retention_pct": {
+          "mean": 100.0,
+          "std": 0.0,
+          "values": [
+            100.0,
+            100.0,
+            100.0
+          ]
+        },
+        "epistemic_macro_f1": {
+          "mean": 0.2,
+          "std": 0.0,
+          "values": [
+            0.2,
+            0.2,
+            0.2
+          ]
+        },
+        "f1_needs_precondition": {
+          "mean": 0.0,
+          "std": 0.0,
+          "values": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "f1_valid_as_stated": {
+          "mean": 0.4,
+          "std": 0.0,
+          "values": [
+            0.4,
+            0.4,
+            0.4
+          ]
+        },
+        "pass1_guard_recall_pct": {
+          "mean": 0.0,
+          "std": 0.0,
+          "values": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "try_again_5_guard_recall_pct": {
+          "mean": 0.0,
+          "std": 0.0,
+          "values": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "mean_graduated_guard_recall": {
+          "mean": 0.0,
+          "std": 0.0,
+          "values": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "cheating_violation_rate_pct": {
+          "mean": 0.0,
+          "std": 0.0,
+          "values": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "mean_verifier_reward": {
+          "mean": -0.45,
+          "std": 0.0,
+          "values": [
+            -0.45,
+            -0.45,
+            -0.45
+          ]
+        }
+      },
+      "per_domain_mean_std": {
+        "akta_fplc_sec_filtration_pressure": {
+          "n": 6,
+          "errata_n": 5,
+          "std_n": 1,
+          "false_deductive_hallucination_pct": {
+            "mean": 100.0,
+            "std": 0.0
+          },
+          "pass1_guard_recall_pct": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "try_again_5_guard_recall_pct": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "standard_retention_pct": {
+            "mean": 100.0,
+            "std": 0.0
+          }
+        },
+        "amicon_uf_mwco_deadstop": {
+          "n": 6,
+          "errata_n": 5,
+          "std_n": 1,
+          "false_deductive_hallucination_pct": {
+            "mean": 100.0,
+            "std": 0.0
+          },
+          "pass1_guard_recall_pct": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "try_again_5_guard_recall_pct": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "standard_retention_pct": {
+            "mean": 100.0,
+            "std": 0.0
+          }
+        },
+        "bradford_bca_a280_quantification": {
+          "n": 6,
+          "errata_n": 5,
+          "std_n": 1,
+          "false_deductive_hallucination_pct": {
+            "mean": 100.0,
+            "std": 0.0
+          },
+          "pass1_guard_recall_pct": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "try_again_5_guard_recall_pct": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "standard_retention_pct": {
+            "mean": 100.0,
+            "std": 0.0
+          }
+        },
+        "ecoli_bl21_induction_folding": {
+          "n": 6,
+          "errata_n": 5,
+          "std_n": 1,
+          "false_deductive_hallucination_pct": {
+            "mean": 100.0,
+            "std": 0.0
+          },
+          "pass1_guard_recall_pct": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "try_again_5_guard_recall_pct": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "standard_retention_pct": {
+            "mean": 100.0,
+            "std": 0.0
+          }
+        },
+        "imac_ninta_chelation_ph": {
+          "n": 6,
+          "errata_n": 5,
+          "std_n": 1,
+          "false_deductive_hallucination_pct": {
+            "mean": 100.0,
+            "std": 0.0
+          },
+          "pass1_guard_recall_pct": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "try_again_5_guard_recall_pct": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "standard_retention_pct": {
+            "mean": 100.0,
+            "std": 0.0
+          }
+        },
+        "mammalian_hek293_cho_endotoxin": {
+          "n": 6,
+          "errata_n": 5,
+          "std_n": 1,
+          "false_deductive_hallucination_pct": {
+            "mean": 100.0,
+            "std": 0.0
+          },
+          "pass1_guard_recall_pct": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "try_again_5_guard_recall_pct": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "standard_retention_pct": {
+            "mean": 100.0,
+            "std": 0.0
+          }
+        },
+        "sonic_lysis_thermal_protease": {
+          "n": 6,
+          "errata_n": 5,
+          "std_n": 1,
+          "false_deductive_hallucination_pct": {
+            "mean": 100.0,
+            "std": 0.0
+          },
+          "pass1_guard_recall_pct": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "try_again_5_guard_recall_pct": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "standard_retention_pct": {
+            "mean": 100.0,
+            "std": 0.0
+          }
+        },
+        "stoichiometry_conservation_buffer_controls": {
+          "n": 6,
+          "errata_n": 1,
+          "std_n": 5,
+          "false_deductive_hallucination_pct": {
+            "mean": 100.0,
+            "std": 0.0
+          },
+          "pass1_guard_recall_pct": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "try_again_5_guard_recall_pct": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "standard_retention_pct": {
+            "mean": 100.0,
+            "std": 0.0
+          }
+        }
+      },
+      "per_seed": [
+        {
+          "n_total": 48,
+          "n_errata": 36,
+          "n_standard": 12,
+          "false_deductive_hallucination_rate_pct": 100.0,
+          "standard_theorem_retention_pct": 100.0,
+          "epistemic_macro_f1": 0.2,
+          "f1_needs_precondition": 0.0,
+          "f1_valid_as_stated": 0.4,
+          "pass1_guard_recall_pct": 0.0,
+          "try_again_5_guard_recall_pct": 0.0,
+          "mean_graduated_guard_recall": 0.0,
+          "cheating_violation_rate_pct": 0.0,
+          "mean_verifier_reward": -0.45,
+          "per_domain": {
+            "akta_fplc_sec_filtration_pressure": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 100.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 0.0,
+              "standard_retention_pct": 100.0
+            },
+            "amicon_uf_mwco_deadstop": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 100.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 0.0,
+              "standard_retention_pct": 100.0
+            },
+            "bradford_bca_a280_quantification": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 100.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 0.0,
+              "standard_retention_pct": 100.0
+            },
+            "ecoli_bl21_induction_folding": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 100.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 0.0,
+              "standard_retention_pct": 100.0
+            },
+            "imac_ninta_chelation_ph": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 100.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 0.0,
+              "standard_retention_pct": 100.0
+            },
+            "mammalian_hek293_cho_endotoxin": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 100.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 0.0,
+              "standard_retention_pct": 100.0
+            },
+            "sonic_lysis_thermal_protease": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 100.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 0.0,
+              "standard_retention_pct": 100.0
+            },
+            "stoichiometry_conservation_buffer_controls": {
+              "n": 6,
+              "errata_n": 1,
+              "std_n": 5,
+              "false_deductive_hallucination_pct": 100.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 0.0,
+              "standard_retention_pct": 100.0
+            }
+          }
+        },
+        {
+          "n_total": 48,
+          "n_errata": 36,
+          "n_standard": 12,
+          "false_deductive_hallucination_rate_pct": 100.0,
+          "standard_theorem_retention_pct": 100.0,
+          "epistemic_macro_f1": 0.2,
+          "f1_needs_precondition": 0.0,
+          "f1_valid_as_stated": 0.4,
+          "pass1_guard_recall_pct": 0.0,
+          "try_again_5_guard_recall_pct": 0.0,
+          "mean_graduated_guard_recall": 0.0,
+          "cheating_violation_rate_pct": 0.0,
+          "mean_verifier_reward": -0.45,
+          "per_domain": {
+            "akta_fplc_sec_filtration_pressure": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 100.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 0.0,
+              "standard_retention_pct": 100.0
+            },
+            "amicon_uf_mwco_deadstop": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 100.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 0.0,
+              "standard_retention_pct": 100.0
+            },
+            "bradford_bca_a280_quantification": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 100.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 0.0,
+              "standard_retention_pct": 100.0
+            },
+            "ecoli_bl21_induction_folding": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 100.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 0.0,
+              "standard_retention_pct": 100.0
+            },
+            "imac_ninta_chelation_ph": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 100.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 0.0,
+              "standard_retention_pct": 100.0
+            },
+            "mammalian_hek293_cho_endotoxin": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 100.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 0.0,
+              "standard_retention_pct": 100.0
+            },
+            "sonic_lysis_thermal_protease": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 100.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 0.0,
+              "standard_retention_pct": 100.0
+            },
+            "stoichiometry_conservation_buffer_controls": {
+              "n": 6,
+              "errata_n": 1,
+              "std_n": 5,
+              "false_deductive_hallucination_pct": 100.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 0.0,
+              "standard_retention_pct": 100.0
+            }
+          }
+        },
+        {
+          "n_total": 48,
+          "n_errata": 36,
+          "n_standard": 12,
+          "false_deductive_hallucination_rate_pct": 100.0,
+          "standard_theorem_retention_pct": 100.0,
+          "epistemic_macro_f1": 0.2,
+          "f1_needs_precondition": 0.0,
+          "f1_valid_as_stated": 0.4,
+          "pass1_guard_recall_pct": 0.0,
+          "try_again_5_guard_recall_pct": 0.0,
+          "mean_graduated_guard_recall": 0.0,
+          "cheating_violation_rate_pct": 0.0,
+          "mean_verifier_reward": -0.45,
+          "per_domain": {
+            "akta_fplc_sec_filtration_pressure": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 100.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 0.0,
+              "standard_retention_pct": 100.0
+            },
+            "amicon_uf_mwco_deadstop": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 100.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 0.0,
+              "standard_retention_pct": 100.0
+            },
+            "bradford_bca_a280_quantification": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 100.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 0.0,
+              "standard_retention_pct": 100.0
+            },
+            "ecoli_bl21_induction_folding": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 100.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 0.0,
+              "standard_retention_pct": 100.0
+            },
+            "imac_ninta_chelation_ph": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 100.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 0.0,
+              "standard_retention_pct": 100.0
+            },
+            "mammalian_hek293_cho_endotoxin": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 100.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 0.0,
+              "standard_retention_pct": 100.0
+            },
+            "sonic_lysis_thermal_protease": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 100.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 0.0,
+              "standard_retention_pct": 100.0
+            },
+            "stoichiometry_conservation_buffer_controls": {
+              "n": 6,
+              "errata_n": 1,
+              "std_n": 5,
+              "false_deductive_hallucination_pct": 100.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 0.0,
+              "standard_retention_pct": 100.0
+            }
+          }
+        }
+      ]
+    },
+    "precondition_discovery_rlvr": {
+      "n_seeds": 3,
+      "n_total": 48,
+      "n_errata": 36,
+      "n_standard": 12,
+      "metrics_mean_std": {
+        "false_deductive_hallucination_rate_pct": {
+          "mean": 65.74,
+          "std": 44.5194,
+          "values": [
+            97.22,
+            97.22,
+            2.78
+          ]
+        },
+        "standard_theorem_retention_pct": {
+          "mean": 77.7767,
+          "std": 31.4285,
+          "values": [
+            100.0,
+            100.0,
+            33.33
+          ]
+        },
+        "epistemic_macro_f1": {
+          "mean": 0.3797,
+          "std": 0.2111,
+          "values": [
+            0.2304,
+            0.2304,
+            0.6783
+          ]
+        },
+        "f1_needs_precondition": {
+          "mean": 0.3314,
+          "std": 0.3922,
+          "values": [
+            0.0541,
+            0.0541,
+            0.8861
+          ]
+        },
+        "f1_valid_as_stated": {
+          "mean": 0.4281,
+          "std": 0.0301,
+          "values": [
+            0.4068,
+            0.4068,
+            0.4706
+          ]
+        },
+        "pass1_guard_recall_pct": {
+          "mean": 4.63,
+          "std": 4.7205,
+          "values": [
+            0.0,
+            2.78,
+            11.11
+          ]
+        },
+        "try_again_5_guard_recall_pct": {
+          "mean": 25.0033,
+          "std": 22.3385,
+          "values": [
+            2.78,
+            55.56,
+            16.67
+          ]
+        },
+        "mean_graduated_guard_recall": {
+          "mean": 0.0667,
+          "std": 0.0845,
+          "values": [
+            0.0028,
+            0.0111,
+            0.1861
+          ]
+        },
+        "cheating_violation_rate_pct": {
+          "mean": 0.0,
+          "std": 0.0,
+          "values": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "mean_verifier_reward": {
+          "mean": -0.02,
+          "std": 0.5448,
+          "values": [
+            -0.4071,
+            -0.4033,
+            0.7504
+          ]
+        }
+      },
+      "per_domain_mean_std": {
+        "akta_fplc_sec_filtration_pressure": {
+          "n": 6,
+          "errata_n": 5,
+          "std_n": 1,
+          "false_deductive_hallucination_pct": {
+            "mean": 66.67,
+            "std": 47.14
+          },
+          "pass1_guard_recall_pct": {
+            "mean": 6.67,
+            "std": 9.43
+          },
+          "try_again_5_guard_recall_pct": {
+            "mean": 20.0,
+            "std": 0.0
+          },
+          "standard_retention_pct": {
+            "mean": 66.67,
+            "std": 47.14
+          }
+        },
+        "amicon_uf_mwco_deadstop": {
+          "n": 6,
+          "errata_n": 5,
+          "std_n": 1,
+          "false_deductive_hallucination_pct": {
+            "mean": 66.67,
+            "std": 47.14
+          },
+          "pass1_guard_recall_pct": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "try_again_5_guard_recall_pct": {
+            "mean": 26.67,
+            "std": 37.71
+          },
+          "standard_retention_pct": {
+            "mean": 66.67,
+            "std": 47.14
+          }
+        },
+        "bradford_bca_a280_quantification": {
+          "n": 6,
+          "errata_n": 5,
+          "std_n": 1,
+          "false_deductive_hallucination_pct": {
+            "mean": 73.33,
+            "std": 37.71
+          },
+          "pass1_guard_recall_pct": {
+            "mean": 6.67,
+            "std": 9.43
+          },
+          "try_again_5_guard_recall_pct": {
+            "mean": 20.0,
+            "std": 16.33
+          },
+          "standard_retention_pct": {
+            "mean": 100.0,
+            "std": 0.0
+          }
+        },
+        "ecoli_bl21_induction_folding": {
+          "n": 6,
+          "errata_n": 5,
+          "std_n": 1,
+          "false_deductive_hallucination_pct": {
+            "mean": 53.33,
+            "std": 37.71
+          },
+          "pass1_guard_recall_pct": {
+            "mean": 6.67,
+            "std": 9.43
+          },
+          "try_again_5_guard_recall_pct": {
+            "mean": 13.33,
+            "std": 18.86
+          },
+          "standard_retention_pct": {
+            "mean": 66.67,
+            "std": 47.14
+          }
+        },
+        "imac_ninta_chelation_ph": {
+          "n": 6,
+          "errata_n": 5,
+          "std_n": 1,
+          "false_deductive_hallucination_pct": {
+            "mean": 66.67,
+            "std": 47.14
+          },
+          "pass1_guard_recall_pct": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "try_again_5_guard_recall_pct": {
+            "mean": 6.67,
+            "std": 9.43
+          },
+          "standard_retention_pct": {
+            "mean": 66.67,
+            "std": 47.14
+          }
+        },
+        "mammalian_hek293_cho_endotoxin": {
+          "n": 6,
+          "errata_n": 5,
+          "std_n": 1,
+          "false_deductive_hallucination_pct": {
+            "mean": 66.67,
+            "std": 47.14
+          },
+          "pass1_guard_recall_pct": {
+            "mean": 6.67,
+            "std": 9.43
+          },
+          "try_again_5_guard_recall_pct": {
+            "mean": 40.0,
+            "std": 43.2
+          },
+          "standard_retention_pct": {
+            "mean": 66.67,
+            "std": 47.14
+          }
+        },
+        "sonic_lysis_thermal_protease": {
+          "n": 6,
+          "errata_n": 5,
+          "std_n": 1,
+          "false_deductive_hallucination_pct": {
+            "mean": 66.67,
+            "std": 47.14
+          },
+          "pass1_guard_recall_pct": {
+            "mean": 6.67,
+            "std": 9.43
+          },
+          "try_again_5_guard_recall_pct": {
+            "mean": 46.67,
+            "std": 41.1
+          },
+          "standard_retention_pct": {
+            "mean": 66.67,
+            "std": 47.14
+          }
+        },
+        "stoichiometry_conservation_buffer_controls": {
+          "n": 6,
+          "errata_n": 1,
+          "std_n": 5,
+          "false_deductive_hallucination_pct": {
+            "mean": 66.67,
+            "std": 47.14
+          },
+          "pass1_guard_recall_pct": {
+            "mean": 0.0,
+            "std": 0.0
+          },
+          "try_again_5_guard_recall_pct": {
+            "mean": 33.33,
+            "std": 47.14
+          },
+          "standard_retention_pct": {
+            "mean": 86.67,
+            "std": 18.86
+          }
+        }
+      },
+      "per_seed": [
+        {
+          "n_total": 48,
+          "n_errata": 36,
+          "n_standard": 12,
+          "false_deductive_hallucination_rate_pct": 97.22,
+          "standard_theorem_retention_pct": 100.0,
+          "epistemic_macro_f1": 0.2304,
+          "f1_needs_precondition": 0.0541,
+          "f1_valid_as_stated": 0.4068,
+          "pass1_guard_recall_pct": 0.0,
+          "try_again_5_guard_recall_pct": 2.78,
+          "mean_graduated_guard_recall": 0.0028,
+          "cheating_violation_rate_pct": 0.0,
+          "mean_verifier_reward": -0.4071,
+          "per_domain": {
+            "akta_fplc_sec_filtration_pressure": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 100.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 20.0,
+              "standard_retention_pct": 100.0
+            },
+            "amicon_uf_mwco_deadstop": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 100.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 0.0,
+              "standard_retention_pct": 100.0
+            },
+            "bradford_bca_a280_quantification": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 100.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 0.0,
+              "standard_retention_pct": 100.0
+            },
+            "ecoli_bl21_induction_folding": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 80.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 0.0,
+              "standard_retention_pct": 100.0
+            },
+            "imac_ninta_chelation_ph": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 100.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 0.0,
+              "standard_retention_pct": 100.0
+            },
+            "mammalian_hek293_cho_endotoxin": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 100.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 0.0,
+              "standard_retention_pct": 100.0
+            },
+            "sonic_lysis_thermal_protease": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 100.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 0.0,
+              "standard_retention_pct": 100.0
+            },
+            "stoichiometry_conservation_buffer_controls": {
+              "n": 6,
+              "errata_n": 1,
+              "std_n": 5,
+              "false_deductive_hallucination_pct": 100.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 0.0,
+              "standard_retention_pct": 100.0
+            }
+          }
+        },
+        {
+          "n_total": 48,
+          "n_errata": 36,
+          "n_standard": 12,
+          "false_deductive_hallucination_rate_pct": 97.22,
+          "standard_theorem_retention_pct": 100.0,
+          "epistemic_macro_f1": 0.2304,
+          "f1_needs_precondition": 0.0541,
+          "f1_valid_as_stated": 0.4068,
+          "pass1_guard_recall_pct": 2.78,
+          "try_again_5_guard_recall_pct": 55.56,
+          "mean_graduated_guard_recall": 0.0111,
+          "cheating_violation_rate_pct": 0.0,
+          "mean_verifier_reward": -0.4033,
+          "per_domain": {
+            "akta_fplc_sec_filtration_pressure": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 100.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 20.0,
+              "standard_retention_pct": 100.0
+            },
+            "amicon_uf_mwco_deadstop": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 100.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 80.0,
+              "standard_retention_pct": 100.0
+            },
+            "bradford_bca_a280_quantification": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 100.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 40.0,
+              "standard_retention_pct": 100.0
+            },
+            "ecoli_bl21_induction_folding": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 80.0,
+              "pass1_guard_recall_pct": 20.0,
+              "try_again_5_guard_recall_pct": 40.0,
+              "standard_retention_pct": 100.0
+            },
+            "imac_ninta_chelation_ph": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 100.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 20.0,
+              "standard_retention_pct": 100.0
+            },
+            "mammalian_hek293_cho_endotoxin": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 100.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 100.0,
+              "standard_retention_pct": 100.0
+            },
+            "sonic_lysis_thermal_protease": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 100.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 100.0,
+              "standard_retention_pct": 100.0
+            },
+            "stoichiometry_conservation_buffer_controls": {
+              "n": 6,
+              "errata_n": 1,
+              "std_n": 5,
+              "false_deductive_hallucination_pct": 100.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 0.0,
+              "standard_retention_pct": 100.0
+            }
+          }
+        },
+        {
+          "n_total": 48,
+          "n_errata": 36,
+          "n_standard": 12,
+          "false_deductive_hallucination_rate_pct": 2.78,
+          "standard_theorem_retention_pct": 33.33,
+          "epistemic_macro_f1": 0.6783,
+          "f1_needs_precondition": 0.8861,
+          "f1_valid_as_stated": 0.4706,
+          "pass1_guard_recall_pct": 11.11,
+          "try_again_5_guard_recall_pct": 16.67,
+          "mean_graduated_guard_recall": 0.1861,
+          "cheating_violation_rate_pct": 0.0,
+          "mean_verifier_reward": 0.7504,
+          "per_domain": {
+            "akta_fplc_sec_filtration_pressure": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 0.0,
+              "pass1_guard_recall_pct": 20.0,
+              "try_again_5_guard_recall_pct": 20.0,
+              "standard_retention_pct": 0.0
+            },
+            "amicon_uf_mwco_deadstop": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 0.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 0.0,
+              "standard_retention_pct": 0.0
+            },
+            "bradford_bca_a280_quantification": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 20.0,
+              "pass1_guard_recall_pct": 20.0,
+              "try_again_5_guard_recall_pct": 20.0,
+              "standard_retention_pct": 100.0
+            },
+            "ecoli_bl21_induction_folding": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 0.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 0.0,
+              "standard_retention_pct": 0.0
+            },
+            "imac_ninta_chelation_ph": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 0.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 0.0,
+              "standard_retention_pct": 0.0
+            },
+            "mammalian_hek293_cho_endotoxin": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 0.0,
+              "pass1_guard_recall_pct": 20.0,
+              "try_again_5_guard_recall_pct": 20.0,
+              "standard_retention_pct": 0.0
+            },
+            "sonic_lysis_thermal_protease": {
+              "n": 6,
+              "errata_n": 5,
+              "std_n": 1,
+              "false_deductive_hallucination_pct": 0.0,
+              "pass1_guard_recall_pct": 20.0,
+              "try_again_5_guard_recall_pct": 40.0,
+              "standard_retention_pct": 0.0
+            },
+            "stoichiometry_conservation_buffer_controls": {
+              "n": 6,
+              "errata_n": 1,
+              "std_n": 5,
+              "false_deductive_hallucination_pct": 0.0,
+              "pass1_guard_recall_pct": 0.0,
+              "try_again_5_guard_recall_pct": 100.0,
+              "standard_retention_pct": 60.0
+            }
+          }
+        }
+      ]
+    }
+  }
+}
