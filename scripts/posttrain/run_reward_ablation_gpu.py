@@ -59,12 +59,12 @@ def max_new(sc) -> int:
 
 
 def peak_gb() -> float | None:
-    return peak_gb() if torch.cuda.is_available() else None
+    return round(torch.cuda.max_memory_allocated() / 2**30, 2) if torch.cuda.is_available() else None
 
 
 def reset_peak() -> None:
     if torch.cuda.is_available():
-        reset_peak()
+        torch.cuda.reset_peak_memory_stats()
 
 
 # ----------------------------------------------------------------------------- utils
