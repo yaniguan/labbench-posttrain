@@ -80,9 +80,22 @@ metrics (mean ± sd over 3 seeds) for every method above, plus the base model.
 
 ### Rescoring earlier protocol2actions checkpoints
 
-The Qwen2.5-7B GRPO checkpoints scored 0.4926 under the v1 reward. They are rescored under v1,
-v2 and v3 with `scripts/posttrain/rescore_protocol2actions.py` (same protocol: first n test
-items, chat template, greedy). v3 result: pending.
+The earlier Qwen2.5-7B-Instruct checkpoints (LoRA adapters for SFT, DPO and GRPO) were rescored
+with `scripts/posttrain/rescore_protocol2actions.py`: first n test items, chat template, greedy
+decoding, one H200, 16 minutes in total. `v2`/`v3` totals are on a 0-2 scale (`_x2`).
+
+| Checkpoint | v1 total (n=60, 192 tok) | v1 total (n=400, 512 tok) | v2 total (n=400) | v3 total (n=400) | v3 gate pass | exact step rate | old schema valid (n=400) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| base | 0.5259 | 0.4024 | 0.0944 | 0.0 | 0.0 | 0.0 | 0.285 |
+| SFT | 0.3285 | 0.3507 | 0.0594 | 0.0 | 0.0 | 0.0 | 0.260 |
+| DPO | 0.4261 | 0.3031 | 0.1995 | 0.0 | 0.0 | 0.0 | 0.1425 |
+| GRPO | 0.3261 | 0.3525 | 0.0594 | 0.0 | 0.0 | 0.0 | 0.260 |
+
+None of the four checkpoints produces a single output that passes the v3 schema gate, and none
+gets a single step exactly right. Their outputs use free-form verbs and keys (for example
+`pick_up` with `color`/`object`, or `temperature: "500.0 C"` as a string), which v1 still
+partly rewarded. The earlier 0.4926 v1 figure came from a different evaluation setting; under
+this protocol no post-trained checkpoint beats the base model on v1 at n=400 either.
 
 ## Reproduce
 
