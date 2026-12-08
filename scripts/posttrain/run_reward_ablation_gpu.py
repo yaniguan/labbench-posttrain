@@ -45,6 +45,24 @@ SIZES = {
 PREF_METHODS = ("dpo", "ipo", "simpo", "orpo", "kto", "dpo_random")
 RL_A = ("grpo_true", "grpo_format", "grpo_random")
 RL_B = ("gdpo_true", "cispo_true", "ppo_true", "ppo_rm")
+DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
+MAX_NEW_CAP: int | None = None
+MAX_LEN = 1536
+SFT_BS = 8
+MICRO_BS = 2
+
+
+def max_new(sc) -> int:
+    return min(sc.max_new_tokens, MAX_NEW_CAP) if MAX_NEW_CAP else sc.max_new_tokens
+
+
+def peak_gb() -> float | None:
+    return peak_gb() if torch.cuda.is_available() else None
+
+
+def reset_peak() -> None:
+    if torch.cuda.is_available():
+        reset_peak()
 
 
 # ----------------------------------------------------------------------------- utils
@@ -106,7 +124,7 @@ def load_base(model_name: str):
     tok = AutoTokenizer.from_pretrained(model_name)
     if tok.pad_token_id is None:
         tok.pad_token = tok.eos_token
-    model = AutoModelForCausalLM.from_pretrained(model_name, dtype=torch.bfloat16, attn_implementation="sdpa").to("cuda")
+    model = AutoModelForCausalLM.from_pretrained(model_name, dtype=torch.bfloat16 if DEVICE == "cuda" else torch.float32, attn_implementation="sdpa").to(DEVICE)
     return model, tok
 
 
@@ -138,7 +156,7 @@ def generate(model, tok, prompts: list[str], max_new: int, *, batch: int = 32, t
     n_tok, t0 = 0, time.perf_counter()
     for s in range(0, len(flat), batch):
         chunk = flat[s:s + batch]
-        enc = tok([p for _, p in chunk], return_tensors="pt", padding=True, add_special_tokens=False).to("cuda")
+        enc = tok([p for _, p in chunk], return_tensors="pt", padding=True, add_special_tokens=False).to(DEVICE)
         kw = dict(max_new_tokens=max_new, pad_token_id=tok.pad_token_id)
         kw.update({"do_sample": True, "temperature": temperature, "top_p": 1.0, "top_k": 0} if temperature > 0 else {"do_sample": False})
         gen = model.generate(**enc, **kw)
@@ -185,10 +203,10 @@ def save_adapter(model, path: Path) -> None:
 
 
 def free(*objs) -> None:
-    for o in objs:
-        del o
+    """Release memory after the caller has dropped its own references with `del`."""
     gc.collect()
-    torch.cuda.empty_cache()
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
 
 
 def torch_profile_step(model, tok, example: dict, out_dir: Path, max_new: int) -> dict:
@@ -197,18 +215,19 @@ def torch_profile_step(model, tok, example: dict, out_dir: Path, max_new: int) -
 
     out_dir.mkdir(parents=True, exist_ok=True)
     text = chat(tok, example["prompt"]) + example.get("completion", "")
-    enc = tok(text, return_tensors="pt", add_special_tokens=False, truncation=True, max_length=1536).to("cuda")
+    enc = tok(text, return_tensors="pt", add_special_tokens=False, truncation=True, max_length=MAX_LEN).to(DEVICE)
     model.train()
-    with profile(activities=[ProfilerActivity.CPU, ProfilerActivity.CUDA], profile_memory=True) as prof:
+    acts = [ProfilerActivity.CPU] + ([ProfilerActivity.CUDA] if torch.cuda.is_available() else [])
+    with profile(activities=acts, profile_memory=True) as prof:
         out = model(**enc, labels=enc["input_ids"])
         out.loss.backward()
         model.zero_grad(set_to_none=True)
         model.eval()
         with torch.no_grad():
-            model.generate(**tok(chat(tok, example["prompt"]), return_tensors="pt", add_special_tokens=False).to("cuda"),
+            model.generate(**tok(chat(tok, example["prompt"]), return_tensors="pt", add_special_tokens=False).to(DEVICE),
                            max_new_tokens=min(32, max_new), do_sample=False, pad_token_id=tok.pad_token_id)
     prof.export_chrome_trace(str(out_dir / "trace.json"))
-    table = prof.key_averages().table(sort_by="cuda_time_total", row_limit=20)
+    table = prof.key_averages().table(sort_by="cuda_time_total" if torch.cuda.is_available() else "cpu_time_total", row_limit=20)
     (out_dir / "top_ops.txt").write_text(table)
     try:
         subprocess.run(["gzip", "-f", str(out_dir / "trace.json")], check=False)
@@ -218,26 +237,34 @@ def torch_profile_step(model, tok, example: dict, out_dir: Path, max_new: int) -
 
 
 # ----------------------------------------------------------------------------- preference losses
-def seq_logps(model, tok, prompts: list[str], comps: list[str], max_len: int = 1536):
-    """Sum and mean log-prob of each completion (eos appended) under the model."""
-    ids, masks = [], []
-    for p, c in zip(prompts, comps):
-        pi = tok.encode(p, add_special_tokens=False)
-        ci = tok.encode(c, add_special_tokens=False) + [tok.eos_token_id]
-        x = (pi + ci)[-max_len:]
-        m = ([0] * len(pi) + [1] * len(ci))[-max_len:]
-        ids.append(x)
-        masks.append(m)
-    L = max(len(x) for x in ids)
-    pad = tok.pad_token_id
-    inp = torch.tensor([x + [pad] * (L - len(x)) for x in ids], device="cuda")
-    att = torch.tensor([[1] * len(x) + [0] * (L - len(x)) for x in ids], device="cuda")
-    cm = torch.tensor([m + [0] * (L - len(m)) for m in masks], device="cuda", dtype=torch.float32)
-    logits = model(input_ids=inp, attention_mask=att).logits[:, :-1].float()
-    lp = torch.log_softmax(logits, -1).gather(-1, inp[:, 1:].unsqueeze(-1)).squeeze(-1)
-    m = cm[:, 1:]
-    s = (lp * m).sum(-1)
-    return s, s / m.sum(-1).clamp(min=1)
+def seq_logps(model, tok, prompts: list[str], comps: list[str], max_len: int | None = None, chunk: int = 2):
+    """Sum and mean log-prob of each completion (eos appended) under the model.
+
+    Rows are processed `chunk` at a time so the float32 log-softmax over the vocabulary never
+    materialises for the whole batch.
+    """
+    max_len = max_len or MAX_LEN
+    sums, means = [], []
+    for s0 in range(0, len(prompts), chunk):
+        ids, masks = [], []
+        for p, c in zip(prompts[s0:s0 + chunk], comps[s0:s0 + chunk]):
+            pi = tok.encode(p, add_special_tokens=False)
+            ci = tok.encode(c, add_special_tokens=False) + [tok.eos_token_id]
+            ids.append((pi + ci)[-max_len:])
+            masks.append(([0] * len(pi) + [1] * len(ci))[-max_len:])
+        L = max(len(x) for x in ids)
+        pad = tok.pad_token_id
+        inp = torch.tensor([x + [pad] * (L - len(x)) for x in ids], device=DEVICE)
+        att = torch.tensor([[1] * len(x) + [0] * (L - len(x)) for x in ids], device=DEVICE)
+        cm = torch.tensor([m + [0] * (L - len(m)) for m in masks], device=DEVICE, dtype=torch.float32)
+        logits = model(input_ids=inp, attention_mask=att).logits[:, :-1]
+        tgt = inp[:, 1:]
+        lp = torch.gather(logits.float().log_softmax(-1), -1, tgt.unsqueeze(-1)).squeeze(-1)
+        m = cm[:, 1:]
+        sm = (lp * m).sum(-1)
+        sums.append(sm)
+        means.append(sm / m.sum(-1).clamp(min=1))
+    return torch.cat(sums), torch.cat(means)
 
 
 def pref_loss(method: str, pc, pr, rc, rr, pc_avg, pr_avg, beta: float, rc_avg=None, rr_avg=None):
@@ -280,22 +307,28 @@ def train_pref(model, tok, pairs: list[dict], method: str, *, steps: int, bs: in
         idx, order = order[:bs], order[bs:]
         b = [pairs[i] for i in idx]
         model.train()
-        pc, pc_avg = seq_logps(model, tok, [x["prompt"] for x in b], [x["chosen"] for x in b])
-        pr, pr_avg = seq_logps(model, tok, [x["prompt"] for x in b], [x["rejected"] for x in b])
-        rc = torch.tensor([x["ref_c"] for x in b], device="cuda")
-        rr = torch.tensor([x["ref_r"] for x in b], device="cuda")
-        rc_avg = torch.tensor([x["ref_c_avg"] for x in b], device="cuda")
-        rr_avg = torch.tensor([x["ref_r_avg"] for x in b], device="cuda")
-        loss = pref_loss(method, pc, pr, rc, rr, pc_avg, pr_avg, beta=0.1, rc_avg=rc_avg, rr_avg=rr_avg)
         opt.zero_grad(set_to_none=True)
-        loss.backward()
+        tot, margins = 0.0, []
+        for m0 in range(0, len(b), MICRO_BS):  # gradient accumulation keeps activation memory bounded
+            mb = b[m0:m0 + MICRO_BS]
+            pc, pc_avg = seq_logps(model, tok, [x["prompt"] for x in mb], [x["chosen"] for x in mb])
+            pr, pr_avg = seq_logps(model, tok, [x["prompt"] for x in mb], [x["rejected"] for x in mb])
+            rc = torch.tensor([x["ref_c"] for x in mb], device=DEVICE)
+            rr = torch.tensor([x["ref_r"] for x in mb], device=DEVICE)
+            rc_avg = torch.tensor([x["ref_c_avg"] for x in mb], device=DEVICE)
+            rr_avg = torch.tensor([x["ref_r_avg"] for x in mb], device=DEVICE)
+            mloss = pref_loss(method, pc, pr, rc, rr, pc_avg, pr_avg, beta=0.1, rc_avg=rc_avg, rr_avg=rr_avg)
+            (mloss * len(mb) / len(b)).backward()
+            tot += float(mloss.detach()) * len(mb) / len(b)
+            margins += ((pc - rc) - (pr - rr)).detach().tolist()
+        loss = torch.tensor(tot)
         torch.nn.utils.clip_grad_norm_([p for p in model.parameters() if p.requires_grad], 1.0)
         opt.step()
         losses.append(float(loss.detach()))
         if step % 10 == 0:
             with open(log_path, "a") as f:
                 f.write(json.dumps({"step": step, "loss": losses[-1],
-                                    "margin": float(((pc - rc) - (pr - rr)).mean().detach())}) + "\n")
+                                    "margin": float(st.mean(margins))}) + "\n")
     return {"final_loss": losses[-1], "train_seconds": round(time.perf_counter() - t0, 1), "steps": steps,
             "sec_per_step": round((time.perf_counter() - t0) / steps, 3)}
 
@@ -305,20 +338,22 @@ class RewardModel(torch.nn.Module):
     def __init__(self, lm):
         super().__init__()
         self.lm = lm
-        self.head = torch.nn.Linear(lm.config.hidden_size, 1, dtype=torch.float32).to("cuda")
+        self.head = torch.nn.Linear(lm.config.hidden_size, 1, dtype=torch.float32).to(DEVICE)
 
-    def score(self, tok, prompts: list[str], comps: list[str], max_len: int = 1536) -> torch.Tensor:
+    def score(self, tok, prompts: list[str], comps: list[str], max_len: int | None = None) -> torch.Tensor:
+        max_len = max_len or MAX_LEN
         ids = []
         for p, c in zip(prompts, comps):
             x = (tok.encode(p, add_special_tokens=False) + tok.encode(c, add_special_tokens=False) + [tok.eos_token_id])[-max_len:]
             ids.append(x)
         L = max(len(x) for x in ids)
-        inp = torch.tensor([x + [tok.pad_token_id] * (L - len(x)) for x in ids], device="cuda")
-        att = torch.tensor([[1] * len(x) + [0] * (L - len(x)) for x in ids], device="cuda")
-        out = self.lm(input_ids=inp, attention_mask=att, output_hidden_states=True)
-        h = out.hidden_states[-1]
+        inp = torch.tensor([x + [tok.pad_token_id] * (L - len(x)) for x in ids], device=DEVICE)
+        att = torch.tensor([[1] * len(x) + [0] * (L - len(x)) for x in ids], device=DEVICE)
+        # Run the transformer body only (LoRA layers are injected in place), skipping the LM head logits.
+        body = self.lm.get_base_model().model if hasattr(self.lm, "get_base_model") else self.lm.model
+        h = body(input_ids=inp, attention_mask=att).last_hidden_state
         last = att.sum(-1) - 1
-        hv = h[torch.arange(h.shape[0], device="cuda"), last].float()
+        hv = h[torch.arange(h.shape[0], device=DEVICE), last].float()
         return self.head(hv).squeeze(-1)
 
 
@@ -336,17 +371,22 @@ def train_rm(rm: RewardModel, tok, pairs: list[dict], *, steps: int, bs: int, lr
         idx, order = order[:bs], order[bs:]
         b = [pairs[i] for i in idx]
         rm.train()
-        sc = rm.score(tok, [x["prompt"] for x in b], [x["chosen"] for x in b])
-        sr = rm.score(tok, [x["prompt"] for x in b], [x["rejected"] for x in b])
-        loss = -F.logsigmoid(sc - sr).mean()
         opt.zero_grad(set_to_none=True)
-        loss.backward()
+        tot = 0.0
+        for m0 in range(0, len(b), MICRO_BS):
+            mb = b[m0:m0 + MICRO_BS]
+            sc = rm.score(tok, [x["prompt"] for x in mb], [x["chosen"] for x in mb])
+            sr = rm.score(tok, [x["prompt"] for x in mb], [x["rejected"] for x in mb])
+            mloss = -F.logsigmoid(sc - sr).mean()
+            (mloss * len(mb) / len(b)).backward()
+            tot += float(mloss.detach()) * len(mb) / len(b)
         torch.nn.utils.clip_grad_norm_(params, 1.0)
         opt.step()
-        losses.append(float(loss.detach()))
+        losses.append(tot)
     return {"final_loss": round(st.mean(losses[-10:]), 4), "train_seconds": round(time.perf_counter() - t0, 1)}
 
 
+@torch.no_grad()
 @torch.no_grad()
 def rm_eval(rm: RewardModel, tok, pairs: list[dict], scored: list[tuple[str, str, float]]) -> dict:
     rm.eval()
@@ -415,7 +455,7 @@ def run_rl(method: str, model, tok, sc, rl_prompts: list[dict], cfg: dict, seed:
     rfn = make_reward_fn(sc, mode, seed, phase, rm=rm, tok=tok)
     prompts = [{"prompt": chat(tok, r["prompt"]), "smeta": r["meta"]} for r in rl_prompts]
     common = dict(steps=cfg["rl_steps"], lr=1e-5, seed=seed, model=model, tokenizer=tok, group_size=cfg["group"],
-                  prompts_per_step=cfg["pps"], batched_group=True, max_new_tokens=sc.max_new_tokens, temperature=1.0,
+                  prompts_per_step=cfg["pps"], batched_group=True, max_new_tokens=max_new(sc), temperature=1.0,
                   logger=StepLogger(log_path))
     t0 = time.perf_counter()
     try:
@@ -451,7 +491,7 @@ def _tail_mean(xs: list, k: int = 5):
 # ----------------------------------------------------------------------------- stages
 def build_pairs(model, tok, sc, rows: list[dict], seed: int, k: int = 4) -> tuple[list[dict], list[tuple]]:
     prompts = [chat(tok, r["prompt"]) for r in rows]
-    comps, perf = generate(model, tok, prompts, sc.max_new_tokens, batch=64 if sc.max_new_tokens <= 320 else 32,
+    comps, perf = generate(model, tok, prompts, max_new(sc), batch=64 if max_new(sc) <= 320 else 32,
                            temperature=1.0, n=k, seed=seed)
     pairs, scored = [], []
     for r, p, cs in zip(rows, prompts, comps):
@@ -467,6 +507,7 @@ def build_pairs(model, tok, sc, rows: list[dict], seed: int, k: int = 4) -> tupl
     return pairs, scored, perf
 
 
+@torch.no_grad()
 @torch.no_grad()
 def add_ref_logps(model, tok, pairs: list[dict]) -> None:
     model.eval()
@@ -487,25 +528,25 @@ def stage_core(args, sc, cfg, out: Path, ck: Path, data: dict) -> dict:
     model, tok = load_base(args.model)
     if not base_path.exists():
         t0 = time.perf_counter()
-        agg = evaluate(model, tok, sc, data["eval"], sc.max_new_tokens, out.parent / "base_eval_samples.json")
+        agg = evaluate(model, tok, sc, data["eval"], max_new(sc), out.parent / "base_eval_samples.json")
         jdump(base_path, {"aggregate": agg, "seconds": round(time.perf_counter() - t0, 1)})
     # SFT
     from posttrain.metrics import StepLogger
     from posttrain.sft import train_sft
 
     model = add_lora(model)
-    torch_profile_step(model, tok, data["sft"][0], out / "profile" / "sft", sc.max_new_tokens)
-    torch.cuda.reset_peak_memory_stats()
+    torch_profile_step(model, tok, data["sft"][0], out / "profile" / "sft", max_new(sc))
+    reset_peak()
     ex = [{"prompt": chat(tok, r["prompt"]), "completion": r["completion"]} for r in data["sft"]]
     t0 = time.perf_counter()
-    res = train_sft(ex, steps=cfg["sft_steps"], batch_size=8, lr=1e-4, seed=args.seed, max_length=1536,
+    res = train_sft(ex, steps=cfg["sft_steps"], batch_size=SFT_BS, lr=1e-4, seed=args.seed, max_length=MAX_LEN,
                     model=model, tokenizer=tok, logger=StepLogger(out / "logs" / "sft.jsonl"))
     sft_s = time.perf_counter() - t0
     save_adapter(model, ck / "sft")
-    ev = evaluate(model, tok, sc, data["eval"], sc.max_new_tokens, out / "evals" / "sft.json")
+    ev = evaluate(model, tok, sc, data["eval"], max_new(sc), out / "evals" / "sft.json")
     report["sft"] = {"heldout": ev, "train": {"final_loss": res["final_loss"], "train_seconds": round(sft_s, 1),
                                               "sec_per_step": round(sft_s / cfg["sft_steps"], 3),
-                                              "peak_mem_gb": round(torch.cuda.max_memory_allocated() / 1e9, 2)}}
+                                              "peak_mem_gb": peak_gb()}}
     jdump(out / "core_report.json", report)
     # On-policy pairs from the SFT model, ranked by the true patched reward.
     t0 = time.perf_counter()
@@ -516,7 +557,8 @@ def stage_core(args, sc, cfg, out: Path, ck: Path, data: dict) -> dict:
     add_ref_logps(model, tok, pairs)
     jdump(ck / "pairs.json", pairs)
     jdump(ck / "heldout_pairs.json", {"pairs": held_pairs, "scored": held_scored})
-    free(model)
+    del model, res
+    free()
     jdump(out / "core_report.json", report)
     return _core_branches(args, sc, cfg, out, ck, data, report)
 
@@ -533,22 +575,23 @@ def _core_branches(args, sc, cfg, out: Path, ck: Path, data: dict, report: dict)
         if m in report:
             continue
         model, tok = load_from_adapter(args.model, ck / "sft")
-        torch.cuda.reset_peak_memory_stats()
+        reset_peak()
         tr = train_pref(model, tok, rand_pairs if m == "dpo_random" else pairs, m, steps=args.pref_steps, bs=8,
                         lr=2e-5, seed=args.seed, log_path=out / "logs" / f"{m}.jsonl")
-        tr["peak_mem_gb"] = round(torch.cuda.max_memory_allocated() / 1e9, 2)
-        ev = evaluate(model, tok, sc, data["eval"], sc.max_new_tokens, out / "evals" / f"{m}.json")
+        tr["peak_mem_gb"] = peak_gb()
+        ev = evaluate(model, tok, sc, data["eval"], max_new(sc), out / "evals" / f"{m}.json")
         report[m] = {"heldout": ev, "train": tr}
         jdump(out / "core_report.json", report)
-        free(model)
+        del model, tr
+        free()
     if "reward_model_bt" in report and (ck / "rm" / "head.pt").exists():
         return report
     # Bradley-Terry reward model on the same pairs
     model, tok = load_from_adapter(args.model, ck / "sft")
     rm = RewardModel(model)
-    torch.cuda.reset_peak_memory_stats()
+    reset_peak()
     tr = train_rm(rm, tok, pairs, steps=args.rm_steps, bs=8, lr=2e-5, seed=args.seed)
-    tr["peak_mem_gb"] = round(torch.cuda.max_memory_allocated() / 1e9, 2)
+    tr["peak_mem_gb"] = peak_gb()
     report["reward_model_bt"] = {"train": tr, "heldout": rm_eval(rm, tok, held_pairs, held_scored)}
     save_adapter(model, ck / "rm")
     torch.save(rm.head.state_dict(), ck / "rm" / "head.pt")
@@ -573,14 +616,17 @@ def stage_rl(args, sc, cfg, out: Path, ck: Path, data: dict, methods: tuple) -> 
             rm.head.load_state_dict(torch.load(ck / "rm" / "head.pt"))
             rm.eval()
         if m == methods[0]:
-            torch_profile_step(model, tok, {"prompt": data["rl"][0]["prompt"]}, out / "profile" / f"rl_{m}", sc.max_new_tokens)
-        torch.cuda.reset_peak_memory_stats()
+            torch_profile_step(model, tok, {"prompt": data["rl"][0]["prompt"]}, out / "profile" / f"rl_{m}", max_new(sc))
+        reset_peak()
         tr = run_rl(m, model, tok, sc, data["rl"], cfg, args.seed, out / "logs" / f"{m}.jsonl", rm=rm)
-        tr["peak_mem_gb"] = round(torch.cuda.max_memory_allocated() / 1e9, 2)
-        ev = evaluate(model, tok, sc, data["eval"], sc.max_new_tokens, out / "evals" / f"{m}.json")
+        tr["peak_mem_gb"] = peak_gb()
+        ev = evaluate(model, tok, sc, data["eval"], max_new(sc), out / "evals" / f"{m}.json")
         report[m] = {"heldout": ev, "train": tr}
         jdump(rp, report)
-        free(model, rm)
+        del model, rm, tr
+        if m == "ppo_rm":
+            del rm_lm, base2
+        free()
     return report
 
 
@@ -596,8 +642,13 @@ def main(argv=None):
     ap.add_argument("--pref-steps", type=int, default=150)
     ap.add_argument("--rm-steps", type=int, default=200)
     ap.add_argument("--smoke", action="store_true")
+    ap.add_argument("--max-new-cap", type=int, default=0, help="cap generation length (smoke tests only)")
     args = ap.parse_args(argv)
 
+    global MAX_NEW_CAP, MAX_LEN, SFT_BS
+    MAX_NEW_CAP = args.max_new_cap or None
+    if args.smoke and not torch.cuda.is_available():
+        MAX_LEN, SFT_BS = 640, 2
     cfg = dict(SIZES[args.scenario])
     if args.smoke:
         cfg.update(n_sft=16, sft_steps=4, n_rl=8, n_pair=8, n_eval=6, rl_steps=2, group=2, pps=2)
