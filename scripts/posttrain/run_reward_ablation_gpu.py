@@ -50,6 +50,8 @@ MAX_NEW_CAP: int | None = None
 MAX_LEN = 1536
 SFT_BS = 8
 MICRO_BS = 2
+RL_MICRO_BS = 4
+PPO_PPS = 4
 
 
 def max_new(sc) -> int:
@@ -460,9 +462,16 @@ def run_rl(method: str, model, tok, sc, rl_prompts: list[dict], cfg: dict, seed:
     t0 = time.perf_counter()
     try:
         if method.startswith("ppo"):
-            res = ppo_mod.train_ppo(prompts, rfn, kl_coef=0.05, **common)
+            # train_ppo runs one full-batch forward over all rollouts, so cap the rollout count to
+            # keep full-vocabulary logits in memory: 2 samples per prompt, PPO_PPS prompts per step
+            # (half that for long completions). PPO therefore sees fewer rollouts per step than GRPO.
+            common.update(group_size=2, prompts_per_step=max(1, min(cfg["pps"], PPO_PPS // 2 if max_new(sc) > 320 else PPO_PPS)))
+            # One frozen copy serves as both KL reference and SFT anchor (train_ppo clones twice otherwise).
+            ref = ppo_mod.clone_frozen(model)
+            res = ppo_mod.train_ppo(prompts, rfn, kl_coef=0.05, reference=ref, sft_anchor=ref, **common)
+            del ref
         else:
-            kw = dict(kl_coef=0.02, micro_batch_size=16, eps_low=0.2, eps_high=0.28)
+            kw = dict(kl_coef=0.02, micro_batch_size=RL_MICRO_BS, eps_low=0.2, eps_high=0.28)
             if method == "gdpo_true":
                 kw.update(advantage_mode="gdpo", gdpo_weights=sc.gdpo_weights, gdpo_std_floor=0.05, gate_key="gate")
             if method == "cispo_true":
@@ -535,7 +544,8 @@ def stage_core(args, sc, cfg, out: Path, ck: Path, data: dict) -> dict:
     from posttrain.sft import train_sft
 
     model = add_lora(model)
-    torch_profile_step(model, tok, data["sft"][0], out / "profile" / "sft", max_new(sc))
+    if DEVICE == "cuda":
+        torch_profile_step(model, tok, data["sft"][0], out / "profile" / "sft", max_new(sc))
     reset_peak()
     ex = [{"prompt": chat(tok, r["prompt"]), "completion": r["completion"]} for r in data["sft"]]
     t0 = time.perf_counter()
@@ -615,7 +625,7 @@ def stage_rl(args, sc, cfg, out: Path, ck: Path, data: dict, methods: tuple) -> 
             rm = RewardModel(rm_lm)
             rm.head.load_state_dict(torch.load(ck / "rm" / "head.pt"))
             rm.eval()
-        if m == methods[0]:
+        if m == methods[0] and DEVICE == "cuda":
             torch_profile_step(model, tok, {"prompt": data["rl"][0]["prompt"]}, out / "profile" / f"rl_{m}", max_new(sc))
         reset_peak()
         tr = run_rl(m, model, tok, sc, data["rl"], cfg, args.seed, out / "logs" / f"{m}.jsonl", rm=rm)
@@ -645,10 +655,10 @@ def main(argv=None):
     ap.add_argument("--max-new-cap", type=int, default=0, help="cap generation length (smoke tests only)")
     args = ap.parse_args(argv)
 
-    global MAX_NEW_CAP, MAX_LEN, SFT_BS
+    global MAX_NEW_CAP, MAX_LEN, SFT_BS, RL_MICRO_BS, PPO_PPS
     MAX_NEW_CAP = args.max_new_cap or None
     if args.smoke and not torch.cuda.is_available():
-        MAX_LEN, SFT_BS = 640, 2
+        MAX_LEN, SFT_BS, RL_MICRO_BS, PPO_PPS = 640, 2, 2, 1
     cfg = dict(SIZES[args.scenario])
     if args.smoke:
         cfg.update(n_sft=16, sft_steps=4, n_rl=8, n_pair=8, n_eval=6, rl_steps=2, group=2, pps=2)
