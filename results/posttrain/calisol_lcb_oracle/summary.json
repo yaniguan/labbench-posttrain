@@ -1,0 +1,250 @@
+{
+  "meta": {
+    "git_commit": "73a65ec7483b473cc87f9a413afcb596f27e9127",
+    "git_dirty": true,
+    "utc_timestamp": "2026-12-08T04:14:32+00:00",
+    "data_sha256": {
+      "data/calisol/calisol23.csv": "af560531c6b0d7ea0848581120f5f08a725c510bba8cbc3ae84c6b89ae32993f"
+    },
+    "prompt_template_sha256": null,
+    "reward_version": null,
+    "sampling": {
+      "seed": 0
+    },
+    "library_versions": {
+      "python": "3.11.16",
+      "torch": "2.15.0+cpu",
+      "numpy": "2.4.6",
+      "scipy": "1.17.1",
+      "transformers": "5.27.0",
+      "pydantic": "2.14.4",
+      "httpx": "0.29.0",
+      "pyyaml": "6.0.4"
+    },
+    "status": "cpu",
+    "policy": "none (candidates are perturbed train records)"
+  },
+  "config": {
+    "n_members": 5,
+    "n_estimators": 200,
+    "n_candidates": 2000,
+    "n_select": 100,
+    "k_grid": [
+      0.0,
+      0.5,
+      1.0,
+      2.0
+    ],
+    "ensemble_fit_split": "train",
+    "oracle_fit_split": "val",
+    "eval_split": "test",
+    "n_ensemble_dois": 15,
+    "n_oracle_dois": 5
+  },
+  "committed_references": {
+    "best_constant_train": 0.0699,
+    "nearest_train_record": 0.086,
+    "gdpo": 0.086
+  },
+  "step1": {
+    "n_test_records": 1898,
+    "n_test_dois": 7,
+    "overall_spearman": {
+      "member_0": 0.7784,
+      "member_1": 0.7436,
+      "member_2": 0.7954,
+      "member_3": 0.7854,
+      "member_4": 0.8581,
+      "ensemble_mean": 0.8212,
+      "oracle": 0.778
+    },
+    "far_from_train_spearman": {
+      "member_0": 0.7114,
+      "member_1": 0.6472,
+      "member_2": 0.7665,
+      "member_3": 0.7182,
+      "member_4": 0.8054,
+      "ensemble_mean": 0.7587,
+      "oracle": 0.7065
+    },
+    "n_far_from_train": 1148,
+    "distance_bins": {
+      "near": {
+        "range": [
+          0.0,
+          0.1
+        ],
+        "n": 334,
+        "n_dois": 3,
+        "spearman": {
+          "member_0": 0.9216,
+          "member_1": 0.9315,
+          "member_2": 0.8327,
+          "member_3": 0.9264,
+          "member_4": 0.939,
+          "ensemble_mean": 0.9304,
+          "oracle": 0.9004
+        }
+      },
+      "mid": {
+        "range": [
+          0.1,
+          0.4
+        ],
+        "n": 416,
+        "n_dois": 6,
+        "spearman": {
+          "member_0": 0.8146,
+          "member_1": 0.8119,
+          "member_2": 0.7531,
+          "member_3": 0.8527,
+          "member_4": 0.8827,
+          "ensemble_mean": 0.854,
+          "oracle": 0.7808
+        }
+      },
+      "far": {
+        "range": [
+          0.4,
+          0.7
+        ],
+        "n": 892,
+        "n_dois": 6,
+        "spearman": {
+          "member_0": 0.742,
+          "member_1": 0.6804,
+          "member_2": 0.7612,
+          "member_3": 0.7077,
+          "member_4": 0.8189,
+          "ensemble_mean": 0.7699,
+          "oracle": 0.7631
+        }
+      },
+      "very_far": {
+        "range": [
+          0.7,
+          null
+        ],
+        "n": 256,
+        "n_dois": 5,
+        "spearman": {
+          "member_0": 0.6779,
+          "member_1": 0.6346,
+          "member_2": 0.815,
+          "member_3": 0.7726,
+          "member_4": 0.8195,
+          "ensemble_mean": 0.7759,
+          "oracle": 0.7258
+        }
+      }
+    },
+    "ensemble_std_log_k_mean": 0.2831
+  },
+  "step2": {
+    "n_test_design_tasks": 8,
+    "n_candidates_total": 2000,
+    "n_select_target": 100,
+    "arms": {
+      "lcb_k0": {
+        "n": 100,
+        "oracle_k_mS_cm_mean": 6.2025,
+        "oracle_k_over_task_k_max_mean": 0.6444,
+        "calisol_design_reward_mean": 0.0856,
+        "nearest_train_distance_mean": 0.2631,
+        "fraction_absent_from_atlas": 0.78
+      },
+      "lcb_k0_top1": {
+        "n": 8,
+        "oracle_k_mS_cm_mean": 6.2221,
+        "oracle_k_over_task_k_max_mean": 0.6713,
+        "calisol_design_reward_mean": 0.0889,
+        "nearest_train_distance_mean": 0.6122,
+        "fraction_absent_from_atlas": 0.875
+      },
+      "lcb_k0.5": {
+        "n": 100,
+        "oracle_k_mS_cm_mean": 6.2872,
+        "oracle_k_over_task_k_max_mean": 0.6556,
+        "calisol_design_reward_mean": 0.0893,
+        "nearest_train_distance_mean": 0.224,
+        "fraction_absent_from_atlas": 0.79
+      },
+      "lcb_k0.5_top1": {
+        "n": 8,
+        "oracle_k_mS_cm_mean": 6.226,
+        "oracle_k_over_task_k_max_mean": 0.6674,
+        "calisol_design_reward_mean": 0.0917,
+        "nearest_train_distance_mean": 0.3343,
+        "fraction_absent_from_atlas": 0.5
+      },
+      "lcb_k1": {
+        "n": 100,
+        "oracle_k_mS_cm_mean": 6.266,
+        "oracle_k_over_task_k_max_mean": 0.6527,
+        "calisol_design_reward_mean": 0.0873,
+        "nearest_train_distance_mean": 0.1973,
+        "fraction_absent_from_atlas": 0.79
+      },
+      "lcb_k1_top1": {
+        "n": 8,
+        "oracle_k_mS_cm_mean": 6.3499,
+        "oracle_k_over_task_k_max_mean": 0.6812,
+        "calisol_design_reward_mean": 0.071,
+        "nearest_train_distance_mean": 0.3051,
+        "fraction_absent_from_atlas": 0.5
+      },
+      "lcb_k2": {
+        "n": 100,
+        "oracle_k_mS_cm_mean": 6.2356,
+        "oracle_k_over_task_k_max_mean": 0.6501,
+        "calisol_design_reward_mean": 0.0855,
+        "nearest_train_distance_mean": 0.1906,
+        "fraction_absent_from_atlas": 0.8
+      },
+      "lcb_k2_top1": {
+        "n": 8,
+        "oracle_k_mS_cm_mean": 6.7468,
+        "oracle_k_over_task_k_max_mean": 0.6983,
+        "calisol_design_reward_mean": 0.0691,
+        "nearest_train_distance_mean": 0.2186,
+        "fraction_absent_from_atlas": 0.75
+      },
+      "best_constant_train": {
+        "n": 8,
+        "oracle_k_mS_cm_mean": 6.292,
+        "oracle_k_over_task_k_max_mean": 0.6568,
+        "calisol_design_reward_mean": 0.0699,
+        "nearest_train_distance_mean": 0.0006,
+        "fraction_absent_from_atlas": 0.25
+      },
+      "nearest_train_record": {
+        "n": 8,
+        "oracle_k_mS_cm_mean": 7.4777,
+        "oracle_k_over_task_k_max_mean": 0.7566,
+        "calisol_design_reward_mean": 0.086,
+        "nearest_train_distance_mean": 0.0094,
+        "fraction_absent_from_atlas": 0.0
+      },
+      "random_candidate": {
+        "n": 8,
+        "oracle_k_mS_cm_mean": 4.3671,
+        "oracle_k_over_task_k_max_mean": 0.4272,
+        "calisol_design_reward_mean": 0.098,
+        "nearest_train_distance_mean": 0.199,
+        "fraction_absent_from_atlas": 0.875
+      }
+    }
+  },
+  "criteria": {
+    "oracle_far_from_train_spearman": 0.7065,
+    "oracle_far_spearman_ge_0_5": true,
+    "kill_oracle_far_spearman_lt_0_3": false,
+    "lcb_k_ge_1_beats_nearest_on_oracle_with_30pct_novel": {
+      "lcb_k1": false,
+      "lcb_k1_top1": false,
+      "lcb_k2": false,
+      "lcb_k2_top1": false
+    },
+    "note": "The GDPO-with-LCB arm (3 seeds, Qwen3-1.7B) is not run here; it needs a GPU node."
+  }
+}
