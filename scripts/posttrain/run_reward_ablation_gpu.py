@@ -52,6 +52,7 @@ SFT_BS = 8
 MICRO_BS = 2
 RL_MICRO_BS = 4
 PPO_PPS = 4
+PPO_MICRO_BS = 2
 
 
 def max_new(sc) -> int:
@@ -468,7 +469,11 @@ def run_rl(method: str, model, tok, sc, rl_prompts: list[dict], cfg: dict, seed:
             common.update(group_size=2, prompts_per_step=max(1, min(cfg["pps"], PPO_PPS // 2 if max_new(sc) > 320 else PPO_PPS)))
             # One frozen copy serves as both KL reference and SFT anchor (train_ppo clones twice otherwise).
             ref = ppo_mod.clone_frozen(model)
-            res = ppo_mod.train_ppo(prompts, rfn, kl_coef=0.05, reference=ref, sft_anchor=ref, **common)
+            # Micro-batched old/reference passes and update: the full-batch pass ran out of memory
+            # on long S1/S3 rollouts even at 8 rows. (Activation checkpointing is left off: it
+            # disables the KV cache and makes rollout generation far slower.)
+            res = ppo_mod.train_ppo(prompts, rfn, kl_coef=0.05, reference=ref, sft_anchor=ref,
+                                    micro_batch_size=PPO_MICRO_BS, **common)
             del ref
         else:
             kw = dict(kl_coef=0.02, micro_batch_size=RL_MICRO_BS, eps_low=0.2, eps_high=0.28)
