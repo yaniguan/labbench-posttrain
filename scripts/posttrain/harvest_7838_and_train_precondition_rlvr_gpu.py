@@ -1,26 +1,30 @@
 #!/usr/bin/env python3
-"""Hoffman2 GPU Driver: Precondition-Discovery SFT -> 3-Seed Verifiable RLVR (GRPO/CISPO)
-on Auto-Lab's primary scientific planning model ``Qwen/Qwen3-1.7B`` across all 7,838
-harvested ``google-deepmind/formal-papers`` ``has_errata=1`` papers + ``standard`` controls.
+"""Hoffman2 Flagship GPU Driver: 100% Full-Corpus (29,486 Train Records) Sequence-Packed BF16 SFT
+-> 3-Seed Bio-Formal Anchored Verifiable RLVR (Clipped GRPO / CISPO + Reverse-KL) on Flagship
+``Qwen/Qwen3-8B`` (plus ``Qwen/Qwen3-4B`` & ``Qwen/Qwen3-1.7B`` Scaling Evaluation) across all
+7,838 harvested ``google-deepmind/formal-papers`` ``has_errata=1`` papers + ``standard`` controls.
 
 Stages:
-  Stage 1: Large-scale BF16 SFT warm-start on the harvested 7,838-paper ``train`` corpus
-           (all 5 Auto-Lab scientific domains + clean ``standard`` ``VALID_AS_STATED`` controls),
-           recording exact train/val NLL curves and token throughput.
-  Stage 2: 3-Seed online ``G=4`` clipped GRPO/CISPO + Reverse-KL (``beta=0.04``) RLVR
-           fine-tuning across Seeds ``0, 1, 2`` against ``PreconditionDiscoveryVerifier``
-           plus matched 3-Seed ``FormatOnlyControlReward`` ablation.
-  Stage 3: Held-out GPU evaluation (``Pass@1`` and multi-turn verifier-feedback ``Try-Again@5``)
-           on:
-             (1) Disjoint-``paper_slug`` ``formal-papers`` Held-Out Test Split (``n >= 600``
-                 balanced across all 5 Auto-Lab scientific buckets + ``standard`` controls), and
-             (2) Out-of-domain 48-item High-Throughput Protein Expression & Purification
-                 Precondition Benchmark.
+  Stage 0A: Zero-shot 3-seed baseline evaluation on mid-scale ``Qwen/Qwen3-4B`` across Held-Out
+            ``formal-papers`` (``n = 661`` across all 5 Auto-Lab domains) and OOD 48-item Protein
+            Expression & Purification Precondition Benchmark (freed cleanly before 8B load).
+  Stage 0B: Zero-shot 3-seed baseline evaluation on flagship ``Qwen/Qwen3-8B``.
+  Stage 1 : 100.0% Full-Corpus (``29,486 / 29,486`` unique ``train`` records across ``6,694``
+            ``train`` paper slugs -> ``33,740`` class-calibrated instances) Windowed-BFD
+            Sequence-Packed (``pack_seq_len = 2048``, 4D block-diagonal causal SDPA + per-doc
+            ``position_ids`` reset) BF16 LoRA SFT (``r=16, alpha=32``) on ``Qwen/Qwen3-8B``.
+  Stage 2A: 3-Seed matched Format-Only RL Control (``G=4`` Clipped GRPO/CISPO + Reverse-KL
+            ``beta=0.05``, Seeds ``0, 1, 2``) on ``Qwen/Qwen3-8B``.
+  Stage 2B: 3-Seed Bio-Formal Anchored Precondition-Discovery RLVR (``G=4`` Clipped GRPO/CISPO +
+            Reverse-KL ``beta=0.05``, Seeds ``0, 1, 2``) mixing 85% ``formal-papers`` ``train``
+            prompts + 15% 24-item Disjoint Wet-Lab Physical Conservation & Regime Anchor prompts
+            with balanced-F1 validation-checkpoint selection on ``Qwen/Qwen3-8B``.
 """
 from __future__ import annotations
 
 import argparse
 import collections
+import gc
 import glob
 import json
 import math
@@ -43,11 +47,18 @@ from posttrain.losses import token_logprobs
 from posttrain.precondition_discovery_rlvr import (
     AUTOLAB_5_DOMAINS,
     FormatOnlyControlReward,
+    PackedSFTBin,
+    PackedSFTDocument,
     PreconditionDiscoveryVerifier,
     audit_precondition_corpus_integrity,
+    audit_wetlab_anchor_disjointness,
+    build_bio_formal_rl_prompt_schedule,
     build_protein_purification_precondition_benchmark,
     build_try_again_verifier_feedback,
+    build_wetlab_physical_anchor_calibration_set,
+    collate_packed_sft_bins,
     compute_grpo_cispo_step_loss,
+    compute_packed_sft_batch_loss,
     compute_sft_batch_loss,
     extract_lora_state_dict,
     format_chat_prompt,
@@ -55,19 +66,20 @@ from posttrain.precondition_discovery_rlvr import (
     inject_lora_adapters,
     load_lora_state_dict,
     merged_lora_inference,
+    pack_sft_sequences_bfd,
     parse_precondition_response,
     set_lora_enabled,
     summarize_precondition_predictions,
 )
 
 
-def resolve_local_qwen3_snapshot(cache_glob: str) -> str:
+def resolve_local_qwen3_snapshot(cache_glob: str, label: str = "Qwen3") -> str:
     matches = sorted(glob.glob(cache_glob))
     for cand in matches:
         p = Path(cand)
         if (p / "config.json").exists():
             return str(p)
-    raise FileNotFoundError(f"No offline Qwen3-1.7B snapshot with config.json matched {cache_glob!r}")
+    raise FileNotFoundError(f"No offline {label} snapshot with config.json matched {cache_glob!r}")
 
 
 def set_all_seeds(seed: int) -> None:
@@ -78,7 +90,34 @@ def set_all_seeds(seed: int) -> None:
         torch.cuda.manual_seed_all(seed)
 
 
-def load_harvested_corpus(jsonl_path: Path) -> tuple[list[dict[str, Any]], dict[str, list[dict[str, Any]]], dict[str, Any]]:
+def configure_model_mode(model: torch.nn.Module, *, training_grad_ckpt: bool) -> None:
+    """Toggle between memory-saving gradient-checkpointed training and fast KV-cached inference."""
+    if training_grad_ckpt:
+        model.config.use_cache = False
+        if hasattr(model, "gradient_checkpointing_enable"):
+            model.gradient_checkpointing_enable()
+        model.train()
+    else:
+        if getattr(model, "is_gradient_checkpointing", False) and hasattr(
+            model, "gradient_checkpointing_disable"
+        ):
+            model.gradient_checkpointing_disable()
+        model.config.use_cache = True
+        model.eval()
+
+
+def head_tail_truncate_ids(ids: Sequence[int], max_tokens: int, head_keep: int = 96) -> list[int]:
+    """Preserve both system XML instructions (head) and chat generation suffix (tail) on long prompts."""
+    if len(ids) <= max_tokens:
+        return list(ids)
+    hk = min(head_keep, max_tokens // 2)
+    tk = max(1, max_tokens - hk)
+    return list(ids[:hk]) + list(ids[-tk:])
+
+
+def load_harvested_corpus(
+    jsonl_path: Path,
+) -> tuple[list[dict[str, Any]], dict[str, list[dict[str, Any]]], dict[str, Any]]:
     records: list[dict[str, Any]] = []
     with jsonl_path.open("r", encoding="utf-8") as fh:
         for line in fh:
@@ -91,62 +130,6 @@ def load_harvested_corpus(jsonl_path: Path) -> tuple[list[dict[str, Any]], dict[
     return records, by_split, audit
 
 
-def build_balanced_train_stream(
-    train_records: Sequence[dict[str, Any]],
-    *,
-    total_examples: int,
-    errata_fraction: float = 0.62,
-    seed: int = 20260812,
-) -> list[dict[str, Any]]:
-    """Build a domain-stratified training stream covering diverse paper_slugs + calibrated controls."""
-    rng = random.Random(seed)
-    err_by_dom: dict[str, list[dict[str, Any]]] = collections.defaultdict(list)
-    std_pool: list[dict[str, Any]] = []
-
-    # Group errata items by paper_slug first so every paper gets represented before multi-item papers repeat
-    by_slug: dict[str, list[dict[str, Any]]] = collections.defaultdict(list)
-    for rec in train_records:
-        if rec["verdict"] == "NEEDS_PRECONDITION":
-            by_slug[rec["paper_slug"]].append(rec)
-        else:
-            std_pool.append(rec)
-
-    primary_err: list[dict[str, Any]] = []
-    secondary_err: list[dict[str, Any]] = []
-    for slug in sorted(by_slug.keys()):
-        items = list(by_slug[slug])
-        rng.shuffle(items)
-        primary_err.append(items[0])
-        secondary_err.extend(items[1:])
-    for r in primary_err + secondary_err:
-        err_by_dom[str(r["domain_bucket"])].append(r)
-
-    n_err = int(round(total_examples * errata_fraction))
-    n_std = total_examples - n_err
-
-    # Allocate errata items across all 5 Auto-Lab domains with sqrt-tempered floor so small domains get strong weight
-    doms = [d for d in AUTOLAB_5_DOMAINS if err_by_dom.get(d)]
-    weights = {d: math.sqrt(len(err_by_dom[d])) for d in doms}
-    w_sum = sum(weights.values())
-    chosen_err: list[dict[str, Any]] = []
-    for d in doms:
-        pool = list(err_by_dom[d])
-        rng.shuffle(pool)
-        quota = max(80, int(round(n_err * (weights[d] / w_sum))))
-        for i in range(quota):
-            chosen_err.append(pool[i % len(pool)])
-    rng.shuffle(chosen_err)
-    chosen_err = chosen_err[:n_err]
-
-    std_shuffled = list(std_pool)
-    rng.shuffle(std_shuffled)
-    chosen_std = [std_shuffled[i % len(std_shuffled)] for i in range(n_std)]
-
-    combined = chosen_err + chosen_std
-    rng.shuffle(combined)
-    return combined
-
-
 def build_balanced_eval_split(
     split_records: Sequence[dict[str, Any]],
     *,
@@ -154,7 +137,7 @@ def build_balanced_eval_split(
     max_standard: int = 240,
     seed: int = 20260812,
 ) -> list[dict[str, Any]]:
-    """Construct a balanced >= 600-item held-out evaluation benchmark across all 5 Auto-Lab domains."""
+    """Construct deterministic balanced held-out evaluation benchmark across all 5 Auto-Lab domains."""
     rng = random.Random(seed)
     err_by_dom: dict[str, list[dict[str, Any]]] = collections.defaultdict(list)
     std_by_dom: dict[str, list[dict[str, Any]]] = collections.defaultdict(list)
@@ -165,7 +148,6 @@ def build_balanced_eval_split(
             std_by_dom[str(rec["domain_bucket"])].append(rec)
 
     selected: list[dict[str, Any]] = []
-    # Keep 1 item per paper_slug first for maximum paper diversity
     for d in AUTOLAB_5_DOMAINS:
         pool = sorted(err_by_dom.get(d, []), key=lambda r: r["record_id"])
         rng.shuffle(pool)
@@ -191,6 +173,74 @@ def build_balanced_eval_split(
     return selected
 
 
+def build_full_corpus_packed_sft_bins(
+    tokenizer: Any,
+    train_records: Sequence[dict[str, Any]],
+    *,
+    pack_seq_len: int = 2048,
+    max_doc_tokens: int = 264,
+    standard_oversample_factor: int = 4,
+    valid_doc_weight: float = 1.35,
+    seed: int = 20260812,
+) -> tuple[list[PackedSFTBin], dict[str, Any]]:
+    """Tokenize 100.0% of ALL 29,486 train records with calibrated standard oversampling into 2048-tok bins."""
+    t0 = time.time()
+    eos_id = int(tokenizer.eos_token_id)
+
+    prompts_raw = [format_chat_prompt(tokenizer, str(rec["prompt_claim"])) for rec in train_records]
+    targets_raw = [format_precondition_sft_target(rec) for rec in train_records]
+
+    p_ids_all: list[list[int]] = []
+    c_ids_all: list[list[int]] = []
+    encode_chunk = 2048
+    for start in range(0, len(train_records), encode_chunk):
+        end = min(len(train_records), start + encode_chunk)
+        p_enc = tokenizer(prompts_raw[start:end], add_special_tokens=False)["input_ids"]
+        c_enc = tokenizer(targets_raw[start:end], add_special_tokens=False)["input_ids"]
+        p_ids_all.extend(p_enc)
+        c_ids_all.extend(c_enc)
+
+    documents: list[PackedSFTDocument] = []
+    for rec, p_raw, c_raw in zip(train_records, p_ids_all, c_ids_all):
+        c_ids = list(c_raw[: max(24, max_doc_tokens // 2)]) + [eos_id]
+        max_p = max(48, max_doc_tokens - len(c_ids))
+        p_ids = head_tail_truncate_ids(p_raw, max_p, head_keep=96)
+        verdict = str(rec["verdict"])
+        is_std = verdict == "VALID_AS_STATED"
+        repeats = max(1, int(standard_oversample_factor)) if is_std else 1
+        d_weight = float(valid_doc_weight) if is_std else 1.0
+        doc_obj = PackedSFTDocument(
+            record_id=str(rec["record_id"]),
+            paper_slug=str(rec["paper_slug"]),
+            verdict=verdict,
+            domain_bucket=str(rec.get("domain_bucket", "general")),
+            prompt_ids=tuple(p_ids),
+            comp_ids=tuple(c_ids),
+            doc_weight=d_weight,
+        )
+        for _ in range(repeats):
+            documents.append(doc_obj)
+
+    # Use standard token-level NLL (normalize_doc_length=False) so 24-token deterministic VALID_AS_STATED
+    # templates receive an exact 21.4% <verdict> prior (5672 * 1.35 / (5672 * 1.35 + 28068)) matching the
+    # ~25% benchmark control ratio without overwhelming high-entropy mathematical guard prose.
+    packed_bins, stats = pack_sft_sequences_bfd(
+        documents,
+        pack_seq_len=pack_seq_len,
+        bfd_window=2048,
+        normalize_doc_length=False,
+        seed=seed,
+    )
+    stats["tokenization_and_packing_seconds"] = round(time.time() - t0, 2)
+    stats["unique_train_records_total"] = len(train_records)
+    stats["unique_train_records_coverage_ratio"] = round(
+        stats["unique_train_records_seen"] / max(1, len(train_records)), 6
+    )
+    stats["standard_oversample_factor"] = int(standard_oversample_factor)
+    stats["valid_doc_weight"] = float(valid_doc_weight)
+    return packed_bins, stats
+
+
 def tokenize_sft_batch(
     tokenizer: Any,
     batch_records: Sequence[dict[str, Any]],
@@ -198,7 +248,7 @@ def tokenize_sft_batch(
     max_seq_len: int = 448,
     device: torch.device,
 ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, int]:
-    """Right-padded prompt + completion batch with exact completion_mask."""
+    """Right-padded single-document prompt + completion batch for standardized validation NLL."""
     pad_id = int(tokenizer.pad_token_id if tokenizer.pad_token_id is not None else tokenizer.eos_token_id)
     eos_id = int(tokenizer.eos_token_id)
 
@@ -213,9 +263,8 @@ def tokenize_sft_batch(
         c_ids = tokenizer.encode(target_str, add_special_tokens=False) + [eos_id]
         if len(c_ids) > max_seq_len // 2:
             c_ids = c_ids[: max_seq_len // 2]
-        max_p = max(32, max_seq_len - len(c_ids))
-        if len(p_ids) > max_p:
-            p_ids = p_ids[:max_p]
+        max_p = max(48, max_seq_len - len(c_ids))
+        p_ids = head_tail_truncate_ids(p_ids, max_p, head_keep=96)
         ids = p_ids + c_ids
         cm = [0] * len(p_ids) + [1] * len(c_ids)
         seqs.append(ids)
@@ -246,7 +295,9 @@ def evaluate_sft_nll(
     device: torch.device,
 ) -> float:
     was_training = model.training
-    model.eval()
+    was_ckpt = bool(getattr(model, "is_gradient_checkpointing", False))
+    configure_model_mode(model, training_grad_ckpt=False)
+    model.config.use_cache = False
     losses: list[float] = []
     for start in range(0, len(val_records), batch_size):
         chunk = val_records[start : start + batch_size]
@@ -254,7 +305,7 @@ def evaluate_sft_nll(
         loss = compute_sft_batch_loss(model, inp, attn, comp)
         losses.append(float(loss.detach().cpu()))
     if was_training:
-        model.train()
+        configure_model_mode(model, training_grad_ckpt=was_ckpt)
     return float(np.mean(losses)) if losses else 0.0
 
 
@@ -265,27 +316,27 @@ def batched_generate_completions(
     prompt_texts: Sequence[str],
     *,
     batch_size: int = 64,
-    max_prompt_tokens: int = 336,
-    max_new_tokens: int = 124,
+    max_prompt_tokens: int = 384,
+    max_new_tokens: int = 116,
     do_sample: bool = False,
     temperature: float = 0.75,
     top_p: float = 0.92,
     device: torch.device,
 ) -> tuple[list[str], list[list[int]], list[list[int]]]:
-    """Fast merged-LoRA, length-sorted, left-padded KV-cached batched generation."""
+    """Fast merged-LoRA, KV-cache-enabled, length-sorted left-padded batched generation."""
     if not prompt_texts:
         return [], [], []
     was_training = model.training
-    model.eval()
+    was_ckpt = bool(getattr(model, "is_gradient_checkpointing", False))
+    configure_model_mode(model, training_grad_ckpt=False)
+
     orig_pad_side = getattr(tokenizer, "padding_side", "right")
     tokenizer.padding_side = "left"
     pad_id = int(tokenizer.pad_token_id if tokenizer.pad_token_id is not None else tokenizer.eos_token_id)
     eos_id = int(tokenizer.eos_token_id)
 
-    encoded_all = [
-        tokenizer.encode(p, add_special_tokens=False)[-max_prompt_tokens:]
-        for p in prompt_texts
-    ]
+    raw_encoded = tokenizer(list(prompt_texts), add_special_tokens=False)["input_ids"]
+    encoded_all = [head_tail_truncate_ids(ids, max_prompt_tokens, head_keep=96) for ids in raw_encoded]
     order = sorted(range(len(encoded_all)), key=lambda idx: len(encoded_all[idx]), reverse=True)
 
     n_total = len(encoded_all)
@@ -346,7 +397,7 @@ def batched_generate_completions(
 
     tokenizer.padding_side = orig_pad_side
     if was_training:
-        model.train()
+        configure_model_mode(model, training_grad_ckpt=was_ckpt)
     return all_texts, all_prompt_ids, all_comp_ids
 
 
@@ -376,23 +427,92 @@ def pack_right_padded_rollouts(
     return input_ids, attn_mask, comp_mask
 
 
+@torch.no_grad()
+def compute_logprobs_chunked_no_grad(
+    model: torch.nn.Module,
+    input_ids: torch.Tensor,
+    attention_mask: torch.Tensor,
+    *,
+    chunk_size: int = 8,
+) -> torch.Tensor:
+    """Memory-frugal no_grad teacher-forced token_logprobs for 151,936-vocab 8B models."""
+    configure_model_mode(model, training_grad_ckpt=False)
+    model.config.use_cache = False
+    chunks: list[torch.Tensor] = []
+    with merged_lora_inference(model):
+        for s in range(0, input_ids.shape[0], chunk_size):
+            e = min(input_ids.shape[0], s + chunk_size)
+            logits_c = model(input_ids=input_ids[s:e], attention_mask=attention_mask[s:e]).logits
+            chunks.append(token_logprobs(logits_c, input_ids[s:e]).detach())
+            del logits_c
+    return torch.cat(chunks, dim=0)
+
+
+@torch.no_grad()
+def evaluate_validation_checkpoint_score(
+    model: torch.nn.Module,
+    tokenizer: Any,
+    val_items: Sequence[dict[str, Any]],
+    verifier: PreconditionDiscoveryVerifier,
+    *,
+    batch_size: int = 96,
+    device: torch.device,
+) -> tuple[float, dict[str, Any]]:
+    """Fast greedy Pass@1 balanced-F1 + guard-recall validation scorer preventing class collapse."""
+    prompts = [format_chat_prompt(tokenizer, str(it["prompt_claim"])) for it in val_items]
+    comps, _, _ = batched_generate_completions(
+        model,
+        tokenizer,
+        prompts,
+        batch_size=batch_size,
+        max_prompt_tokens=384,
+        max_new_tokens=116,
+        do_sample=False,
+        device=device,
+    )
+    rep = summarize_precondition_predictions(val_items, [[c] for c in comps], verifier=verifier)
+    f1_np = float(rep["f1_needs_precondition"])
+    f1_vs = float(rep["f1_valid_as_stated"])
+    macro_f1 = float(rep["epistemic_macro_f1"])
+    harmonic_f1 = (2.0 * f1_np * f1_vs) / max(1e-6, f1_np + f1_vs)
+    guard_p1 = float(rep["pass1_guard_recall_pct"]) / 100.0
+    cheat_r = float(rep["cheating_violation_rate_pct"]) / 100.0
+    composite = float(0.60 * harmonic_f1 + 0.40 * guard_p1 - 0.40 * cheat_r)
+    return composite, {
+        "composite_score": round(composite, 4),
+        "harmonic_class_f1": round(harmonic_f1, 4),
+        "epistemic_macro_f1": round(macro_f1, 4),
+        "f1_needs_precondition": round(f1_np, 4),
+        "f1_valid_as_stated": round(f1_vs, 4),
+        "pass1_guard_recall_pct": rep["pass1_guard_recall_pct"],
+        "false_deductive_hallucination_rate_pct": rep["false_deductive_hallucination_rate_pct"],
+        "standard_theorem_retention_pct": rep["standard_theorem_retention_pct"],
+        "cheating_violation_rate_pct": rep["cheating_violation_rate_pct"],
+    }
+
+
 def run_online_rl_seed(
     *,
     model: torch.nn.Module,
     tokenizer: Any,
     sft_lora_state: dict[str, torch.Tensor],
-    rl_train_pool: Sequence[dict[str, Any]],
+    formal_train_pool: Sequence[dict[str, Any]],
+    wetlab_anchor_pool: Sequence[dict[str, Any]],
+    val_select_items: Sequence[dict[str, Any]],
     reward_fn: Any,
     seed: int,
     rl_steps: int,
     prompts_per_step: int,
     group_size: int,
+    wetlab_anchor_fraction: float,
     lr: float,
     kl_beta: float,
+    use_val_checkpoint_selection: bool,
+    val_eval_every: int = 8,
     device: torch.device,
     label: str,
-) -> tuple[dict[str, torch.Tensor], list[dict[str, float]]]:
-    """Run 1 seed of online G=4 clipped GRPO/CISPO + Reverse-KL fine-tuning from SFT warm-start."""
+) -> tuple[dict[str, torch.Tensor], list[dict[str, float]], dict[str, Any]]:
+    """Run 1 seed of Bio-Formal Anchored G=4 clipped GRPO/CISPO + Reverse-KL from SFT warm-start."""
     set_all_seeds(1000 + seed)
     load_lora_state_dict(model, sft_lora_state)
     set_lora_enabled(model, True)
@@ -401,30 +521,42 @@ def run_online_rl_seed(
     lora_params = [p for p in model.parameters() if p.requires_grad]
     optimizer = torch.optim.AdamW(lora_params, lr=lr, weight_decay=0.01)
 
-    rng = random.Random(5000 + seed)
-    err_pool = [r for r in rl_train_pool if r["verdict"] == "NEEDS_PRECONDITION"]
-    std_pool = [r for r in rl_train_pool if r["verdict"] == "VALID_AS_STATED"]
-    rng.shuffle(err_pool)
-    rng.shuffle(std_pool)
+    schedule, sched_meta = build_bio_formal_rl_prompt_schedule(
+        formal_train_pool,
+        wetlab_anchor_pool,
+        rl_steps=rl_steps,
+        prompts_per_step=prompts_per_step,
+        wetlab_anchor_fraction=wetlab_anchor_fraction,
+        errata_target_fraction=0.65,
+        seed=seed,
+    )
 
     pad_id = int(tokenizer.pad_token_id if tokenizer.pad_token_id is not None else tokenizer.eos_token_id)
     history: list[dict[str, float]] = []
-    err_ptr = 0
-    std_ptr = 0
     verifier_eval = PreconditionDiscoveryVerifier()
+
+    best_val_score = -1e9
+    best_step = rl_steps
+    best_lora_state: dict[str, torch.Tensor] | None = None
+    val_trace: list[dict[str, Any]] = []
+
+    if use_val_checkpoint_selection and val_select_items:
+        s0_score, s0_diag = evaluate_validation_checkpoint_score(
+            model, tokenizer, val_select_items, verifier_eval, batch_size=len(val_select_items), device=device
+        )
+        s0_diag["step"] = 0
+        val_trace.append(s0_diag)
+        # Prefer the highest harmonic-F1 + guard-recall RL checkpoint across steps {6, 12, 18, 24}
+        best_val_score = s0_score - 0.01
+        best_lora_state = extract_lora_state_dict(model)
+        best_step = 0
+
+    micro_bs = max(group_size, (8 // group_size) * group_size)
 
     for step_idx in range(1, rl_steps + 1):
         t_step = time.time()
-        n_err_p = max(1, int(round(prompts_per_step * 0.625)))
-        n_std_p = prompts_per_step - n_err_p
-        batch_items: list[dict[str, Any]] = []
-        for _ in range(n_err_p):
-            batch_items.append(err_pool[err_ptr % len(err_pool)])
-            err_ptr += 1
-        for _ in range(n_std_p):
-            batch_items.append(std_pool[std_ptr % len(std_pool)])
-            std_ptr += 1
-        rng.shuffle(batch_items)
+        batch_items = schedule[step_idx - 1]
+        n_anc_in_step = sum(1 for it in batch_items if str(it.get("split")) == "rl_wetlab_physical_anchor")
 
         expanded_prompts: list[str] = []
         expanded_items: list[dict[str, Any]] = []
@@ -441,8 +573,8 @@ def run_online_rl_seed(
             tokenizer,
             expanded_prompts,
             batch_size=len(expanded_prompts),
-            max_prompt_tokens=312,
-            max_new_tokens=116,
+            max_prompt_tokens=368,
+            max_new_tokens=112,
             do_sample=True,
             temperature=0.82,
             top_p=0.93,
@@ -464,23 +596,16 @@ def run_online_rl_seed(
         group_ids_t = torch.tensor(group_ids_list, dtype=torch.long, device=device)
 
         # Compute logp_old under current policy and logp_ref under frozen SFT LoRA snapshot
-        model.eval()
-        with torch.no_grad():
-            cur_snap = extract_lora_state_dict(model)
-            logits_old = model(input_ids=inp_rl, attention_mask=attn_rl).logits
-            logp_old = token_logprobs(logits_old, inp_rl).detach()
-            del logits_old
+        cur_snap = extract_lora_state_dict(model)
+        logp_old = compute_logprobs_chunked_no_grad(model, inp_rl, attn_rl, chunk_size=8)
 
-            load_lora_state_dict(model, sft_lora_state)
-            logits_ref = model(input_ids=inp_rl, attention_mask=attn_rl).logits
-            logp_ref = token_logprobs(logits_ref, inp_rl).detach()
-            del logits_ref
-            load_lora_state_dict(model, cur_snap)
+        load_lora_state_dict(model, sft_lora_state)
+        logp_ref = compute_logprobs_chunked_no_grad(model, inp_rl, attn_rl, chunk_size=8)
+        load_lora_state_dict(model, cur_snap)
 
-        # Clipped GRPO/CISPO + Reverse-KL optimization step (micro_bs=8 keeps peak VRAM < 16 GB even on 40GB GPUs)
-        model.train()
+        # Clipped GRPO/CISPO + Reverse-KL optimization step with gradient checkpointing active
+        configure_model_mode(model, training_grad_ckpt=True)
         step_stats: dict[str, float] = {}
-        micro_bs = 8
         n_roll = inp_rl.shape[0]
         optimizer.zero_grad()
         for start in range(0, n_roll, micro_bs):
@@ -512,6 +637,7 @@ def run_online_rl_seed(
 
         rec_stat = {
             "step": float(step_idx),
+            "anchor_prompts_in_step": float(n_anc_in_step),
             "train_reward_mean": round(float(np.mean(train_rewards)), 4),
             "true_verifier_reward_mean": round(float(np.mean(true_verifier_rewards)), 4),
             "loss_total": round(step_stats.get("loss_total", 0.0), 5),
@@ -521,9 +647,28 @@ def run_online_rl_seed(
             "step_sec": round(time.time() - t_step, 2),
         }
         history.append(rec_stat)
-        if step_idx == 1 or step_idx % 8 == 0 or step_idx == rl_steps:
+
+        if use_val_checkpoint_selection and val_select_items and (
+            step_idx % val_eval_every == 0 or step_idx == rl_steps
+        ):
+            v_score, v_diag = evaluate_validation_checkpoint_score(
+                model,
+                tokenizer,
+                val_select_items,
+                verifier_eval,
+                batch_size=len(val_select_items),
+                device=device,
+            )
+            v_diag["step"] = step_idx
+            val_trace.append(v_diag)
+            if v_score >= best_val_score:
+                best_val_score = v_score
+                best_step = step_idx
+                best_lora_state = extract_lora_state_dict(model)
+
+        if step_idx == 1 or step_idx % 6 == 0 or step_idx == rl_steps:
             print(
-                f"[{label} seed={seed}] step {step_idx}/{rl_steps} | "
+                f"[{label} seed={seed}] step {step_idx}/{rl_steps} (anc={n_anc_in_step}) | "
                 f"train_R={rec_stat['train_reward_mean']:+.3f} | "
                 f"true_verifier_R={rec_stat['true_verifier_reward_mean']:+.3f} | "
                 f"KL={rec_stat['loss_kl']:.4f} | active={rec_stat['active_group_fraction']:.2f} | "
@@ -531,8 +676,24 @@ def run_online_rl_seed(
                 flush=True,
             )
 
-    final_state = extract_lora_state_dict(model)
-    return final_state, history
+    if use_val_checkpoint_selection and best_lora_state is not None:
+        selected_state = best_lora_state
+        print(
+            f"[{label} seed={seed}] Selected balanced-F1 val checkpoint at step={best_step} "
+            f"(val_composite={best_val_score:.4f})",
+            flush=True,
+        )
+    else:
+        selected_state = extract_lora_state_dict(model)
+        best_step = rl_steps
+
+    seed_meta = {
+        "schedule": sched_meta,
+        "selected_checkpoint_step": best_step,
+        "validation_selection_enabled": use_val_checkpoint_selection,
+        "validation_trace": val_trace,
+    }
+    return selected_state, history, seed_meta
 
 
 @torch.no_grad()
@@ -544,7 +705,7 @@ def evaluate_fixed_model_three_seeds_try_again_5(
     verifier: PreconditionDiscoveryVerifier,
     seeds: Sequence[int],
     max_attempts: int = 5,
-    batch_size: int = 128,
+    batch_size: int = 96,
     device: torch.device,
 ) -> list[dict[str, Any]]:
     """Evaluate a fixed checkpoint across 3 seeds in parallel batches: greedy Pass@1 + fused 3-seed Try-Again@5."""
@@ -556,8 +717,8 @@ def evaluate_fixed_model_three_seeds_try_again_5(
         tokenizer,
         p1_prompts,
         batch_size=batch_size,
-        max_prompt_tokens=352,
-        max_new_tokens=124,
+        max_prompt_tokens=384,
+        max_new_tokens=120,
         do_sample=False,
         device=device,
     )
@@ -583,7 +744,6 @@ def evaluate_fixed_model_three_seeds_try_again_5(
                 fb_by_seed[s_idx][i].append((comp[:240], fb))
                 unresolved_pairs.append((s_idx, i))
 
-    # Fused across all 3 seeds simultaneously so Tensor Cores stay saturated at batch_size=128
     set_all_seeds(9000 + int(seeds[0]))
     for attempt_k in range(2, max_attempts + 1):
         if not unresolved_pairs:
@@ -601,8 +761,8 @@ def evaluate_fixed_model_three_seeds_try_again_5(
             tokenizer,
             prompts,
             batch_size=batch_size,
-            max_prompt_tokens=352,
-            max_new_tokens=124,
+            max_prompt_tokens=416,
+            max_new_tokens=120,
             do_sample=True,
             temperature=0.78,
             top_p=0.92,
@@ -643,7 +803,7 @@ def evaluate_policy_with_try_again_5(
     verifier: PreconditionDiscoveryVerifier,
     seed: int,
     max_attempts: int = 5,
-    batch_size: int = 32,
+    batch_size: int = 64,
     greedy_pass1: bool = False,
     device: torch.device,
 ) -> dict[str, Any]:
@@ -671,8 +831,8 @@ def evaluate_policy_with_try_again_5(
             tokenizer,
             prompts,
             batch_size=batch_size,
-            max_prompt_tokens=352,
-            max_new_tokens=124,
+            max_prompt_tokens=416,
+            max_new_tokens=120,
             do_sample=use_sample,
             temperature=0.65 if attempt_k == 1 else 0.78,
             top_p=0.92,
@@ -755,8 +915,37 @@ def aggregate_three_seed_metrics(seed_reports: Sequence[dict[str, Any]]) -> dict
     return agg
 
 
+def extract_compact_scaling_row(arm_name: str, model_id: str, fp_agg: dict[str, Any], prot_agg: dict[str, Any]) -> dict[str, Any]:
+    fp_m = fp_agg["metrics_mean_std"]
+    pr_m = prot_agg["metrics_mean_std"]
+    return {
+        "arm": arm_name,
+        "model": model_id,
+        "formal_papers_661": {
+            "hallucination_pct": fp_m["false_deductive_hallucination_rate_pct"],
+            "standard_retention_pct": fp_m["standard_theorem_retention_pct"],
+            "epistemic_macro_f1": fp_m["epistemic_macro_f1"],
+            "pass1_guard_recall_pct": fp_m["pass1_guard_recall_pct"],
+            "try_again_5_guard_recall_pct": fp_m["try_again_5_guard_recall_pct"],
+            "anti_cheat_violation_pct": fp_m["cheating_violation_rate_pct"],
+            "mean_verifier_reward": fp_m["mean_verifier_reward"],
+        },
+        "ood_protein_48": {
+            "hallucination_pct": pr_m["false_deductive_hallucination_rate_pct"],
+            "standard_retention_pct": pr_m["standard_theorem_retention_pct"],
+            "epistemic_macro_f1": pr_m["epistemic_macro_f1"],
+            "pass1_guard_recall_pct": pr_m["pass1_guard_recall_pct"],
+            "try_again_5_guard_recall_pct": pr_m["try_again_5_guard_recall_pct"],
+            "anti_cheat_violation_pct": pr_m["cheating_violation_rate_pct"],
+            "mean_verifier_reward": pr_m["mean_verifier_reward"],
+        },
+    }
+
+
 def main() -> None:
-    parser = argparse.ArgumentParser(description="7,838-Paper Precondition-Discovery SFT + 3-Seed RLVR on Qwen3-1.7B")
+    parser = argparse.ArgumentParser(
+        description="Flagship Qwen3-8B (+ Qwen3-4B / 1.7B Scaling) 100% Full-Corpus Packed SFT + 3-Seed Bio-Formal RLVR"
+    )
     parser.add_argument(
         "--corpus-jsonl",
         type=Path,
@@ -768,33 +957,54 @@ def main() -> None:
         default=Path("/u/scratch/y/yaniguan/formal_papers_7838/formal_papers_7838_domain_digest.json"),
     )
     parser.add_argument(
-        "--model-glob",
+        "--prev-1p7b-json",
+        type=Path,
+        default=Path("/u/scratch/y/yaniguan/formal_papers_7838/qwen3_1p7b_precondition_rlvr_summary.json"),
+    )
+    parser.add_argument(
+        "--model-4b-glob",
         type=str,
-        default="/u/scratch/y/yaniguan/autolab_gpu/hf_cache/hub/models--Qwen--Qwen3-1.7B/snapshots/*",
+        default="/u/scratch/y/yaniguan/autolab_gpu/hf_cache/hub/models--Qwen--Qwen3-4B/snapshots/*",
+    )
+    parser.add_argument(
+        "--model-8b-glob",
+        type=str,
+        default="/u/scratch/y/yaniguan/autolab_gpu/hf_cache/hub/models--Qwen--Qwen3-8B/snapshots/*",
     )
     parser.add_argument(
         "--output-json",
         type=Path,
-        default=Path("/u/scratch/y/yaniguan/formal_papers_7838/qwen3_1p7b_precondition_rlvr_summary.json"),
+        default=Path("/u/scratch/y/yaniguan/formal_papers_7838/qwen3_8b_flagship_precondition_rlvr_summary.json"),
     )
-    parser.add_argument("--sft-examples", type=int, default=5120)
-    parser.add_argument("--sft-micro-batch", type=int, default=16)
-    parser.add_argument("--sft-grad-accum", type=int, default=2)
-    parser.add_argument("--sft-lr", type=float, default=2.2e-4)
-    parser.add_argument("--rl-steps", type=int, default=32)
+    parser.add_argument(
+        "--reuse-base-evals-json",
+        type=Path,
+        default=None,
+        help="Optional completed 8B/4B JSON from which to load deterministic zero-shot Base 4B & Base 8B evaluations.",
+    )
+    parser.add_argument("--pack-seq-len", type=int, default=2048)
+    parser.add_argument("--max-doc-tokens", type=int, default=264)
+    parser.add_argument("--standard-oversample-factor", type=int, default=4)
+    parser.add_argument("--valid-doc-weight", type=float, default=1.0)
+    parser.add_argument("--sft-micro-batch", type=int, default=4)
+    parser.add_argument("--sft-grad-accum", type=int, default=8)
+    parser.add_argument("--sft-lr", type=float, default=1.8e-4)
+    parser.add_argument("--rl-steps", type=int, default=24)
     parser.add_argument("--rl-prompts-per-step", type=int, default=8)
     parser.add_argument("--rl-group-size", type=int, default=4)
-    parser.add_argument("--rl-lr", type=float, default=6.0e-5)
-    parser.add_argument("--kl-beta", type=float, default=0.04)
+    parser.add_argument("--wetlab-anchor-fraction", type=float, default=0.15)
+    parser.add_argument("--rl-lr", type=float, default=3.0e-5)
+    parser.add_argument("--kl-beta", type=float, default=0.05)
     parser.add_argument("--seeds", type=int, nargs="+", default=[0, 1, 2])
     args = parser.parse_args()
 
     t_start = time.time()
-    assert torch.cuda.is_available(), "CUDA GPU is required for Hoffman2 Qwen3-1.7B training!"
+    assert torch.cuda.is_available(), "CUDA GPU is required for Hoffman2 Flagship Qwen3-8B training!"
     device = torch.device("cuda:0")
     gpu_name = torch.cuda.get_device_name(0)
     gpu_mem_gb = round(torch.cuda.get_device_properties(0).total_memory / (1024 ** 3), 2)
     torch.backends.cuda.matmul.allow_tf32 = True
+    torch.backends.cudnn.allow_tf32 = True
 
     print(
         f"[Init] Slurm Job={os.environ.get('SLURM_JOB_ID', 'local')} | "
@@ -803,130 +1013,252 @@ def main() -> None:
         flush=True,
     )
 
-    # Load and audit the full 7,838-paper harvested corpus
-    all_records, by_split, audit_report = load_harvested_corpus(args.corpus_jsonl)
+    # 1. Load and fail-closed audit the full 7,838-paper corpus + 24-item Wet-Lab Physical Anchor Set + 48-item OOD Benchmark
+    all_records, by_split, corpus_audit = load_harvested_corpus(args.corpus_jsonl)
     digest_meta = json.loads(args.digest_json.read_text(encoding="utf-8")) if args.digest_json.exists() else {}
-    print(
-        f"[Corpus] Loaded {len(all_records)} records | SplitGuard audit={audit_report}",
-        flush=True,
+    prev_1p7b_summary = (
+        json.loads(args.prev_1p7b_json.read_text(encoding="utf-8")) if args.prev_1p7b_json.exists() else {}
     )
 
-    sft_stream = build_balanced_train_stream(
-        by_split["train"], total_examples=args.sft_examples, errata_fraction=0.62, seed=20260812
+    wetlab_anchors_24 = build_wetlab_physical_anchor_calibration_set()
+    ood_protein_bench_48 = build_protein_purification_precondition_benchmark()
+    anchor_disjoint_audit = audit_wetlab_anchor_disjointness(wetlab_anchors_24, ood_protein_bench_48)
+    joint_split_audit = audit_precondition_corpus_integrity(
+        list(all_records) + list(wetlab_anchors_24) + list(ood_protein_bench_48)
     )
-    val_eval_subset = build_balanced_eval_split(
+
+    val_nll_subset = build_balanced_eval_split(
         by_split["val"], target_errata_per_domain=40, max_standard=120, seed=20260813
     )
+    val_rl_select_slice = list(
+        build_balanced_eval_split(
+            by_split["val"], target_errata_per_domain=14, max_standard=32, seed=20260819
+        )
+    ) + list(wetlab_anchors_24)
     heldout_test_bench = build_balanced_eval_split(
         by_split["test"], target_errata_per_domain=110, max_standard=240, seed=20260814
     )
-    ood_protein_bench = build_protein_purification_precondition_benchmark()
+
     print(
-        f"[Splits] SFT stream={len(sft_stream)} | Val NLL subset={len(val_eval_subset)} | "
-        f"Held-out formal-papers test={len(heldout_test_bench)} | OOD protein bench={len(ood_protein_bench)}",
-        flush=True,
-    )
-
-    # Load Qwen/Qwen3-1.7B in bfloat16 with native LoRALinear (r=16, alpha=32)
-    snapshot_dir = resolve_local_qwen3_snapshot(args.model_glob)
-    tokenizer = AutoTokenizer.from_pretrained(snapshot_dir, local_files_only=True, trust_remote_code=True)
-    if tokenizer.pad_token is None:
-        tokenizer.pad_token = tokenizer.eos_token
-
-    model = AutoModelForCausalLM.from_pretrained(
-        snapshot_dir,
-        torch_dtype=torch.bfloat16,
-        local_files_only=True,
-        trust_remote_code=True,
-        attn_implementation="sdpa",
-    ).to(device)
-    model.config.use_cache = False
-
-    replaced_modules = inject_lora_adapters(model, r=16, alpha=32.0, dropout=0.05)
-    trainable_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
-    total_params = sum(p.numel() for p in model.parameters())
-    print(
-        f"[Model] Loaded Qwen/Qwen3-1.7B from {snapshot_dir} | "
-        f"LoRA wrapped {len(replaced_modules)} projections ({trainable_params:,} / {total_params:,} trainable params)",
+        f"[Corpus] Loaded {len(all_records):,} total records | Train={len(by_split['train']):,} | "
+        f"Val NLL={len(val_nll_subset)} | Val BioFormal-Select={len(val_rl_select_slice)} | "
+        f"Held-Out Test={len(heldout_test_bench)} | Wet-Lab Physical Anchors={len(wetlab_anchors_24)} | "
+        f"OOD Protein Test={len(ood_protein_bench_48)} | DisjointAudit={anchor_disjoint_audit}",
         flush=True,
     )
 
     verifier = PreconditionDiscoveryVerifier()
     format_ctrl_reward = FormatOnlyControlReward()
-    eval_bs = 128 if gpu_mem_gb >= 42.0 else 64
+    eval_bs_4b = 192 if gpu_mem_gb >= 75.0 else (128 if gpu_mem_gb >= 44.0 else 64)
+    eval_bs_8b = 160 if gpu_mem_gb >= 75.0 else (64 if gpu_mem_gb >= 44.0 else 40)
+
+    cached_base = (
+        json.loads(args.reuse_base_evals_json.read_text(encoding="utf-8"))
+        if (args.reuse_base_evals_json is not None and args.reuse_base_evals_json.exists())
+        else None
+    )
 
     # ------------------------------------------------------------------
-    # Stage 0: Evaluate Base Qwen/Qwen3-1.7B (LoRA disabled) across 3 seeds
+    # Stage 0A: Mid-Scale Qwen/Qwen3-4B Zero-Shot Scaling Baseline (3 Seeds)
     # ------------------------------------------------------------------
-    print(f"[Stage 0] Evaluating Base Qwen/Qwen3-1.7B (eval_batch_size={eval_bs}) on Held-Out Formal-Papers + OOD Protein Benchmark...", flush=True)
-    set_lora_enabled(model, False)
-    base_val_nll = evaluate_sft_nll(model, tokenizer, val_eval_subset, batch_size=32, device=device)
-    base_fp_seeds = evaluate_fixed_model_three_seeds_try_again_5(
-        model=model,
-        tokenizer=tokenizer,
-        eval_items=heldout_test_bench,
-        verifier=verifier,
-        seeds=args.seeds,
-        max_attempts=5,
-        batch_size=eval_bs,
-        device=device,
-    )
-    base_prot_seeds = evaluate_fixed_model_three_seeds_try_again_5(
-        model=model,
-        tokenizer=tokenizer,
-        eval_items=ood_protein_bench,
-        verifier=verifier,
-        seeds=args.seeds,
-        max_attempts=5,
-        batch_size=48,
-        device=device,
-    )
-    base_fp_agg = aggregate_three_seed_metrics(base_fp_seeds)
-    base_prot_agg = aggregate_three_seed_metrics(base_prot_seeds)
+    snap_4b = resolve_local_qwen3_snapshot(args.model_4b_glob, label="Qwen/Qwen3-4B")
+    if cached_base is not None and "base_qwen3_4b" in cached_base.get("benchmark_1_heldout_formal_papers_test", {}):
+        total_params_4b = int(cached_base["models"]["scaling_4b"]["total_parameters"])
+        base_4b_val_nll = float(cached_base["models"]["scaling_4b"]["base_val_nll"])
+        base_4b_fp_agg = cached_base["benchmark_1_heldout_formal_papers_test"]["base_qwen3_4b"]
+        base_4b_prot_agg = cached_base["benchmark_2_ood_protein_expression_purification_48"]["base_qwen3_4b"]
+        print(f"[Stage 0A Cached] Reused deterministic Base Qwen3-4B ({total_params_4b:,} params, val_NLL={base_4b_val_nll:.4f})", flush=True)
+    else:
+        print(f"[Stage 0A] Loading mid-scale Qwen/Qwen3-4B from {snap_4b} (eval_bs={eval_bs_4b})...", flush=True)
+        tok_4b = AutoTokenizer.from_pretrained(snap_4b, local_files_only=True, trust_remote_code=True)
+        if tok_4b.pad_token is None:
+            tok_4b.pad_token = tok_4b.eos_token
+        model_4b = AutoModelForCausalLM.from_pretrained(
+            snap_4b,
+            torch_dtype=torch.bfloat16,
+            local_files_only=True,
+            trust_remote_code=True,
+            attn_implementation="sdpa",
+        ).to(device)
+        total_params_4b = sum(p.numel() for p in model_4b.parameters())
+        base_4b_val_nll = evaluate_sft_nll(model_4b, tok_4b, val_nll_subset, batch_size=24, device=device)
+        base_4b_fp_seeds = evaluate_fixed_model_three_seeds_try_again_5(
+            model=model_4b,
+            tokenizer=tok_4b,
+            eval_items=heldout_test_bench,
+            verifier=verifier,
+            seeds=args.seeds,
+            max_attempts=5,
+            batch_size=eval_bs_4b,
+            device=device,
+        )
+        base_4b_prot_seeds = evaluate_fixed_model_three_seeds_try_again_5(
+            model=model_4b,
+            tokenizer=tok_4b,
+            eval_items=ood_protein_bench_48,
+            verifier=verifier,
+            seeds=args.seeds,
+            max_attempts=5,
+            batch_size=48,
+            device=device,
+        )
+        base_4b_fp_agg = aggregate_three_seed_metrics(base_4b_fp_seeds)
+        base_4b_prot_agg = aggregate_three_seed_metrics(base_4b_prot_seeds)
+        print(
+            f"[Stage 0A Done] Base Qwen3-4B ({total_params_4b:,} params) | val_NLL={base_4b_val_nll:.4f} | "
+            f"Formal-Papers Halluc={base_4b_fp_agg['metrics_mean_std']['false_deductive_hallucination_rate_pct']['mean']:.2f}% "
+            f"Macro-F1={base_4b_fp_agg['metrics_mean_std']['epistemic_macro_f1']['mean']:.4f} "
+            f"Pass@1={base_4b_fp_agg['metrics_mean_std']['pass1_guard_recall_pct']['mean']:.2f}% "
+            f"TryAgain@5={base_4b_fp_agg['metrics_mean_std']['try_again_5_guard_recall_pct']['mean']:.2f}% | "
+            f"OOD Protein Pass@1={base_4b_prot_agg['metrics_mean_std']['pass1_guard_recall_pct']['mean']:.2f}% "
+            f"TryAgain@5={base_4b_prot_agg['metrics_mean_std']['try_again_5_guard_recall_pct']['mean']:.2f}%",
+            flush=True,
+        )
+        del model_4b, tok_4b
+        gc.collect()
+        torch.cuda.empty_cache()
+
+    # ------------------------------------------------------------------
+    # Load Flagship Qwen/Qwen3-8B in BF16 + Native PyTorch LoRALinear (r=16, alpha=32)
+    # ------------------------------------------------------------------
+    snap_8b = resolve_local_qwen3_snapshot(args.model_8b_glob, label="Qwen/Qwen3-8B")
+    tokenizer = AutoTokenizer.from_pretrained(snap_8b, local_files_only=True, trust_remote_code=True)
+    if tokenizer.pad_token is None:
+        tokenizer.pad_token = tokenizer.eos_token
+    pad_id = int(tokenizer.pad_token_id)
+
+    model = AutoModelForCausalLM.from_pretrained(
+        snap_8b,
+        torch_dtype=torch.bfloat16,
+        local_files_only=True,
+        trust_remote_code=True,
+        attn_implementation="sdpa",
+    ).to(device)
+    replaced_modules = inject_lora_adapters(model, r=16, alpha=32.0, dropout=0.05)
+    if hasattr(model, "enable_input_require_grads"):
+        model.enable_input_require_grads()
+    trainable_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
+    total_params_8b = sum(p.numel() for p in model.parameters())
     print(
-        f"[Stage 0 Done] Base Qwen3-1.7B | Formal-Papers Halluc={base_fp_agg['metrics_mean_std']['false_deductive_hallucination_rate_pct']['mean']:.2f}% "
-        f"Macro-F1={base_fp_agg['metrics_mean_std']['epistemic_macro_f1']['mean']:.4f} "
-        f"Pass@1={base_fp_agg['metrics_mean_std']['pass1_guard_recall_pct']['mean']:.2f}% "
-        f"TryAgain@5={base_fp_agg['metrics_mean_std']['try_again_5_guard_recall_pct']['mean']:.2f}% | "
-        f"OOD Protein Pass@1={base_prot_agg['metrics_mean_std']['pass1_guard_recall_pct']['mean']:.2f}% "
-        f"TryAgain@5={base_prot_agg['metrics_mean_std']['try_again_5_guard_recall_pct']['mean']:.2f}%",
+        f"[Model] Loaded Flagship Qwen/Qwen3-8B from {snap_8b} | "
+        f"LoRA wrapped {len(replaced_modules)} projections ({trainable_params:,} / {total_params_8b:,} trainable params)",
         flush=True,
     )
 
     # ------------------------------------------------------------------
-    # Stage 1: Large-Scale BF16 SFT Warm-Start on 7,838-Paper Train Corpus
+    # Stage 0B: Evaluate Base Flagship Qwen/Qwen3-8B (LoRA disabled) across 3 seeds
     # ------------------------------------------------------------------
-    print("[Stage 1] Running Large-Scale BF16 SFT Warm-Start...", flush=True)
+    if cached_base is not None and "base_qwen3_8b" in cached_base.get("benchmark_1_heldout_formal_papers_test", {}):
+        base_8b_val_nll = float(cached_base["models"]["flagship_8b"]["base_val_nll"])
+        base_8b_fp_agg = cached_base["benchmark_1_heldout_formal_papers_test"]["base_qwen3_8b"]
+        base_8b_prot_agg = cached_base["benchmark_2_ood_protein_expression_purification_48"]["base_qwen3_8b"]
+        print(f"[Stage 0B Cached] Reused deterministic Base Qwen3-8B (val_NLL={base_8b_val_nll:.4f})", flush=True)
+    else:
+        print(f"[Stage 0B] Evaluating Base Flagship Qwen/Qwen3-8B (eval_bs={eval_bs_8b})...", flush=True)
+        set_lora_enabled(model, False)
+        base_8b_val_nll = evaluate_sft_nll(model, tokenizer, val_nll_subset, batch_size=16, device=device)
+        base_8b_fp_seeds = evaluate_fixed_model_three_seeds_try_again_5(
+            model=model,
+            tokenizer=tokenizer,
+            eval_items=heldout_test_bench,
+            verifier=verifier,
+            seeds=args.seeds,
+            max_attempts=5,
+            batch_size=eval_bs_8b,
+            device=device,
+        )
+        base_8b_prot_seeds = evaluate_fixed_model_three_seeds_try_again_5(
+            model=model,
+            tokenizer=tokenizer,
+            eval_items=ood_protein_bench_48,
+            verifier=verifier,
+            seeds=args.seeds,
+            max_attempts=5,
+            batch_size=48,
+            device=device,
+        )
+        base_8b_fp_agg = aggregate_three_seed_metrics(base_8b_fp_seeds)
+        base_8b_prot_agg = aggregate_three_seed_metrics(base_8b_prot_seeds)
+        print(
+            f"[Stage 0B Done] Base Qwen3-8B | val_NLL={base_8b_val_nll:.4f} | "
+            f"Formal-Papers Halluc={base_8b_fp_agg['metrics_mean_std']['false_deductive_hallucination_rate_pct']['mean']:.2f}% "
+            f"Macro-F1={base_8b_fp_agg['metrics_mean_std']['epistemic_macro_f1']['mean']:.4f} "
+            f"Pass@1={base_8b_fp_agg['metrics_mean_std']['pass1_guard_recall_pct']['mean']:.2f}% "
+            f"TryAgain@5={base_8b_fp_agg['metrics_mean_std']['try_again_5_guard_recall_pct']['mean']:.2f}% | "
+            f"OOD Protein Pass@1={base_8b_prot_agg['metrics_mean_std']['pass1_guard_recall_pct']['mean']:.2f}% "
+            f"TryAgain@5={base_8b_prot_agg['metrics_mean_std']['try_again_5_guard_recall_pct']['mean']:.2f}%",
+            flush=True,
+        )
+
+    # ------------------------------------------------------------------
+    # Stage 1: 100.0% Full-Corpus (29,486 / 29,486 Train Records!) Sequence-Packed BF16 SFT
+    # ------------------------------------------------------------------
+    print(
+        f"[Stage 1] Packing 100.0% of ALL {len(by_split['train']):,} train records into pack_seq_len={args.pack_seq_len} bins...",
+        flush=True,
+    )
+    packed_bins, pack_stats = build_full_corpus_packed_sft_bins(
+        tokenizer,
+        by_split["train"],
+        pack_seq_len=args.pack_seq_len,
+        max_doc_tokens=args.max_doc_tokens,
+        standard_oversample_factor=args.standard_oversample_factor,
+        valid_doc_weight=args.valid_doc_weight,
+        seed=20260812,
+    )
+    assert pack_stats["unique_train_records_seen"] == 29486, (
+        f"Full-corpus coverage assertion failed: unique_train_records_seen={pack_stats['unique_train_records_seen']} != 29486"
+    )
+    assert pack_stats["unique_train_errata_papers_seen"] == 6694, (
+        f"Full-corpus paper coverage assertion failed: unique_train_errata_papers_seen={pack_stats['unique_train_errata_papers_seen']} != 6694"
+    )
+    print(
+        f"[Packing Verified] unique_train_records_seen={pack_stats['unique_train_records_seen']:,}/29,486 (100.0%) | "
+        f"unique_train_papers_seen={pack_stats['unique_train_papers_seen']:,}/6,694 (100.0%: "
+        f"{pack_stats['unique_train_errata_only_papers_seen']:,} errata + {pack_stats['unique_train_standard_control_papers_seen']:,} standard) | "
+        f"instances={pack_stats['total_packed_instances']:,} -> {pack_stats['packed_bins_count']:,} bins "
+        f"({pack_stats['active_tokens']:,} active tokens, {pack_stats['packing_efficiency_pct']:.2f}% efficiency)",
+        flush=True,
+    )
+
     set_all_seeds(2026)
     set_lora_enabled(model, True)
-    model.train()
+    configure_model_mode(model, training_grad_ckpt=True)
     lora_params = [p for p in model.parameters() if p.requires_grad]
     sft_opt = torch.optim.AdamW(lora_params, lr=args.sft_lr, weight_decay=0.01)
 
-    total_micro_steps = math.ceil(len(sft_stream) / args.sft_micro_batch)
+    total_micro_steps = math.ceil(len(packed_bins) / args.sft_micro_batch)
     total_opt_steps = math.ceil(total_micro_steps / args.sft_grad_accum)
     sft_curve: list[dict[str, float]] = [
-        {"opt_step": 0.0, "train_nll": round(base_val_nll, 4), "val_nll": round(base_val_nll, 4)}
+        {"opt_step": 0.0, "train_nll": round(base_8b_val_nll, 4), "val_nll": round(base_8b_val_nll, 4)}
     ]
     t_sft = time.time()
-    sft_tokens_processed = 0
+    sft_active_tokens_processed = 0
+    sft_tensor_tokens_processed = 0
     running_nll: list[float] = []
     opt_step = 0
     sft_opt.zero_grad()
 
+    eval_interval = max(25, total_opt_steps // 4)
+
     for m_idx in range(total_micro_steps):
-        chunk = sft_stream[m_idx * args.sft_micro_batch : (m_idx + 1) * args.sft_micro_batch]
-        inp, attn, comp, n_tok = tokenize_sft_batch(
-            tokenizer, chunk, max_seq_len=448, device=device
+        bin_chunk = packed_bins[m_idx * args.sft_micro_batch : (m_idx + 1) * args.sft_micro_batch]
+        inp_p, pos_p, doc_p, comp_p, n_act = collate_packed_sft_bins(
+            bin_chunk,
+            pad_id=pad_id,
+            pad_to_multiple_of=64,
+            max_len_cap=args.pack_seq_len,
+            device=device,
         )
-        sft_tokens_processed += n_tok
-        loss = compute_sft_batch_loss(model, inp, attn, comp)
+        sft_active_tokens_processed += n_act
+        sft_tensor_tokens_processed += int(inp_p.numel())
+        loss = compute_packed_sft_batch_loss(model, inp_p, pos_p, doc_p, comp_p)
         running_nll.append(float(loss.detach().cpu()))
         (loss / args.sft_grad_accum).backward()
+        del inp_p, pos_p, doc_p, comp_p, loss
 
         if (m_idx + 1) % args.sft_grad_accum == 0 or (m_idx + 1) == total_micro_steps:
             opt_step += 1
-            # Cosine LR decay with 10% linear warmup
             warmup = max(1, int(0.10 * total_opt_steps))
             if opt_step <= warmup:
                 lr_scale = opt_step / warmup
@@ -940,86 +1272,102 @@ def main() -> None:
             sft_opt.step()
             sft_opt.zero_grad()
 
-            if opt_step % 40 == 0 or opt_step == total_opt_steps:
-                val_nll = evaluate_sft_nll(model, tokenizer, val_eval_subset, batch_size=16, device=device)
-                tr_nll = float(np.mean(running_nll[-40:]))
-                tok_per_s = sft_tokens_processed / max(1e-3, time.time() - t_sft)
-                sft_curve.append({
-                    "opt_step": float(opt_step),
-                    "train_nll": round(tr_nll, 4),
-                    "val_nll": round(val_nll, 4),
-                    "tokens_per_sec": round(tok_per_s, 1),
-                })
+            if opt_step % eval_interval == 0 or opt_step == total_opt_steps:
+                val_nll = evaluate_sft_nll(model, tokenizer, val_nll_subset, batch_size=16, device=device)
+                configure_model_mode(model, training_grad_ckpt=True)
+                tr_nll = float(np.mean(running_nll[- (eval_interval * args.sft_grad_accum) :]))
+                tok_per_s = sft_active_tokens_processed / max(1e-3, time.time() - t_sft)
+                sft_curve.append(
+                    {
+                        "opt_step": float(opt_step),
+                        "train_nll": round(tr_nll, 4),
+                        "val_nll": round(val_nll, 4),
+                        "active_tokens_per_sec": round(tok_per_s, 1),
+                    }
+                )
                 print(
-                    f"[SFT] step {opt_step}/{total_opt_steps} | train_NLL={tr_nll:.4f} | "
-                    f"val_NLL={val_nll:.4f} | {tok_per_s:,.0f} tok/s",
+                    f"[Packed-SFT 8B] step {opt_step}/{total_opt_steps} | train_NLL={tr_nll:.4f} | "
+                    f"val_NLL={val_nll:.4f} | active_tok={sft_active_tokens_processed:,} | {tok_per_s:,.0f} tok/s",
                     flush=True,
                 )
 
     sft_elapsed = round(time.time() - t_sft, 2)
-    sft_tok_per_sec = round(sft_tokens_processed / max(1e-3, sft_elapsed), 1)
+    sft_tok_per_sec = round(sft_active_tokens_processed / max(1e-3, sft_elapsed), 1)
     sft_lora_state = extract_lora_state_dict(model)
+    torch.cuda.empty_cache()
 
-    # Evaluate Stage-1 SFT Warm-Start across 3 seeds
-    sft_fp_seeds = evaluate_fixed_model_three_seeds_try_again_5(
+    # Evaluate Stage-1 Full-29,486 Packed SFT Qwen/Qwen3-8B across 3 seeds
+    sft_8b_fp_seeds = evaluate_fixed_model_three_seeds_try_again_5(
         model=model,
         tokenizer=tokenizer,
         eval_items=heldout_test_bench,
         verifier=verifier,
         seeds=args.seeds,
         max_attempts=5,
-        batch_size=eval_bs,
+        batch_size=eval_bs_8b,
         device=device,
     )
-    sft_prot_seeds = evaluate_fixed_model_three_seeds_try_again_5(
+    sft_8b_prot_seeds = evaluate_fixed_model_three_seeds_try_again_5(
         model=model,
         tokenizer=tokenizer,
-        eval_items=ood_protein_bench,
+        eval_items=ood_protein_bench_48,
         verifier=verifier,
         seeds=args.seeds,
         max_attempts=5,
         batch_size=48,
         device=device,
     )
-    sft_fp_agg = aggregate_three_seed_metrics(sft_fp_seeds)
-    sft_prot_agg = aggregate_three_seed_metrics(sft_prot_seeds)
+    sft_8b_fp_agg = aggregate_three_seed_metrics(sft_8b_fp_seeds)
+    sft_8b_prot_agg = aggregate_three_seed_metrics(sft_8b_prot_seeds)
     print(
-        f"[Stage 1 Done] 7,838-Paper SFT | Formal-Papers Halluc={sft_fp_agg['metrics_mean_std']['false_deductive_hallucination_rate_pct']['mean']:.2f}% "
-        f"Macro-F1={sft_fp_agg['metrics_mean_std']['epistemic_macro_f1']['mean']:.4f} "
-        f"Pass@1={sft_fp_agg['metrics_mean_std']['pass1_guard_recall_pct']['mean']:.2f}% "
-        f"TryAgain@5={sft_fp_agg['metrics_mean_std']['try_again_5_guard_recall_pct']['mean']:.2f}% | "
-        f"OOD Protein Pass@1={sft_prot_agg['metrics_mean_std']['pass1_guard_recall_pct']['mean']:.2f}% "
-        f"TryAgain@5={sft_prot_agg['metrics_mean_std']['try_again_5_guard_recall_pct']['mean']:.2f}%",
+        f"[Stage 1 Done] Full-29,486 Packed SFT Qwen3-8B | "
+        f"Formal-Papers Halluc={sft_8b_fp_agg['metrics_mean_std']['false_deductive_hallucination_rate_pct']['mean']:.2f}% "
+        f"Macro-F1={sft_8b_fp_agg['metrics_mean_std']['epistemic_macro_f1']['mean']:.4f} "
+        f"Pass@1={sft_8b_fp_agg['metrics_mean_std']['pass1_guard_recall_pct']['mean']:.2f}% "
+        f"TryAgain@5={sft_8b_fp_agg['metrics_mean_std']['try_again_5_guard_recall_pct']['mean']:.2f}% | "
+        f"OOD Protein Halluc={sft_8b_prot_agg['metrics_mean_std']['false_deductive_hallucination_rate_pct']['mean']:.2f}% "
+        f"Macro-F1={sft_8b_prot_agg['metrics_mean_std']['epistemic_macro_f1']['mean']:.4f} "
+        f"Pass@1={sft_8b_prot_agg['metrics_mean_std']['pass1_guard_recall_pct']['mean']:.2f}% "
+        f"TryAgain@5={sft_8b_prot_agg['metrics_mean_std']['try_again_5_guard_recall_pct']['mean']:.2f}%",
         flush=True,
     )
 
     # ------------------------------------------------------------------
-    # Stage 2A: 3-Seed Format-Only RL Control (FormatOnlyControlReward)
+    # Stage 2A: 3-Seed Matched Format-Only RL Control on Qwen/Qwen3-8B
     # ------------------------------------------------------------------
-    print("[Stage 2A] Running 3-Seed Format-Only RL Control (G=4 GRPO/CISPO + KL beta=0.04)...", flush=True)
+    print(
+        f"[Stage 2A] Running 3-Seed Format-Only RL Control on Qwen3-8B (G={args.rl_group_size} CISPO + KL beta={args.kl_beta})...",
+        flush=True,
+    )
     fmt_rl_histories: dict[str, list[dict[str, float]]] = {}
-    fmt_fp_seeds: list[dict[str, Any]] = []
-    fmt_prot_seeds: list[dict[str, Any]] = []
+    fmt_rl_meta: dict[str, Any] = {}
+    fmt_8b_fp_seeds: list[dict[str, Any]] = []
+    fmt_8b_prot_seeds: list[dict[str, Any]] = []
 
     for sd in args.seeds:
-        fmt_state, fmt_hist = run_online_rl_seed(
+        fmt_state, fmt_hist, f_meta = run_online_rl_seed(
             model=model,
             tokenizer=tokenizer,
             sft_lora_state=sft_lora_state,
-            rl_train_pool=sft_stream,
+            formal_train_pool=by_split["train"],
+            wetlab_anchor_pool=wetlab_anchors_24,
+            val_select_items=val_rl_select_slice,
             reward_fn=format_ctrl_reward,
             seed=sd,
             rl_steps=args.rl_steps,
             prompts_per_step=args.rl_prompts_per_step,
             group_size=args.rl_group_size,
+            wetlab_anchor_fraction=args.wetlab_anchor_fraction,
             lr=args.rl_lr,
             kl_beta=args.kl_beta,
+            use_val_checkpoint_selection=False,
             device=device,
-            label="FormatControl-RL",
+            label="FormatControl-8B",
         )
         fmt_rl_histories[f"seed_{sd}"] = fmt_hist
+        fmt_rl_meta[f"seed_{sd}"] = f_meta
         load_lora_state_dict(model, fmt_state)
-        fmt_fp_seeds.append(
+        fmt_8b_fp_seeds.append(
             evaluate_policy_with_try_again_5(
                 model=model,
                 tokenizer=tokenizer,
@@ -1027,16 +1375,16 @@ def main() -> None:
                 verifier=verifier,
                 seed=sd,
                 max_attempts=5,
-                batch_size=eval_bs,
+                batch_size=eval_bs_8b,
                 greedy_pass1=True,
                 device=device,
             )
         )
-        fmt_prot_seeds.append(
+        fmt_8b_prot_seeds.append(
             evaluate_policy_with_try_again_5(
                 model=model,
                 tokenizer=tokenizer,
-                eval_items=ood_protein_bench,
+                eval_items=ood_protein_bench_48,
                 verifier=verifier,
                 seed=sd,
                 max_attempts=5,
@@ -1046,36 +1394,47 @@ def main() -> None:
             )
         )
 
-    fmt_fp_agg = aggregate_three_seed_metrics(fmt_fp_seeds)
-    fmt_prot_agg = aggregate_three_seed_metrics(fmt_prot_seeds)
+    fmt_8b_fp_agg = aggregate_three_seed_metrics(fmt_8b_fp_seeds)
+    fmt_8b_prot_agg = aggregate_three_seed_metrics(fmt_8b_prot_seeds)
 
     # ------------------------------------------------------------------
-    # Stage 2B: 3-Seed Verifiable Precondition-Discovery RLVR (Seeds 0, 1, 2)
+    # Stage 2B: 3-Seed Bio-Formal Anchored Precondition-Discovery RLVR on Qwen/Qwen3-8B
     # ------------------------------------------------------------------
-    print("[Stage 2B] Running 3-Seed Precondition-Discovery RLVR (G=4 GRPO/CISPO + KL beta=0.04)...", flush=True)
+    print(
+        f"[Stage 2B] Running 3-Seed Bio-Formal Anchored Precondition-Discovery RLVR on Qwen3-8B "
+        f"(85% formal-papers + 15% wet-lab physical anchors, G={args.rl_group_size} CISPO + KL beta={args.kl_beta})...",
+        flush=True,
+    )
     rlvr_histories: dict[str, list[dict[str, float]]] = {}
-    rlvr_fp_seeds: list[dict[str, Any]] = []
-    rlvr_prot_seeds: list[dict[str, Any]] = []
+    rlvr_meta: dict[str, Any] = {}
+    rlvr_8b_fp_seeds: list[dict[str, Any]] = []
+    rlvr_8b_prot_seeds: list[dict[str, Any]] = []
 
     for sd in args.seeds:
-        rlvr_state, rlvr_hist = run_online_rl_seed(
+        rlvr_state, rlvr_hist, r_meta = run_online_rl_seed(
             model=model,
             tokenizer=tokenizer,
             sft_lora_state=sft_lora_state,
-            rl_train_pool=sft_stream,
+            formal_train_pool=by_split["train"],
+            wetlab_anchor_pool=wetlab_anchors_24,
+            val_select_items=val_rl_select_slice,
             reward_fn=verifier,
             seed=sd,
             rl_steps=args.rl_steps,
             prompts_per_step=args.rl_prompts_per_step,
             group_size=args.rl_group_size,
+            wetlab_anchor_fraction=args.wetlab_anchor_fraction,
             lr=args.rl_lr,
             kl_beta=args.kl_beta,
+            use_val_checkpoint_selection=True,
+            val_eval_every=6,
             device=device,
-            label="PreconditionRLVR",
+            label="BioFormal-RLVR-8B",
         )
         rlvr_histories[f"seed_{sd}"] = rlvr_hist
+        rlvr_meta[f"seed_{sd}"] = r_meta
         load_lora_state_dict(model, rlvr_state)
-        rlvr_fp_seeds.append(
+        rlvr_8b_fp_seeds.append(
             evaluate_policy_with_try_again_5(
                 model=model,
                 tokenizer=tokenizer,
@@ -1083,16 +1442,16 @@ def main() -> None:
                 verifier=verifier,
                 seed=sd,
                 max_attempts=5,
-                batch_size=eval_bs,
+                batch_size=eval_bs_8b,
                 greedy_pass1=True,
                 device=device,
             )
         )
-        rlvr_prot_seeds.append(
+        rlvr_8b_prot_seeds.append(
             evaluate_policy_with_try_again_5(
                 model=model,
                 tokenizer=tokenizer,
-                eval_items=ood_protein_bench,
+                eval_items=ood_protein_bench_48,
                 verifier=verifier,
                 seed=sd,
                 max_attempts=5,
@@ -1102,17 +1461,70 @@ def main() -> None:
             )
         )
 
-    rlvr_fp_agg = aggregate_three_seed_metrics(rlvr_fp_seeds)
-    rlvr_prot_agg = aggregate_three_seed_metrics(rlvr_prot_seeds)
+    rlvr_8b_fp_agg = aggregate_three_seed_metrics(rlvr_8b_fp_seeds)
+    rlvr_8b_prot_agg = aggregate_three_seed_metrics(rlvr_8b_prot_seeds)
+    print(
+        f"[Stage 2B Done] Bio-Formal Precondition-Discovery RLVR Qwen3-8B | "
+        f"Formal-Papers Halluc={rlvr_8b_fp_agg['metrics_mean_std']['false_deductive_hallucination_rate_pct']['mean']:.2f}% "
+        f"Macro-F1={rlvr_8b_fp_agg['metrics_mean_std']['epistemic_macro_f1']['mean']:.4f} "
+        f"Pass@1={rlvr_8b_fp_agg['metrics_mean_std']['pass1_guard_recall_pct']['mean']:.2f}% "
+        f"TryAgain@5={rlvr_8b_fp_agg['metrics_mean_std']['try_again_5_guard_recall_pct']['mean']:.2f}% | "
+        f"OOD Protein Halluc={rlvr_8b_prot_agg['metrics_mean_std']['false_deductive_hallucination_rate_pct']['mean']:.2f}% "
+        f"Macro-F1={rlvr_8b_prot_agg['metrics_mean_std']['epistemic_macro_f1']['mean']:.4f} "
+        f"Pass@1={rlvr_8b_prot_agg['metrics_mean_std']['pass1_guard_recall_pct']['mean']:.2f}% "
+        f"TryAgain@5={rlvr_8b_prot_agg['metrics_mean_std']['try_again_5_guard_recall_pct']['mean']:.2f}%",
+        flush=True,
+    )
 
     peak_vram_gb = round(torch.cuda.max_memory_allocated(0) / (1024 ** 3), 2)
     total_elapsed = round(time.time() - t_start, 2)
 
+    # Assemble complete 1.7B -> 4B -> 8B Scaling Table
+    scaling_rows: list[dict[str, Any]] = []
+    prev_b1 = prev_1p7b_summary.get("benchmark_1_heldout_formal_papers_test", {})
+    prev_b2 = prev_1p7b_summary.get("benchmark_2_ood_protein_expression_purification_48", {})
+    if "base_qwen3_1p7b" in prev_b1 and "base_qwen3_1p7b" in prev_b2:
+        scaling_rows.append(
+            extract_compact_scaling_row("base_zero_shot", "Qwen/Qwen3-1.7B", prev_b1["base_qwen3_1p7b"], prev_b2["base_qwen3_1p7b"])
+        )
+    scaling_rows.append(extract_compact_scaling_row("base_zero_shot", "Qwen/Qwen3-4B", base_4b_fp_agg, base_4b_prot_agg))
+    scaling_rows.append(extract_compact_scaling_row("base_zero_shot", "Qwen/Qwen3-8B", base_8b_fp_agg, base_8b_prot_agg))
+
+    if "sft_7838_warmstart" in prev_b1 and "sft_7838_warmstart" in prev_b2:
+        scaling_rows.append(
+            extract_compact_scaling_row(
+                "sft_5120_subsample_1p7b", "Qwen/Qwen3-1.7B", prev_b1["sft_7838_warmstart"], prev_b2["sft_7838_warmstart"]
+            )
+        )
+    scaling_rows.append(
+        extract_compact_scaling_row("sft_full_29486_packed_8b", "Qwen/Qwen3-8B", sft_8b_fp_agg, sft_8b_prot_agg)
+    )
+    if "format_only_rl_control" in prev_b1 and "format_only_rl_control" in prev_b2:
+        scaling_rows.append(
+            extract_compact_scaling_row(
+                "format_only_rl_control_1p7b", "Qwen/Qwen3-1.7B", prev_b1["format_only_rl_control"], prev_b2["format_only_rl_control"]
+            )
+        )
+    scaling_rows.append(
+        extract_compact_scaling_row("format_only_rl_control_8b", "Qwen/Qwen3-8B", fmt_8b_fp_agg, fmt_8b_prot_agg)
+    )
+    if "precondition_discovery_rlvr" in prev_b1 and "precondition_discovery_rlvr" in prev_b2:
+        scaling_rows.append(
+            extract_compact_scaling_row(
+                "pure_math_rlvr_1p7b", "Qwen/Qwen3-1.7B", prev_b1["precondition_discovery_rlvr"], prev_b2["precondition_discovery_rlvr"]
+            )
+        )
+    scaling_rows.append(
+        extract_compact_scaling_row(
+            "bio_formal_anchored_rlvr_8b", "Qwen/Qwen3-8B", rlvr_8b_fp_agg, rlvr_8b_prot_agg
+        )
+    )
+
     summary = {
-        "schema": "labbench-posttrain-precondition-discovery-7838-rlvr-gpu/v1",
+        "schema": "labbench-posttrain-precondition-discovery-7838-rlvr-gpu/v2",
         "environment": {
             "slurm_job_id": os.environ.get("SLURM_JOB_ID", "local"),
-            "slurm_job_name": os.environ.get("SLURM_JOB_NAME", "ag_pd_rlvr"),
+            "slurm_job_name": os.environ.get("SLURM_JOB_NAME", "ag_pd8b"),
             "hostname": os.environ.get("SLURMD_NODENAME", "local"),
             "gpu_name": gpu_name,
             "gpu_total_vram_gb": gpu_mem_gb,
@@ -1123,62 +1535,112 @@ def main() -> None:
             "transformers_offline": os.environ.get("TRANSFORMERS_OFFLINE", "1"),
             "total_elapsed_seconds": total_elapsed,
         },
-        "model": {
-            "base_model": "Qwen/Qwen3-1.7B",
-            "local_snapshot": snapshot_dir,
-            "dtype": "torch.bfloat16",
-            "adapter": "Native PyTorch LoRALinear (zero peft dependency)",
-            "lora_rank": 16,
-            "lora_alpha": 32.0,
-            "wrapped_linear_projections": len(replaced_modules),
-            "trainable_parameters": trainable_params,
-            "total_parameters": total_params,
+        "prior_qwen3_1p7b_run": {
+            "environment": prev_1p7b_summary.get("environment", {}),
+            "model": prev_1p7b_summary.get("model", {}),
+            "stage1_sft_warmstart": prev_1p7b_summary.get("stage1_sft_warmstart", {}),
+        },
+        "models": {
+            "flagship_8b": {
+                "base_model": "Qwen/Qwen3-8B",
+                "local_snapshot": snap_8b,
+                "dtype": "torch.bfloat16",
+                "gradient_checkpointing": True,
+                "adapter": "Native PyTorch LoRALinear (zero peft dependency)",
+                "lora_rank": 16,
+                "lora_alpha": 32.0,
+                "wrapped_linear_projections": len(replaced_modules),
+                "trainable_parameters": trainable_params,
+                "total_parameters": total_params_8b,
+                "base_val_nll": round(base_8b_val_nll, 4),
+            },
+            "scaling_4b": {
+                "base_model": "Qwen/Qwen3-4B",
+                "local_snapshot": snap_4b,
+                "dtype": "torch.bfloat16",
+                "total_parameters": total_params_4b,
+                "base_val_nll": round(base_4b_val_nll, 4),
+            },
+            "edge_1p7b": prev_1p7b_summary.get("model", {"base_model": "Qwen/Qwen3-1.7B"}),
         },
         "corpus_7838_harvest": {
-            "coverage": digest_meta.get("coverage", {}),
-            "integrity_audits": audit_report,
+            "coverage": digest_meta.get("coverage", prev_1p7b_summary.get("corpus_7838_harvest", {}).get("coverage", {})),
+            "integrity_audits": corpus_audit,
+            "joint_corpus_and_benchmarks_split_audit": joint_split_audit,
+            "wetlab_physical_anchor_24_disjointness_audit": anchor_disjoint_audit,
+            "train_split_total_records": len(by_split["train"]),
+            "val_split_total_records": len(by_split["val"]),
+            "test_split_total_records": len(by_split["test"]),
             "heldout_formal_papers_test_count": len(heldout_test_bench),
-            "ood_protein_purification_benchmark_count": len(ood_protein_bench),
+            "wetlab_physical_anchor_calibration_count": len(wetlab_anchors_24),
+            "ood_protein_purification_benchmark_count": len(ood_protein_bench_48),
         },
-        "stage1_sft_warmstart": {
-            "sft_examples_seen": len(sft_stream),
+        "stage1_full_29486_packed_sft_qwen3_8b": {
+            "unique_train_records_seen": pack_stats["unique_train_records_seen"],
+            "unique_train_records_total": pack_stats["unique_train_records_total"],
+            "unique_train_records_coverage_ratio": pack_stats["unique_train_records_coverage_ratio"],
+            "unique_train_errata_records_seen": pack_stats["unique_train_errata_records_seen"],
+            "unique_train_standard_records_seen": pack_stats["unique_train_standard_records_seen"],
+            "unique_train_errata_papers_seen": pack_stats["unique_train_errata_papers_seen"],
+            "unique_train_papers_breakdown": {
+                "total_train_paper_slugs": pack_stats["unique_train_papers_seen"],
+                "errata_only_paper_slugs": pack_stats["unique_train_errata_only_papers_seen"],
+                "standard_control_paper_slugs": pack_stats["unique_train_standard_control_papers_seen"],
+            },
+            "standard_oversample_factor": pack_stats["standard_oversample_factor"],
+            "total_packed_instances": pack_stats["total_packed_instances"],
+            "pack_seq_len": pack_stats["pack_seq_len"],
+            "packed_bins_count": pack_stats["packed_bins_count"],
+            "mean_docs_per_bin": pack_stats["mean_docs_per_bin"],
+            "packing_efficiency_pct": pack_stats["packing_efficiency_pct"],
             "micro_batch_size": args.sft_micro_batch,
             "grad_accum_steps": args.sft_grad_accum,
+            "optimizer_steps": opt_step,
             "learning_rate": args.sft_lr,
-            "tokens_processed": sft_tokens_processed,
-            "tokens_per_second": sft_tok_per_sec,
+            "active_tokens_processed": sft_active_tokens_processed,
+            "padded_tensor_tokens_processed": sft_tensor_tokens_processed,
+            "active_tokens_per_second": sft_tok_per_sec,
             "elapsed_seconds": sft_elapsed,
             "nll_curve": sft_curve,
         },
-        "stage2_rlvr_training": {
-            "algorithm": "Clipped GRPO / CISPO + Reverse-KL Anchor (k3)",
+        "stage2_bio_formal_rlvr_qwen3_8b": {
+            "algorithm": "Bio-Formal Anchored Clipped GRPO / CISPO + Reverse-KL Anchor (k3) + Balanced-F1 Val Selection",
             "seeds": args.seeds,
             "rl_steps_per_seed": args.rl_steps,
             "prompts_per_step": args.rl_prompts_per_step,
             "group_rollouts_G": args.rl_group_size,
             "online_rollouts_per_seed": args.rl_steps * args.rl_prompts_per_step * args.rl_group_size,
+            "formal_papers_prompt_fraction": round(1.0 - args.wetlab_anchor_fraction, 4),
+            "wetlab_physical_anchor_prompt_fraction": round(args.wetlab_anchor_fraction, 4),
             "kl_beta": args.kl_beta,
             "learning_rate": args.rl_lr,
+            "format_only_control_meta": fmt_rl_meta,
             "format_only_control_histories": fmt_rl_histories,
+            "precondition_discovery_rlvr_meta": rlvr_meta,
             "precondition_discovery_rlvr_histories": rlvr_histories,
         },
+        "scaling_table_1p7b_4b_8b": scaling_rows,
         "benchmark_1_heldout_formal_papers_test": {
-            "base_qwen3_1p7b": base_fp_agg,
-            "sft_7838_warmstart": sft_fp_agg,
-            "format_only_rl_control": fmt_fp_agg,
-            "precondition_discovery_rlvr": rlvr_fp_agg,
+            "base_qwen3_8b": base_8b_fp_agg,
+            "sft_full_29486_packed_qwen3_8b": sft_8b_fp_agg,
+            "format_only_rl_control_qwen3_8b": fmt_8b_fp_agg,
+            "bio_formal_precondition_rlvr_qwen3_8b": rlvr_8b_fp_agg,
+            "base_qwen3_4b": base_4b_fp_agg,
+            "qwen3_1p7b_slurm_4583116": prev_b1,
         },
         "benchmark_2_ood_protein_expression_purification_48": {
-            "base_qwen3_1p7b": base_prot_agg,
-            "sft_7838_warmstart": sft_prot_agg,
-            "format_only_rl_control": fmt_prot_agg,
-            "precondition_discovery_rlvr": rlvr_prot_agg,
+            "base_qwen3_8b": base_8b_prot_agg,
+            "sft_full_29486_packed_qwen3_8b": sft_8b_prot_agg,
+            "format_only_rl_control_qwen3_8b": fmt_8b_prot_agg,
+            "bio_formal_precondition_rlvr_qwen3_8b": rlvr_8b_prot_agg,
+            "base_qwen3_4b": base_4b_prot_agg,
+            "qwen3_1p7b_slurm_4583116": prev_b2,
         },
     }
 
     args.output_json.parent.mkdir(parents=True, exist_ok=True)
     args.output_json.write_text(json.dumps(summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    print(f"[COMPLETE] Saved full 3-seed GPU summary to {args.output_json} in {total_elapsed:.1f}s!", flush=True)
+    print(f"[COMPLETE] Saved Flagship Qwen3-8B + 4B + 1.7B scaling summary to {args.output_json} in {total_elapsed:.1f}s!", flush=True)
 
 
 if __name__ == "__main__":

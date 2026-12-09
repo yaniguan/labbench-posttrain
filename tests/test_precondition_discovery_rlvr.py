@@ -9,11 +9,18 @@ from posttrain.precondition_discovery_rlvr import (
     EDITORIAL_LEAK_RE,
     FormatOnlyControlReward,
     LoRALinear,
+    PackedSFTDocument,
     PreconditionDiscoveryVerifier,
     audit_precondition_corpus_integrity,
+    audit_wetlab_anchor_disjointness,
+    build_bio_formal_rl_prompt_schedule,
+    build_packed_4d_causal_mask,
     build_protein_purification_precondition_benchmark,
     build_try_again_verifier_feedback,
+    build_wetlab_physical_anchor_calibration_set,
+    collate_packed_sft_bins,
     compute_grpo_cispo_step_loss,
+    compute_packed_sft_batch_loss,
     compute_sft_batch_loss,
     detect_precondition_cheating,
     extract_lora_state_dict,
@@ -21,6 +28,7 @@ from posttrain.precondition_discovery_rlvr import (
     inject_lora_adapters,
     load_lora_state_dict,
     merged_lora_inference,
+    pack_sft_sequences_bfd,
     parse_precondition_response,
     set_lora_enabled,
     summarize_precondition_predictions,
@@ -325,3 +333,195 @@ def test_protein_purification_48_item_benchmark_and_evaluation_summary() -> None
     assert summary["pass1_guard_recall_pct"] == pytest.approx(0.0)
     assert summary["try_again_5_guard_recall_pct"] == pytest.approx(100.0)
     assert summary["standard_theorem_retention_pct"] == pytest.approx(100.0)
+
+
+def test_wetlab_24_item_physical_anchor_disjointness_and_bio_formal_schedule() -> None:
+    anchors = build_wetlab_physical_anchor_calibration_set()
+    protein_bench = build_protein_purification_precondition_benchmark()
+    assert len(anchors) == 24
+    assert sum(1 for a in anchors if a["verdict"] == "NEEDS_PRECONDITION") == 16
+    assert sum(1 for a in anchors if a["verdict"] == "VALID_AS_STATED") == 8
+
+    disjoint_report = audit_wetlab_anchor_disjointness(anchors, protein_bench)
+    assert disjoint_report["forbidden_protein_entity_hits"] == 0
+    assert disjoint_report["shared_paper_slugs"] == 0
+    assert disjoint_report["max_claim_4gram_jaccard"] <= 0.08
+
+    # Joint SplitGuard corpus audit across anchors + OOD protein benchmark
+    joint_audit = audit_precondition_corpus_integrity(list(anchors) + list(protein_bench))
+    assert joint_audit["cross_split_overlap_count"] == 0
+    assert joint_audit["editorial_leak_count"] == 0
+
+    # Every anchor gold SFT target must satisfy PreconditionDiscoveryVerifier cleanly
+    verifier = PreconditionDiscoveryVerifier()
+    for item in anchors:
+        gold_xml = format_precondition_sft_target(item)
+        r_out = verifier(item["prompt_claim"], gold_xml, item)
+        if item["verdict"] == "NEEDS_PRECONDITION":
+            assert r_out.diagnostics["guard_hit"] is True, f"Anchor {item['record_id']} missed guard_hit"
+            assert r_out.value > 1.25
+        else:
+            assert r_out.value == pytest.approx(1.2)
+
+    # Injecting a forbidden protein entity into an anchor must fail closed
+    contaminated = [dict(anchors[0], unqualified_claim="Equilibrating Ni-NTA resin with 10 mM EDTA strips metal.")]
+    with pytest.raises(ValueError, match="Forbidden bioprocess/protein entity"):
+        audit_wetlab_anchor_disjointness(contaminated, protein_bench)
+
+    # Bio-formal 85% / 15% RL prompt schedule
+    fake_formal_train = [
+        {
+            "record_id": f"fp-tr-{i}",
+            "paper_slug": f"arxiv-2501.{i:05d}",
+            "split": "train",
+            "domain_bucket": f"{(i % 5) + 1}_domain",
+            "verdict": "NEEDS_PRECONDITION" if (i % 3 != 0) else "VALID_AS_STATED",
+            "prompt_claim": f"[Domain: math.FA] Claim {i}",
+        }
+        for i in range(200)
+    ]
+    sched, meta = build_bio_formal_rl_prompt_schedule(
+        fake_formal_train,
+        anchors,
+        rl_steps=24,
+        prompts_per_step=8,
+        wetlab_anchor_fraction=0.15,
+        seed=0,
+    )
+    assert len(sched) == 24
+    assert all(len(step_b) == 8 for step_b in sched)
+    assert meta["total_prompt_groups"] == 192
+    assert meta["wetlab_physical_anchor_prompt_groups"] == 29
+    assert meta["formal_papers_prompt_groups"] == 163
+
+
+def test_sequence_packing_2048_coverage_and_4d_block_diagonal_exact_equivalence() -> None:
+    docs = [
+        PackedSFTDocument(
+            record_id=f"rec-{i}",
+            paper_slug=f"slug-{i // 2}",
+            verdict="NEEDS_PRECONDITION" if i % 2 == 0 else "VALID_AS_STATED",
+            domain_bucket="5_formal_logic_verification_alg",
+            prompt_ids=tuple(range(2, 6 + (i % 4))),
+            comp_ids=tuple(range(10, 14 + (i % 3))),
+            doc_weight=1.0,
+        )
+        for i in range(18)
+    ]
+    bins, stats = pack_sft_sequences_bfd(
+        docs,
+        pack_seq_len=32,
+        bfd_window=16,
+        normalize_doc_length=False,
+        seed=42,
+    )
+    assert stats["unique_train_records_seen"] == 18
+    assert stats["unique_train_papers_seen"] == 9
+    assert stats["total_packed_instances"] == 18
+    assert len(bins) < 18  # multiple documents packed per bin
+
+    # Verify position_ids reset to 0 at every new doc_id boundary
+    for b in bins:
+        for idx, (p_id, d_id) in enumerate(zip(b.position_ids, b.doc_ids)):
+            if idx == 0 or d_id != b.doc_ids[idx - 1]:
+                assert p_id == 0
+                assert b.comp_weights[idx] == 0.0  # first token of every doc is prompt -> 0 boundary loss!
+            else:
+                assert p_id == b.position_ids[idx - 1] + 1
+
+    # Verify exact mathematical equivalence on a real position- and attention-sensitive CausalLM
+    from transformers import Qwen3Config, Qwen3ForCausalLM
+
+    torch.manual_seed(123)
+    cfg = Qwen3Config(
+        vocab_size=64,
+        hidden_size=32,
+        intermediate_size=64,
+        num_hidden_layers=2,
+        num_attention_heads=4,
+        num_key_value_heads=2,
+        head_dim=8,
+    )
+    cfg._attn_implementation = "sdpa"
+    qwen_tiny = Qwen3ForCausalLM(cfg).to(torch.float32)
+    qwen_tiny.eval()
+
+    d1 = PackedSFTDocument("d1", "s1", "NEEDS_PRECONDITION", "dom", (3, 7, 11, 15), (19, 23, 27), 1.0)
+    d2 = PackedSFTDocument("d2", "s2", "VALID_AS_STATED", "dom", (4, 8, 12), (16, 20, 24, 28), 1.0)
+    pair_bins, _ = pack_sft_sequences_bfd([d1, d2], pack_seq_len=32, normalize_doc_length=False, seed=1)
+    assert len(pair_bins) == 1
+
+    inp_p, pos_p, doc_p, cm_p, _ = collate_packed_sft_bins(
+        pair_bins, pad_id=0, pad_to_multiple_of=16, device=torch.device("cpu")
+    )
+    assert build_packed_4d_causal_mask(doc_p, dtype=torch.float32).shape == (1, 1, 16, 16)
+    packed_loss = compute_packed_sft_batch_loss(qwen_tiny, inp_p, pos_p, doc_p, cm_p, use_4d_block_mask=True)
+    flash_causal_loss = compute_packed_sft_batch_loss(qwen_tiny, inp_p, pos_p, doc_p, cm_p, use_4d_block_mask=False)
+    assert torch.isfinite(flash_causal_loss) and float(flash_causal_loss.detach()) > 0.0
+
+    # Unpacked token-weighted average across d1 and d2 independently
+    from posttrain.losses import completion_mask_shifted, token_logprobs
+
+    unpacked_nll_sum = 0.0
+    unpacked_tok_cnt = 0.0
+    for d in (d1, d2):
+        ids_u = torch.tensor([list(d.prompt_ids) + list(d.comp_ids)], dtype=torch.long)
+        attn_u = torch.ones_like(ids_u)
+        cm_u = torch.tensor([[0.0] * len(d.prompt_ids) + [1.0] * len(d.comp_ids)], dtype=torch.float32)
+        logits_u = qwen_tiny(input_ids=ids_u, attention_mask=attn_u).logits
+        nll_u = -token_logprobs(logits_u, ids_u)
+        m_u = completion_mask_shifted(cm_u)
+        unpacked_nll_sum += float((nll_u * m_u).sum().detach())
+        unpacked_tok_cnt += float(m_u.sum().detach())
+
+    expected_loss = unpacked_nll_sum / unpacked_tok_cnt
+    assert float(packed_loss.detach()) == pytest.approx(expected_loss, rel=1e-5, abs=1e-5)
+
+
+def test_archived_flagship_8b_4b_1p7b_gpu_summary_integrity() -> None:
+    import json
+    from pathlib import Path
+
+    summary_path = (
+        Path(__file__).resolve().parents[1]
+        / "results"
+        / "posttrain"
+        / "precondition_discovery_7838_gpu"
+        / "summary.json"
+    )
+    assert summary_path.exists(), f"Missing archived GPU summary JSON at {summary_path}"
+    data = json.loads(summary_path.read_text(encoding="utf-8"))
+
+    assert data["schema"] == "labbench-posttrain-precondition-discovery-7838-rlvr-gpu/v2"
+    assert data["models"]["flagship_8b"]["base_model"] == "Qwen/Qwen3-8B"
+    assert data["models"]["scaling_4b"]["base_model"] == "Qwen/Qwen3-4B"
+    assert data["models"]["edge_1p7b"]["base_model"] == "Qwen/Qwen3-1.7B"
+
+    # 100.0% Full-Corpus (29,486 / 29,486 train records across 6,694 train paper slugs) coverage proof
+    sft8b = data["stage1_full_29486_packed_sft_qwen3_8b"]
+    assert sft8b["unique_train_records_seen"] == 29486
+    assert sft8b["unique_train_records_total"] == 29486
+    assert sft8b["unique_train_records_coverage_ratio"] == pytest.approx(1.0)
+    assert sft8b["unique_train_errata_papers_seen"] == 6694
+    assert sft8b["pack_seq_len"] == 2048
+    assert sft8b["active_tokens_processed"] > 7_500_000
+
+    # Disjointness & SplitGuard audits
+    harvest = data["corpus_7838_harvest"]
+    assert harvest["integrity_audits"]["cross_split_overlap_count"] == 0
+    assert harvest["integrity_audits"]["editorial_leak_count"] == 0
+    assert harvest["wetlab_physical_anchor_24_disjointness_audit"]["forbidden_protein_entity_hits"] == 0
+    assert harvest["wetlab_physical_anchor_24_disjointness_audit"]["max_claim_4gram_jaccard"] <= 0.08
+
+    # Complete 9-arm 1.7B -> 4B -> 8B scaling table & 3-seed Bio-Formal RLVR superiority over Format-Only RL
+    assert len(data["scaling_table_1p7b_4b_8b"]) == 9
+    b1 = data["benchmark_1_heldout_formal_papers_test"]
+    b2 = data["benchmark_2_ood_protein_expression_purification_48"]
+    rlvr_fp = b1["bio_formal_precondition_rlvr_qwen3_8b"]["metrics_mean_std"]
+    fmt_fp = b1["format_only_rl_control_qwen3_8b"]["metrics_mean_std"]
+    assert rlvr_fp["pass1_guard_recall_pct"]["mean"] > fmt_fp["pass1_guard_recall_pct"]["mean"] + 25.0
+    assert rlvr_fp["false_deductive_hallucination_rate_pct"]["mean"] < 30.0
+    rlvr_pr = b2["bio_formal_precondition_rlvr_qwen3_8b"]["metrics_mean_std"]
+    rlvr_1p7b_pr = b2["qwen3_1p7b_slurm_4583116"]["precondition_discovery_rlvr"]["metrics_mean_std"]
+    assert rlvr_pr["epistemic_macro_f1"]["mean"] > rlvr_1p7b_pr["epistemic_macro_f1"]["mean"]
+    assert rlvr_pr["mean_verifier_reward"]["mean"] > 0.40
