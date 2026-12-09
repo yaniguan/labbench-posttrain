@@ -57,3 +57,9 @@ All `eval_only=True` entries raise `SplitLeakageError` if invoked by `OpenScienc
 | `supergpqa` | [`m-a-p/SuperGPQA`](https://huggingface.co/datasets/m-a-p/SuperGPQA) (`arXiv:2502.14739`, 2025) | `ODC-By-1.0` | **Do not train (`eval_only=True`).** Open Data Commons Attribution (`odc-by`); filtered to Chemistry/Biology/Materials disciplines and stamped with `supergpqa:eval_only:` canary. |
 | `ether0_benchmark` | [`futurehouse/ether0-benchmark`](https://huggingface.co/datasets/futurehouse/ether0-benchmark) (`arXiv:2506.17238`, FutureHouse 2025) | `CC-BY-4.0` | **Do not train (`eval_only=True`).** 325-item verifiable SMILES RLVR test set; stamped with `ether0-benchmark:eval_only:` canary. |
 | `bixbench` | [`futurehouse/BixBench`](https://huggingface.co/datasets/futurehouse/BixBench) (`arXiv:2503.00096`, FutureHouse 2025) | `Apache-2.0` | **Do not train (`eval_only=True`).** Carries upstream canary prefix `bixbench:5c36:` scanned by `normalize_and_scan_canary`. |
+
+## Lean proof tasks (`data/lean_papers/`, built locally, not committed)
+
+| source | license | notes |
+|---|---|---|
+| [google-deepmind/formal-papers-*](https://github.com/google-deepmind/formal-papers) | Apache-2.0 (formalizations) | Built by `scripts/build_lean_papers_data.py`; gitignored. Source papers are permissively licensed (CC BY, CC0, ...); each row keeps `source_license`, `arxiv` and `title` from the work's `formalization.yaml`. Keep the Apache-2.0 notice and those fields if you redistribute rows. See `docs/LEAN_PROOF_ENV.md`. |
