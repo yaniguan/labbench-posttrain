@@ -36,9 +36,7 @@
       }
     ],
     "cuda_runtime_version": "12.8",
-    "torch_version": "2.11.0+cu128",
-    "slurm_job_id": "3858309",
-    "slurm_nodelist": "g19"
+    "torch_version": "2.11.0+cu128"
   },
   "scratch_dir": "/u/scratch/y/yaniguan/autolab_gpu/labrl_runs/checkpoints/scientist",
   "jobs": [
@@ -483,8 +481,7 @@
           "gpu_mem_peak_gb": 17.718,
           "gpu_name": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
           "torch": "2.11.0+cu128",
-          "cuda": "12.8",
-          "host": "g34"
+          "cuda": "12.8"
         }
       },
       "artifact_receipts": [
@@ -526,8 +523,7 @@
           "gpu_mem_peak_gb": 17.648,
           "gpu_name": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
           "torch": "2.11.0+cu128",
-          "cuda": "12.8",
-          "host": "g34"
+          "cuda": "12.8"
         }
       },
       "artifact_receipts": [
@@ -582,8 +578,7 @@
           "gpu_mem_peak_gb": 6.472,
           "gpu_name": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
           "torch": "2.11.0+cu128",
-          "cuda": "12.8",
-          "host": "g34"
+          "cuda": "12.8"
         }
       },
       "artifact_receipts": [
@@ -626,8 +621,7 @@
           "gpu_mem_peak_gb": 17.996,
           "gpu_name": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
           "torch": "2.11.0+cu128",
-          "cuda": "12.8",
-          "host": "g34"
+          "cuda": "12.8"
         }
       },
       "artifact_receipts": [

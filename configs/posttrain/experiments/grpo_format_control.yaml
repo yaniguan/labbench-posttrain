@@ -1,5 +1,5 @@
 # Experiment Arm 4 (#18): Spurious-reward control — GRPO with format-only reward ([ANSWER_START]...[ANSWER_END]), KL anchor on.
-# Hoffman2 GPU results: COMPLETED on 1x NVIDIA RTX PRO 6000 Blackwell Server Edition (94.97 GiB); see results/posttrain/exp18_summary.md.
+# GPU results: COMPLETED on 1x NVIDIA RTX PRO 6000 Blackwell Server Edition (94.97 GiB); see results/posttrain/exp18_summary.md.
 arm: grpo_format_control
 method: grpo
 advantage_mode: grpo

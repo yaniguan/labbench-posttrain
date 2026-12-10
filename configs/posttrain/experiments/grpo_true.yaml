@@ -1,5 +1,5 @@
 # Experiment Arm 1 (#18): GRPO with verified v3 true rewards on BioProBench PQA + ORD + ERR.
-# Hoffman2 GPU results: COMPLETED on 1x NVIDIA RTX PRO 6000 Blackwell Server Edition (94.97 GiB); see results/posttrain/exp18_summary.md.
+# GPU results: COMPLETED on 1x NVIDIA RTX PRO 6000 Blackwell Server Edition (94.97 GiB); see results/posttrain/exp18_summary.md.
 arm: grpo_true
 method: grpo
 advantage_mode: gdpo

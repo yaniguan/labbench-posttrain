@@ -1552,8 +1552,6 @@
       }
     ],
     "cuda_runtime_version": "12.8",
-    "torch_version": "2.11.0+cu128",
-    "slurm_job_id": "3471606",
-    "slurm_nodelist": "g19"
+    "torch_version": "2.11.0+cu128"
   }
 }

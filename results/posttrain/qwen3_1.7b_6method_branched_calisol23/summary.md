@@ -1,6 +1,6 @@
 # 6-Method Branched Post-Training GPU Benchmark — `calisol23` (`Qwen/Qwen3-1.7B`)
 
-- **Hardware**: `NVIDIA L40S` (`44.39 GiB` VRAM, CUDA `12.8`, PyTorch `2.11.0+cu128`, Slurm `g19` job `3439649`)
+- **Hardware**: `NVIDIA L40S` (`44.39 GiB` VRAM, CUDA `12.8`, PyTorch `2.11.0+cu128`)
 - **Seeds**: `[0, 1, 2]` | **Handoff Invariant**: All 5 downstream branches (`dpo`, `mpo`, `tropd`, `ppo`, `grpo`) fork from the identical per-seed frozen `SFT` checkpoint (`branch_from_sft=True`).
 
 | Method | `calisol_design` Test (`mean +/- std`) | `calisol_predict` Test (`mean +/- std`) | Macro Test (`mean +/- std`) | Mean KL to Frozen SFT |

@@ -49,73 +49,49 @@
   "hardware_by_seed": {
     "0": {
       "primary_gpu": "NVIDIA A100-SXM4-40GB",
-      "primary_vram_gib": 39.49,
-      "slurm_nodelist": "g15",
-      "slurm_job_id": "3464755"
+      "primary_vram_gib": 39.49
     },
     "1": {
       "primary_gpu": "NVIDIA RTX A6000",
-      "primary_vram_gib": 47.4,
-      "slurm_nodelist": "g14",
-      "slurm_job_id": "3464756"
+      "primary_vram_gib": 47.4
     },
     "2": {
       "primary_gpu": "NVIDIA RTX A6000",
-      "primary_vram_gib": 47.4,
-      "slurm_nodelist": "g14",
-      "slurm_job_id": "3464757"
+      "primary_vram_gib": 47.4
     }
   },
   "hardware_by_suite_and_seed": {
     "suite1_bioprobench_sft": {
       "0": {
-        "gpu": "NVIDIA A100-SXM4-40GB",
-        "node": "g15",
-        "job_id": "3464755"
+        "gpu": "NVIDIA A100-SXM4-40GB"
       },
       "1": {
-        "gpu": "NVIDIA RTX A6000",
-        "node": "g14",
-        "job_id": "3464756"
+        "gpu": "NVIDIA RTX A6000"
       },
       "2": {
-        "gpu": "NVIDIA RTX A6000",
-        "node": "g14",
-        "job_id": "3464757"
+        "gpu": "NVIDIA RTX A6000"
       }
     },
     "suite2_operator_sft": {
       "0": {
-        "gpu": "NVIDIA L40S",
-        "node": "g19",
-        "job_id": "3464991"
+        "gpu": "NVIDIA L40S"
       },
       "1": {
-        "gpu": "NVIDIA L40S",
-        "node": "g19",
-        "job_id": "3469869"
+        "gpu": "NVIDIA L40S"
       },
       "2": {
-        "gpu": "NVIDIA L40S",
-        "node": "g19",
-        "job_id": "3466301"
+        "gpu": "NVIDIA L40S"
       }
     },
     "suite2_bioprobench_dpo": {
       "0": {
-        "gpu": "NVIDIA L40S",
-        "node": "g19",
-        "job_id": "3471606"
+        "gpu": "NVIDIA L40S"
       },
       "1": {
-        "gpu": "NVIDIA H200",
-        "node": "g32",
-        "job_id": "3471605"
+        "gpu": "NVIDIA H200"
       },
       "2": {
-        "gpu": "NVIDIA L40S",
-        "node": "g19",
-        "job_id": "3471606"
+        "gpu": "NVIDIA L40S"
       }
     }
   },

@@ -2,7 +2,7 @@
   "arm": "gspo_true",
   "seed": 1,
   "model_name": "Qwen/Qwen3-1.7B",
-  "execution_tier": "hoffman2_gpu_bf16",
+  "execution_tier": "cluster_gpu_bf16",
   "gpu_results": "COMPLETED",
   "reward_mode": "true",
   "advantage_mode": "gspo",
@@ -498,9 +498,7 @@
       }
     ],
     "cuda_runtime_version": "12.8",
-    "torch_version": "2.11.0+cu128",
-    "slurm_job_id": "3404255",
-    "slurm_nodelist": "g34"
+    "torch_version": "2.11.0+cu128"
   },
   "timing_sec": {
     "train": 346.58,
@@ -618,10 +616,9 @@
       "httpx": "0.29.0",
       "pyyaml": "6.0.4"
     },
-    "execution_tier": "hoffman2_gpu_bf16",
+    "execution_tier": "cluster_gpu_bf16",
     "gpu_results": "COMPLETED",
     "primary_gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
-    "gpu_count": 1,
-    "slurm_job_id": "3404255"
+    "gpu_count": 1
   }
 }

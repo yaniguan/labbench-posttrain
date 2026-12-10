@@ -378,7 +378,7 @@ def _run_gpu_seed(
         "arm": arm_cfg["arm"],
         "seed": int(seed),
         "model_name": model_name,
-        "execution_tier": "hoffman2_gpu_bf16",
+        "execution_tier": "cluster_gpu_bf16",
         "gpu_results": "COMPLETED",
         "reward_mode": arm_cfg["reward_mode"],
         "advantage_mode": adv_mode,
@@ -426,11 +426,10 @@ def _run_gpu_seed(
                 "eval_temperature": 0.0,
             },
             extra={
-                "execution_tier": "hoffman2_gpu_bf16",
+                "execution_tier": "cluster_gpu_bf16",
                 "gpu_results": "COMPLETED",
                 "primary_gpu": hw_info["primary_gpu"],
                 "gpu_count": hw_info["gpu_count"],
-                "slurm_job_id": hw_info["slurm_job_id"],
             },
         ),
     }
@@ -608,7 +607,7 @@ def render_summary_markdown(summary: dict[str, Any]) -> str:
         hw = summary["hardware"]
         lines.append(
             f"- Hardware: `{hw.get('gpu_count', 1)}x {hw.get('primary_gpu', 'GPU')}` "
-            f"(`{hw.get('primary_vram_gib', 0)} GiB`, node `{hw.get('slurm_nodelist')}`, job `{hw.get('slurm_job_id')}`)"
+            f"(`{hw.get('primary_vram_gib', 0)} GiB`)"
         )
     if summary.get("base_model_eval"):
         be = summary["base_model_eval"]

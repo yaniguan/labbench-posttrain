@@ -1,5 +1,5 @@
 # Experiment Arm 2 (#18): GSPO (sequence-level geometric-mean importance ratios) with verified v3 true rewards.
-# Hoffman2 GPU results: COMPLETED on 1x NVIDIA RTX PRO 6000 Blackwell Server Edition (94.97 GiB); see results/posttrain/exp18_summary.md.
+# GPU results: COMPLETED on 1x NVIDIA RTX PRO 6000 Blackwell Server Edition (94.97 GiB); see results/posttrain/exp18_summary.md.
 arm: gspo_true
 method: grpo
 advantage_mode: gspo

@@ -10,7 +10,6 @@ Provides deterministic, zero-leakage evaluation across:
 """
 from __future__ import annotations
 
-import os
 import re
 import statistics as st
 from pathlib import Path
@@ -68,7 +67,7 @@ def adapt_completion_for_chat_mode(completion: str, *, enable_thinking: bool) ->
 
 
 def collect_gpu_hardware_info() -> dict[str, Any]:
-    """Record exact CUDA / Hoffman2 Slurm GPU hardware provenance."""
+    """Record exact CUDA GPU hardware provenance (no host, scheduler or job identifiers)."""
     cuda_ok = bool(torch.cuda.is_available())
     n_gpus = int(torch.cuda.device_count()) if cuda_ok else 0
     devices: list[dict[str, Any]] = []
@@ -90,8 +89,6 @@ def collect_gpu_hardware_info() -> dict[str, Any]:
         "devices": devices,
         "cuda_runtime_version": torch.version.cuda,
         "torch_version": torch.__version__,
-        "slurm_job_id": os.environ.get("SLURM_JOB_ID"),
-        "slurm_nodelist": os.environ.get("SLURM_NODELIST") or os.environ.get("SLURMD_NODENAME"),
     }
 
 

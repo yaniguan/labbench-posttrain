@@ -1,5 +1,5 @@
 {
-  "status": "hoffman2_gpu_bf16",
+  "status": "cluster_gpu_bf16",
   "gpu_results": "COMPLETED",
   "model_name": "Qwen/Qwen3-1.7B",
   "best_control_mean": 0.234888,
@@ -123,13 +123,11 @@
       }
     ],
     "cuda_runtime_version": "12.8",
-    "torch_version": "2.11.0+cu128",
-    "slurm_job_id": "3404255",
-    "slurm_nodelist": "g34"
+    "torch_version": "2.11.0+cu128"
   },
   "arms": {
     "grpo_true": {
-      "status": "hoffman2_gpu_bf16",
+      "status": "cluster_gpu_bf16",
       "gpu_results": "COMPLETED",
       "reward_mode": "true",
       "advantage_mode": "gdpo",
@@ -161,7 +159,7 @@
       "transfer_gap_to_best_control": 0.001122
     },
     "gspo_true": {
-      "status": "hoffman2_gpu_bf16",
+      "status": "cluster_gpu_bf16",
       "gpu_results": "COMPLETED",
       "reward_mode": "true",
       "advantage_mode": "gspo",
@@ -193,7 +191,7 @@
       "transfer_gap_to_best_control": -0.002385
     },
     "grpo_random_control": {
-      "status": "hoffman2_gpu_bf16",
+      "status": "cluster_gpu_bf16",
       "gpu_results": "COMPLETED",
       "reward_mode": "random",
       "advantage_mode": "grpo",
@@ -225,7 +223,7 @@
       "transfer_gap_to_best_control": -0.025954
     },
     "grpo_format_control": {
-      "status": "hoffman2_gpu_bf16",
+      "status": "cluster_gpu_bf16",
       "gpu_results": "COMPLETED",
       "reward_mode": "format",
       "advantage_mode": "grpo",
@@ -275,7 +273,7 @@
       "httpx": "0.29.0",
       "pyyaml": "6.0.4"
     },
-    "execution_tier": "hoffman2_gpu_bf16",
+    "execution_tier": "cluster_gpu_bf16",
     "gpu_results": "COMPLETED",
     "primary_gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition"
   }

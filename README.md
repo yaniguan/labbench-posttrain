@@ -8,7 +8,7 @@ A small lab post-training project with two tracks, plus a protocol-reasoning eva
 
 > **Auto-Lab Ecosystem**: Layer `L3 · Post-Training RLVR, Error Twins & GPU Throughput` in [auto-lab](https://github.com/yaniguan/auto-lab) · [Project Studio](https://yaniguan.github.io/auto-lab/)
 
-**GPU results (`results/posttrain/`): COMPLETED for controlled `posttrain/` & `labrl` baselines on UCLA Hoffman2 (`1x NVIDIA RTX PRO 6000 Blackwell Server Edition`, `94.97 GiB` VRAM, BF16 + LoRA):** 3-seed `Qwen/Qwen3-1.7B` `GRPO` vs `GSPO` + random/format controls (`#18`) and 3-seed `Qwen/Qwen3-8B` sequential `SFT -> MPO -> GDPO` on `CALiSol-23` and `BioProBench` + zero-shot `LAB-Bench` transfer (`#49`; see [Post-training GPU results](results/posttrain/README.md)). Scientist/Operator Colab notebooks and 8-GPU Ray/vLLM NeMo-RL cluster jobs remain unexecuted; CPU smoke checks verify code execution only.
+**GPU results (`results/posttrain/`): COMPLETED for controlled `posttrain/` & `labrl` baselines on a university GPU cluster (`1x NVIDIA RTX PRO 6000 Blackwell Server Edition`, `94.97 GiB` VRAM, BF16 + LoRA):** 3-seed `Qwen/Qwen3-1.7B` `GRPO` vs `GSPO` + random/format controls (`#18`) and 3-seed `Qwen/Qwen3-8B` sequential `SFT -> MPO -> GDPO` on `CALiSol-23` and `BioProBench` + zero-shot `LAB-Bench` transfer (`#49`; see [Post-training GPU results](results/posttrain/README.md)). Scientist/Operator Colab notebooks and 8-GPU Ray/vLLM NeMo-RL cluster jobs remain unexecuted; CPU smoke checks verify code execution only.
 
 See [the design mapped to code](docs/DESIGN.md), [architecture and history](docs/ARCHITECTURE_AND_HISTORY.md), [dataset overview](docs/dataset_overview.md), [benchmark map](docs/benchmark_map.md), [assay quality](docs/assay_quality.md), and [CPU smoke results](docs/smoke_results.md). Each design component is marked built, partial or TODO.
 
@@ -34,7 +34,7 @@ End-to-end **SFT-to-RLVR (Reinforcement Learning with Verifiable Rewards)** post
 ### Training
 - **Algorithms**: Completion-masked `SFT` $\rightarrow$ offline `DPO` / `ORPO` / hybrid `MPO` (`DPO + BCO + SFT` with EMA `reward_shift`) / `KD` & online multi-teacher `TROPD` $\rightarrow$ online `PPO` (`VAPO` length-adaptive $\lambda$ + positive NLL) and `GRPO` (`GDPO` per-channel standardization, `DAPO` clip-higher & dynamic resampling, `GSPO` sequence ratios, `CISPO`, `TIS`/`ICE-POP`).
 - **Execution Status**:
-  - **Hoffman2 Real GPU Post-Training (`results/posttrain/README.md`, `1x NVIDIA RTX PRO 6000 Blackwell Server Edition`, `94.97 GiB` VRAM, BF16 + PEFT LoRA `r=16, alpha=32`)**:
+  - **Real GPU Post-Training (`results/posttrain/README.md`, `1x NVIDIA RTX PRO 6000 Blackwell Server Edition`, `94.97 GiB` VRAM, BF16 + PEFT LoRA `r=16, alpha=32`)**:
     - **`#18` (`Qwen/Qwen3-1.7B` 3-Seed GRPO vs GSPO + Spurious-Reward Controls, `12` runs)**: Pre-RL Base `0.2135` `BioProBench` macro -> `grpo_true` `0.2247 +/- 0.0087` (`KL = 0.0414`), `gspo_true` `0.2317 +/- 0.0059` (`KL = 0.1695`), `grpo_random_control` `0.1900 +/- 0.0269` (`-0.0235` below Base — no spurious random-reward boost), and `grpo_format_control` `0.2349 +/- 0.0027` (`gap_to_best_control = -0.0032` for `gspo_true`, showing cold-start RL without SFT is dominated by `[ANSWER_START]` tag compliance on macro while `grpo_true`/`gspo_true` lift `ORD` `0.1134 -> 0.1480/0.1468`).
     - **`#49` (`Qwen/Qwen3-8B` 3-Seed Sequential `SFT -> MPO -> GDPO`, verified `MPO <- SFT`, `GDPO <- MPO`, frozen `k3` KL anchor at `SFT`)**: On `BioProBench` (`v3` test), `0.4082` Base -> `0.4602 +/- 0.0089` `SFT` -> `0.4656 +/- 0.0108` `MPO` -> **`0.4786 +/- 0.0071` `GDPO`** (`KL = 0.0509`) with zero-shot `LAB-Bench` transfer **`0.3455 +/- 0.0063`** (`ProtocolQA 0.3981` vs `0.332` longest-option shortcut, `CloningScenarios 0.2929`). On zero-DOI `CALiSol-23`, macro `0.1943` Base -> `0.1254` `SFT` -> `0.1692` `MPO` -> **`0.2248 +/- 0.0202` `GDPO`** (`calisol_design` `0.0860 +/- 0.0001` vs `best_constant_train` `0.0699` and `nearest_train_record` `0.0860`; `calisol_predict` **`0.3637 +/- 0.0403`** vs Base `0.2992` and `constant k=5.0, sigma=2.0` `0.3564`).
   - **CPU Smoke, OpenRouter Eval & Unexecuted Profiles**: `15/15` Scientist/Operator CPU smoke jobs, `posttrain`/`labrl` pytest suites, and `LabPostTrainLean` 300-case parity checks pass locally; `results/protocol_reasoning/` stores completed OpenRouter LAB-Bench summaries (`Haiku 5.5`, `GPT 6 Luna`, `GLM 5.3 flash`). Scientist/Operator A100 Colab notebooks and 8-GPU Ray/vLLM `node_8xa100_colocated` NeMo-RL cluster jobs remain unexecuted (`check_rl_fork_contract.py` validates fork contracts on CPU).
@@ -64,7 +64,7 @@ labbench-posttrain/
 ├── notebooks/                     # Pending A100 Colab notebooks (Scientist, Operator, Post-training)
 ├── operator/                      # Behavior cloning, state-delta world model & 3D constraint checker
 ├── posttrain/                     # Standalone PyTorch SFT, DPO, MPO, TROPD, PPO, GRPO, KL & anti-hack suite
-├── results/                       # Hoffman2 GPU post-training (#18, #49) & LAB-Bench eval summaries
+├── results/                       # GPU post-training (#18, #49) & LAB-Bench eval summaries
 ├── scientist/                     # Multimodal encoders, InfoNCE alignment, soft-token projector & KD
 ├── scripts/                       # Dataset ingesters, split builders, TRL trainers, smoke & CALiSol runners
 ├── src/
@@ -155,7 +155,7 @@ python -m posttrain.ppo --smoke
 python -m posttrain.grpo --smoke
 ```
 
-Smoke uses a tiny random model on CPU. Real BF16 + LoRA GPU runs on UCLA Hoffman2 (`1x NVIDIA RTX PRO 6000 Blackwell Server Edition`, `94.97 GiB` VRAM) are archived in [`results/posttrain/README.md`](results/posttrain/README.md) and reproduced via `python scripts/run_grpo_vs_gspo_3seeds.py --gpu` (`#18`, `Qwen/Qwen3-1.7B`) and `python scripts/posttrain/run_qwen3_8b_sequential_3seeds.py` (`#49`, `Qwen/Qwen3-8B` sequential `SFT -> MPO -> GDPO`). Additional Colab sweep templates in `scripts/colab/posttrain_colab.py` and `notebooks/colab_posttrain.ipynb` remain optional/unexecuted. LAB-Bench stays evaluation only. BioProBench is CC BY-NC 4.0.
+Smoke uses a tiny random model on CPU. Real BF16 + LoRA GPU runs on a university GPU cluster (`1x NVIDIA RTX PRO 6000 Blackwell Server Edition`, `94.97 GiB` VRAM) are archived in [`results/posttrain/README.md`](results/posttrain/README.md) and reproduced via `python scripts/run_grpo_vs_gspo_3seeds.py --gpu` (`#18`, `Qwen/Qwen3-1.7B`) and `python scripts/posttrain/run_qwen3_8b_sequential_3seeds.py` (`#49`, `Qwen/Qwen3-8B` sequential `SFT -> MPO -> GDPO`). Additional Colab sweep templates in `scripts/colab/posttrain_colab.py` and `notebooks/colab_posttrain.ipynb` remain optional/unexecuted. LAB-Bench stays evaluation only. BioProBench is CC BY-NC 4.0.
 
 ### Protocol density, interleaved trajectories and `cu_seqlens` packing
 
@@ -176,7 +176,7 @@ All training entry points accept `[config.yaml] --smoke` and optional `key=value
 
 GRPO smoke rewards and losses can be zero because a random model does not emit valid structured answers. This is reported directly. Per-step profiles are under each run's `profile/` directory; losses are in metrics files and plain-loop step logs.
 
-For Scientist and Operator multimodal/embodied Colab jobs, use [Scientist Colab](notebooks/colab_scientist.ipynb) or [Operator Colab](notebooks/colab_operator.ipynb). Unpack the current workspace snapshot including `data/v0` at `/content/labbench-posttrain`; exclude `.git`, `.venv`, `outputs` and `data/raw`. The notebooks enforce an A100, run the full configs, save adapters/metrics/profiles locally, and evaluate the SFT adapter. Those two Scientist/Operator Colab notebooks have not been run on GPU (see [`results/posttrain/README.md`](results/posttrain/README.md) for the completed Hoffman2 `Qwen3-1.7B` and `Qwen3-8B` RLVR/sequential GPU runs).
+For Scientist and Operator multimodal/embodied Colab jobs, use [Scientist Colab](notebooks/colab_scientist.ipynb) or [Operator Colab](notebooks/colab_operator.ipynb). Unpack the current workspace snapshot including `data/v0` at `/content/labbench-posttrain`; exclude `.git`, `.venv`, `outputs` and `data/raw`. The notebooks enforce an A100, run the full configs, save adapters/metrics/profiles locally, and evaluate the SFT adapter. Those two Scientist/Operator Colab notebooks have not been run on GPU (see [`results/posttrain/README.md`](results/posttrain/README.md) for the completed `Qwen3-1.7B` and `Qwen3-8B` RLVR/sequential GPU runs).
 
 ## Data from real files
 

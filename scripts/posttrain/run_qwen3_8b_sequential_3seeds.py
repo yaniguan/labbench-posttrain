@@ -400,8 +400,8 @@ def run_single_corpus_3seeds(
             "hacking_checks": hacking_report,
             "hardware": hw_info,
             "hardware_recipe_note": (
-                f"Executed on Hoffman2 {hw_info['gpu_count']}x {hw_info['primary_gpu']} ({hw_info['primary_vram_gib']} GiB VRAM) "
-                "using TorchLocalEngine BF16 + LoRA (r=16, alpha=32) + gradient checkpointing under pi_shared24 4-GPU user cap, "
+                f"Executed on {hw_info['gpu_count']}x {hw_info['primary_gpu']} ({hw_info['primary_vram_gib']} GiB VRAM) "
+                "using TorchLocalEngine BF16 + LoRA (r=16, alpha=32) + gradient checkpointing under a 4-GPU per-user cap, "
                 "rather than the 8xA100 Ray/vLLM node_8xa100_colocated cluster profile."
                 if not smoke
                 else "CPU tiny smoke check (GPU results: PENDING)."
@@ -423,7 +423,6 @@ def run_single_corpus_3seeds(
                     "gpu_results": "PENDING" if smoke else "COMPLETED",
                     "primary_gpu": hw_info["primary_gpu"],
                     "gpu_count": hw_info["gpu_count"],
-                    "slurm_job_id": hw_info["slurm_job_id"],
                 },
             ),
         }
@@ -535,7 +534,7 @@ def _summarize_corpus_3seeds(
         "corpus": corpus_name,
         "model_name": model_name,
         "pipeline": "SFT -> MPO -> GDPO (sequential, branch_from_sft=False)",
-        "status": "cpu_tiny_smoke" if smoke else "hoffman2_gpu_bf16",
+        "status": "cpu_tiny_smoke" if smoke else "cluster_gpu_bf16",
         "gpu_results": "PENDING" if smoke else "COMPLETED",
         "seeds": [int(r["seed"]) for r in seed_reports],
         "split_signature": seed_reports[0]["split_signature"] if seed_reports else None,
