@@ -1,0 +1,773 @@
+{
+  "schema_version": "autolab-compute-aware-try-again/v1",
+  "total_wall_seconds": 281.928,
+  "hardware_provenance": {
+    "utc_timestamp": "2026-12-05T08:44:49+00:00",
+    "platform": "Linux-5.14.0-687.66.1.el9_8.x86_64-x86_64-with-glibc2.34",
+    "python_version": "3.11.18",
+    "torch_version": "2.11.0+cu128",
+    "cuda_version": "12.8",
+    "device_type": "cpu",
+    "gpu_name": null,
+    "gpu_total_vram_gib": 0.0
+  },
+  "hybrid_1m_single_gpu_serving": {
+    "analytical_qwen4_35b_a3b_scaling": [
+      {
+        "model_name": "Qwen4-35B-A3B-Hybrid-1M",
+        "seq_len": 4096,
+        "batch_size": 1,
+        "num_deltanet_layers": 48,
+        "num_qsa_layers": 16,
+        "w4a8_gpu_weights_gib": 15.3377,
+        "ple_host_mmap_gib": 8.0094,
+        "deltanet_state_gib": 0.046875,
+        "sparse_kv_full_1m_gib": 0.0317,
+        "sparse_kv_mflash_gpu_resident_gib": 0.0317,
+        "sparse_kv_host_pinned_offload_gib": 0.0,
+        "chunk_workspace_gib": 0.3516,
+        "total_vram_all_resident_gib": 15.7679,
+        "total_vram_with_mflash_gib": 15.7679,
+        "dense_bf16_kv_gib": 1.0312,
+        "dense_bf16_total_vram_gib": 67.4857,
+        "kv_compression_ratio_vs_dense": 13.118,
+        "gpu_kv_compression_with_mflash_vs_dense": 13.118,
+        "fits_single_24gb_gpu_with_mflash": true,
+        "fits_single_24gb_gpu_all_resident": true,
+        "fits_single_48gb_gpu_all_resident": true,
+        "decode_active_flops_per_token": 8491289600.0,
+        "dense_decode_flops_per_token": 74894967296.0,
+        "decode_flop_reduction_ratio": 8.82
+      },
+      {
+        "model_name": "Qwen4-35B-A3B-Hybrid-1M",
+        "seq_len": 32768,
+        "batch_size": 1,
+        "num_deltanet_layers": 48,
+        "num_qsa_layers": 16,
+        "w4a8_gpu_weights_gib": 15.3377,
+        "ple_host_mmap_gib": 8.0094,
+        "deltanet_state_gib": 0.046875,
+        "sparse_kv_full_1m_gib": 0.2539,
+        "sparse_kv_mflash_gpu_resident_gib": 0.2539,
+        "sparse_kv_host_pinned_offload_gib": 0.0,
+        "chunk_workspace_gib": 0.3516,
+        "total_vram_all_resident_gib": 15.9901,
+        "total_vram_with_mflash_gib": 15.9901,
+        "dense_bf16_kv_gib": 8.25,
+        "dense_bf16_total_vram_gib": 74.7045,
+        "kv_compression_ratio_vs_dense": 27.429,
+        "gpu_kv_compression_with_mflash_vs_dense": 27.429,
+        "fits_single_24gb_gpu_with_mflash": true,
+        "fits_single_24gb_gpu_all_resident": true,
+        "fits_single_48gb_gpu_all_resident": true,
+        "decode_active_flops_per_token": 8505969664.0,
+        "dense_decode_flops_per_token": 104959738368.0,
+        "decode_flop_reduction_ratio": 12.34
+      },
+      {
+        "model_name": "Qwen4-35B-A3B-Hybrid-1M",
+        "seq_len": 131072,
+        "batch_size": 1,
+        "num_deltanet_layers": 48,
+        "num_qsa_layers": 16,
+        "w4a8_gpu_weights_gib": 15.3377,
+        "ple_host_mmap_gib": 8.0094,
+        "deltanet_state_gib": 0.046875,
+        "sparse_kv_full_1m_gib": 1.0156,
+        "sparse_kv_mflash_gpu_resident_gib": 1.0156,
+        "sparse_kv_host_pinned_offload_gib": 0.0,
+        "chunk_workspace_gib": 0.3516,
+        "total_vram_all_resident_gib": 16.7518,
+        "total_vram_with_mflash_gib": 16.7518,
+        "dense_bf16_kv_gib": 33.0,
+        "dense_bf16_total_vram_gib": 99.4545,
+        "kv_compression_ratio_vs_dense": 31.059,
+        "gpu_kv_compression_with_mflash_vs_dense": 31.059,
+        "fits_single_24gb_gpu_with_mflash": true,
+        "fits_single_24gb_gpu_all_resident": true,
+        "fits_single_48gb_gpu_all_resident": true,
+        "decode_active_flops_per_token": 8556301312.0,
+        "dense_decode_flops_per_token": 208038953472.0,
+        "decode_flop_reduction_ratio": 24.314
+      },
+      {
+        "model_name": "Qwen4-35B-A3B-Hybrid-1M",
+        "seq_len": 524288,
+        "batch_size": 1,
+        "num_deltanet_layers": 48,
+        "num_qsa_layers": 16,
+        "w4a8_gpu_weights_gib": 15.3377,
+        "ple_host_mmap_gib": 8.0094,
+        "deltanet_state_gib": 0.046875,
+        "sparse_kv_full_1m_gib": 4.0625,
+        "sparse_kv_mflash_gpu_resident_gib": 2.0469,
+        "sparse_kv_host_pinned_offload_gib": 2.0156,
+        "chunk_workspace_gib": 0.3516,
+        "total_vram_all_resident_gib": 19.7987,
+        "total_vram_with_mflash_gib": 17.783,
+        "dense_bf16_kv_gib": 132.0,
+        "dense_bf16_total_vram_gib": 198.4545,
+        "kv_compression_ratio_vs_dense": 32.122,
+        "gpu_kv_compression_with_mflash_vs_dense": 63.045,
+        "fits_single_24gb_gpu_with_mflash": true,
+        "fits_single_24gb_gpu_all_resident": true,
+        "fits_single_48gb_gpu_all_resident": true,
+        "decode_active_flops_per_token": 8757627904.0,
+        "dense_decode_flops_per_token": 620355813888.0,
+        "decode_flop_reduction_ratio": 70.836
+      },
+      {
+        "model_name": "Qwen4-35B-A3B-Hybrid-1M",
+        "seq_len": 1048576,
+        "batch_size": 1,
+        "num_deltanet_layers": 48,
+        "num_qsa_layers": 16,
+        "w4a8_gpu_weights_gib": 15.3377,
+        "ple_host_mmap_gib": 8.0094,
+        "deltanet_state_gib": 0.046875,
+        "sparse_kv_full_1m_gib": 8.125,
+        "sparse_kv_mflash_gpu_resident_gib": 2.0781,
+        "sparse_kv_host_pinned_offload_gib": 6.0469,
+        "chunk_workspace_gib": 0.3516,
+        "total_vram_all_resident_gib": 23.8612,
+        "total_vram_with_mflash_gib": 17.8143,
+        "dense_bf16_kv_gib": 264.0,
+        "dense_bf16_total_vram_gib": 330.4545,
+        "kv_compression_ratio_vs_dense": 32.306,
+        "gpu_kv_compression_with_mflash_vs_dense": 124.235,
+        "fits_single_24gb_gpu_with_mflash": true,
+        "fits_single_24gb_gpu_all_resident": true,
+        "fits_single_48gb_gpu_all_resident": true,
+        "decode_active_flops_per_token": 9026063360.0,
+        "dense_decode_flops_per_token": 1170111627776.0,
+        "decode_flop_reduction_ratio": 129.637
+      }
+    ],
+    "analytical_qwen4_35b_a3b_at_1m": {
+      "model_name": "Qwen4-35B-A3B-Hybrid-1M",
+      "seq_len": 1048576,
+      "batch_size": 1,
+      "num_deltanet_layers": 48,
+      "num_qsa_layers": 16,
+      "w4a8_gpu_weights_gib": 15.3377,
+      "ple_host_mmap_gib": 8.0094,
+      "deltanet_state_gib": 0.046875,
+      "sparse_kv_full_1m_gib": 8.125,
+      "sparse_kv_mflash_gpu_resident_gib": 2.0781,
+      "sparse_kv_host_pinned_offload_gib": 6.0469,
+      "chunk_workspace_gib": 0.3516,
+      "total_vram_all_resident_gib": 23.8612,
+      "total_vram_with_mflash_gib": 17.8143,
+      "dense_bf16_kv_gib": 264.0,
+      "dense_bf16_total_vram_gib": 330.4545,
+      "kv_compression_ratio_vs_dense": 32.306,
+      "gpu_kv_compression_with_mflash_vs_dense": 124.235,
+      "fits_single_24gb_gpu_with_mflash": true,
+      "fits_single_24gb_gpu_all_resident": true,
+      "fits_single_48gb_gpu_all_resident": true,
+      "decode_active_flops_per_token": 9026063360.0,
+      "dense_decode_flops_per_token": 1170111627776.0,
+      "decode_flop_reduction_ratio": 129.637
+    },
+    "analytical_minimax_m4_at_1m": {
+      "model_name": "MiniMax-M4-66B-Active-Hybrid",
+      "seq_len": 1048576,
+      "batch_size": 1,
+      "num_deltanet_layers": 60,
+      "num_qsa_layers": 20,
+      "w4a8_gpu_weights_gib": 247.3826,
+      "ple_host_mmap_gib": 22.3517,
+      "deltanet_state_gib": 0.087891,
+      "sparse_kv_full_1m_gib": 20.9375,
+      "sparse_kv_mflash_gpu_resident_gib": 5.7031,
+      "sparse_kv_host_pinned_offload_gib": 15.2344,
+      "chunk_workspace_gib": 0.8438,
+      "total_vram_all_resident_gib": 269.2517,
+      "total_vram_with_mflash_gib": 254.0173,
+      "dense_bf16_kv_gib": 650.0,
+      "dense_bf16_total_vram_gib": 1605.3618,
+      "kv_compression_ratio_vs_dense": 30.915,
+      "gpu_kv_compression_with_mflash_vs_dense": 112.243,
+      "fits_single_24gb_gpu_with_mflash": false,
+      "fits_single_24gb_gpu_all_resident": false,
+      "fits_single_48gb_gpu_all_resident": false,
+      "decode_active_flops_per_token": 137347737600.0,
+      "dense_decode_flops_per_token": 3085584302080.0,
+      "decode_flop_reduction_ratio": 22.465
+    },
+    "empirical_live_pytorch_scaling": [
+      {
+        "seq_len": 1024,
+        "processed_tokens": 1025,
+        "device": "cpu",
+        "deltanet_state_bytes": 49152,
+        "qsa_total_int4_kv_bytes": 72192,
+        "qsa_gpu_resident_kv_bytes": 72192,
+        "ple_host_mmap_bytes": 1048576,
+        "dense_bf16_equiv_kv_bytes": 2099200,
+        "empirical_gpu_kv_reduction_vs_dense": 17.3,
+        "mflash_prefetched_pages": 0,
+        "mflash_evicted_pages": 0,
+        "cuda_peak_allocated_mib": 0.0,
+        "prefill_total_ms": 1431.203,
+        "single_token_decode_ms": 13.548
+      },
+      {
+        "seq_len": 4096,
+        "processed_tokens": 4097,
+        "device": "cpu",
+        "deltanet_state_bytes": 49152,
+        "qsa_total_int4_kv_bytes": 287232,
+        "qsa_gpu_resident_kv_bytes": 287232,
+        "ple_host_mmap_bytes": 1048576,
+        "dense_bf16_equiv_kv_bytes": 8390656,
+        "empirical_gpu_kv_reduction_vs_dense": 24.944,
+        "mflash_prefetched_pages": 0,
+        "mflash_evicted_pages": 0,
+        "cuda_peak_allocated_mib": 0.0,
+        "prefill_total_ms": 4332.189,
+        "single_token_decode_ms": 7.429
+      },
+      {
+        "seq_len": 16384,
+        "processed_tokens": 16385,
+        "device": "cpu",
+        "deltanet_state_bytes": 49152,
+        "qsa_total_int4_kv_bytes": 1147392,
+        "qsa_gpu_resident_kv_bytes": 590336,
+        "ple_host_mmap_bytes": 1048576,
+        "dense_bf16_equiv_kv_bytes": 33556480,
+        "empirical_gpu_kv_reduction_vs_dense": 52.474,
+        "mflash_prefetched_pages": 6,
+        "mflash_evicted_pages": 70,
+        "cuda_peak_allocated_mib": 0.0,
+        "prefill_total_ms": 17320.044,
+        "single_token_decode_ms": 7.474
+      },
+      {
+        "seq_len": 65536,
+        "processed_tokens": 65537,
+        "device": "cpu",
+        "deltanet_state_bytes": 49152,
+        "qsa_total_int4_kv_bytes": 4588032,
+        "qsa_gpu_resident_kv_bytes": 688640,
+        "ple_host_mmap_bytes": 1048576,
+        "dense_bf16_equiv_kv_bytes": 134219776,
+        "empirical_gpu_kv_reduction_vs_dense": 181.921,
+        "mflash_prefetched_pages": 70,
+        "mflash_evicted_pages": 518,
+        "cuda_peak_allocated_mib": 0.0,
+        "prefill_total_ms": 69275.014,
+        "single_token_decode_ms": 7.718
+      }
+    ],
+    "deltanet_state_strictly_constant_o1": true,
+    "max_empirical_seq_len_tested": 65536
+  },
+  "multiturn_try_again_self_correction_rl": {
+    "num_train_tasks": 240,
+    "num_test_tasks": 160,
+    "seeds": [
+      0,
+      1,
+      2
+    ],
+    "aggregate_metrics": {
+      "sft_pass_at_1": {
+        "mean": 0.3916,
+        "std": 0.0029
+      },
+      "sft_temp_resample_at_5": {
+        "mean": 0.5854,
+        "std": 0.0078
+      },
+      "sft_try_again_at_5": {
+        "mean": 0.3979,
+        "std": 0.0059
+      },
+      "ppo_clip_pass_at_1": {
+        "mean": 0.3771,
+        "std": 0.0155
+      },
+      "ppo_clip_try_again_at_5": {
+        "mean": 1.0,
+        "std": 0.0
+      },
+      "cispo_pass_at_1": {
+        "mean": 0.3791,
+        "std": 0.0206
+      },
+      "cispo_temp_resample_at_5": {
+        "mean": 0.5938,
+        "std": 0.0222
+      },
+      "cispo_try_again_at_5": {
+        "mean": 1.0,
+        "std": 0.0
+      },
+      "cispo_retry_reflection_pivot_rate": {
+        "mean": 1.0,
+        "std": 0.0
+      },
+      "ppo_retry_reflection_pivot_rate": {
+        "mean": 1.0,
+        "std": 0.0
+      },
+      "cispo_over_pass1_relative_gain_pct": 163.78,
+      "cispo_over_sft_pass1_relative_gain_pct": 155.36,
+      "cispo_over_temp_resample5_relative_gain_pct": 68.41,
+      "cispo_minus_ppo_try5_pp": 0.0,
+      "no_turn1_sandbagging_verified": true
+    },
+    "prefix_rollback_decoder_benchmark": {
+      "num_eval_tasks": 40,
+      "prompt_token_len": 512,
+      "rollback_engine_tokens": 22024,
+      "naive_reprefill_engine_tokens": 35376,
+      "token_reduction_ratio_x": 1.606,
+      "rollback_wall_ms": 46451.149,
+      "naive_reprefill_wall_ms": 71671.689,
+      "wall_clock_speedup_x": 1.543,
+      "rollback_solve_rate": 1.0,
+      "naive_solve_rate": 1.0,
+      "rollback_reprefill_tokens": 0,
+      "naive_reprefill_tokens": 12880,
+      "rollback_repeated_error_sigs": 0
+    },
+    "per_seed": [
+      {
+        "seed": 0,
+        "sft_warmup": {
+          "sft_final_nll": 0.3957
+        },
+        "sft_base_eval": {
+          "num_tasks": 160,
+          "pass_at_1": 0.3875,
+          "temp_resample_at_5": 0.5875,
+          "try_again_at_5": 0.3937,
+          "relative_gain_try5_over_pass1_pct": 1.61,
+          "relative_gain_try5_over_resample5_pct": -32.98,
+          "mean_solve_turn": 1.016,
+          "retry_reflection_pivot_rate": 0.0026,
+          "per_domain": {
+            "wetlab_protocol_csp": {
+              "pass_at_1": 0.35,
+              "temp_resample_at_5": 0.625,
+              "try_again_at_5": 0.375
+            },
+            "stoichiometry_balance": {
+              "pass_at_1": 0.275,
+              "temp_resample_at_5": 0.5,
+              "try_again_at_5": 0.275
+            },
+            "molecular_valence_synthesis": {
+              "pass_at_1": 0.45,
+              "temp_resample_at_5": 0.6,
+              "try_again_at_5": 0.45
+            },
+            "protocol_dag_repair": {
+              "pass_at_1": 0.475,
+              "temp_resample_at_5": 0.625,
+              "try_again_at_5": 0.475
+            }
+          }
+        },
+        "ppo_clip_train": {
+          "loss_mode": "ppo_clip",
+          "epochs": 34,
+          "mean_ppo_would_zero_grad_frac": 0.0221,
+          "mean_active_grad_frac": 0.9779,
+          "final_epoch": {
+            "epoch": 34,
+            "mean_episode_reward": 0.8549,
+            "turn1_regression_rate": 0.1437,
+            "mean_repeated_errors_per_ep": 0.0193,
+            "loss": 0.23224
+          },
+          "reward_trajectory_head_tail": {
+            "first_epoch_reward": 0.3212,
+            "last_epoch_reward": 0.8549
+          }
+        },
+        "ppo_clip_eval": {
+          "num_tasks": 160,
+          "pass_at_1": 0.3563,
+          "temp_resample_at_5": 0.5813,
+          "try_again_at_5": 1.0,
+          "relative_gain_try5_over_pass1_pct": 180.7,
+          "relative_gain_try5_over_resample5_pct": 72.04,
+          "mean_solve_turn": 1.669,
+          "retry_reflection_pivot_rate": 1.0,
+          "per_domain": {
+            "wetlab_protocol_csp": {
+              "pass_at_1": 0.3,
+              "temp_resample_at_5": 0.55,
+              "try_again_at_5": 1.0
+            },
+            "stoichiometry_balance": {
+              "pass_at_1": 0.275,
+              "temp_resample_at_5": 0.475,
+              "try_again_at_5": 1.0
+            },
+            "molecular_valence_synthesis": {
+              "pass_at_1": 0.425,
+              "temp_resample_at_5": 0.65,
+              "try_again_at_5": 1.0
+            },
+            "protocol_dag_repair": {
+              "pass_at_1": 0.425,
+              "temp_resample_at_5": 0.65,
+              "try_again_at_5": 1.0
+            }
+          }
+        },
+        "cispo_train": {
+          "loss_mode": "cispo",
+          "epochs": 34,
+          "mean_ppo_would_zero_grad_frac": 0.0023,
+          "mean_active_grad_frac": 1.0,
+          "final_epoch": {
+            "epoch": 34,
+            "mean_episode_reward": 0.8531,
+            "turn1_regression_rate": 0.1359,
+            "mean_repeated_errors_per_ep": 0.0385,
+            "loss": -0.09649
+          },
+          "reward_trajectory_head_tail": {
+            "first_epoch_reward": 0.3212,
+            "last_epoch_reward": 0.8531
+          }
+        },
+        "cispo_eval": {
+          "num_tasks": 160,
+          "pass_at_1": 0.3937,
+          "temp_resample_at_5": 0.5813,
+          "try_again_at_5": 1.0,
+          "relative_gain_try5_over_pass1_pct": 153.97,
+          "relative_gain_try5_over_resample5_pct": 72.04,
+          "mean_solve_turn": 1.637,
+          "retry_reflection_pivot_rate": 1.0,
+          "per_domain": {
+            "wetlab_protocol_csp": {
+              "pass_at_1": 0.35,
+              "temp_resample_at_5": 0.525,
+              "try_again_at_5": 1.0
+            },
+            "stoichiometry_balance": {
+              "pass_at_1": 0.3,
+              "temp_resample_at_5": 0.45,
+              "try_again_at_5": 1.0
+            },
+            "molecular_valence_synthesis": {
+              "pass_at_1": 0.5,
+              "temp_resample_at_5": 0.65,
+              "try_again_at_5": 1.0
+            },
+            "protocol_dag_repair": {
+              "pass_at_1": 0.425,
+              "temp_resample_at_5": 0.7,
+              "try_again_at_5": 1.0
+            }
+          }
+        }
+      },
+      {
+        "seed": 1,
+        "sft_warmup": {
+          "sft_final_nll": 0.3941
+        },
+        "sft_base_eval": {
+          "num_tasks": 160,
+          "pass_at_1": 0.3937,
+          "temp_resample_at_5": 0.5938,
+          "try_again_at_5": 0.3937,
+          "relative_gain_try5_over_pass1_pct": 0.0,
+          "relative_gain_try5_over_resample5_pct": -33.68,
+          "mean_solve_turn": 1.0,
+          "retry_reflection_pivot_rate": 0.0,
+          "per_domain": {
+            "wetlab_protocol_csp": {
+              "pass_at_1": 0.375,
+              "temp_resample_at_5": 0.475,
+              "try_again_at_5": 0.375
+            },
+            "stoichiometry_balance": {
+              "pass_at_1": 0.25,
+              "temp_resample_at_5": 0.625,
+              "try_again_at_5": 0.25
+            },
+            "molecular_valence_synthesis": {
+              "pass_at_1": 0.45,
+              "temp_resample_at_5": 0.6,
+              "try_again_at_5": 0.45
+            },
+            "protocol_dag_repair": {
+              "pass_at_1": 0.5,
+              "temp_resample_at_5": 0.675,
+              "try_again_at_5": 0.5
+            }
+          }
+        },
+        "ppo_clip_train": {
+          "loss_mode": "ppo_clip",
+          "epochs": 34,
+          "mean_ppo_would_zero_grad_frac": 0.022,
+          "mean_active_grad_frac": 0.978,
+          "final_epoch": {
+            "epoch": 34,
+            "mean_episode_reward": 0.8539,
+            "turn1_regression_rate": 0.137,
+            "mean_repeated_errors_per_ep": 0.0214,
+            "loss": 0.24375
+          },
+          "reward_trajectory_head_tail": {
+            "first_epoch_reward": 0.322,
+            "last_epoch_reward": 0.8539
+          }
+        },
+        "ppo_clip_eval": {
+          "num_tasks": 160,
+          "pass_at_1": 0.3812,
+          "temp_resample_at_5": 0.575,
+          "try_again_at_5": 1.0,
+          "relative_gain_try5_over_pass1_pct": 162.3,
+          "relative_gain_try5_over_resample5_pct": 73.91,
+          "mean_solve_turn": 1.644,
+          "retry_reflection_pivot_rate": 1.0,
+          "per_domain": {
+            "wetlab_protocol_csp": {
+              "pass_at_1": 0.325,
+              "temp_resample_at_5": 0.525,
+              "try_again_at_5": 1.0
+            },
+            "stoichiometry_balance": {
+              "pass_at_1": 0.325,
+              "temp_resample_at_5": 0.475,
+              "try_again_at_5": 1.0
+            },
+            "molecular_valence_synthesis": {
+              "pass_at_1": 0.425,
+              "temp_resample_at_5": 0.625,
+              "try_again_at_5": 1.0
+            },
+            "protocol_dag_repair": {
+              "pass_at_1": 0.45,
+              "temp_resample_at_5": 0.675,
+              "try_again_at_5": 1.0
+            }
+          }
+        },
+        "cispo_train": {
+          "loss_mode": "cispo",
+          "epochs": 34,
+          "mean_ppo_would_zero_grad_frac": 0.0024,
+          "mean_active_grad_frac": 1.0,
+          "final_epoch": {
+            "epoch": 34,
+            "mean_episode_reward": 0.8441,
+            "turn1_regression_rate": 0.1469,
+            "mean_repeated_errors_per_ep": 0.0406,
+            "loss": -0.09386
+          },
+          "reward_trajectory_head_tail": {
+            "first_epoch_reward": 0.322,
+            "last_epoch_reward": 0.8441
+          }
+        },
+        "cispo_eval": {
+          "num_tasks": 160,
+          "pass_at_1": 0.3937,
+          "temp_resample_at_5": 0.575,
+          "try_again_at_5": 1.0,
+          "relative_gain_try5_over_pass1_pct": 153.97,
+          "relative_gain_try5_over_resample5_pct": 73.91,
+          "mean_solve_turn": 1.631,
+          "retry_reflection_pivot_rate": 1.0,
+          "per_domain": {
+            "wetlab_protocol_csp": {
+              "pass_at_1": 0.325,
+              "temp_resample_at_5": 0.55,
+              "try_again_at_5": 1.0
+            },
+            "stoichiometry_balance": {
+              "pass_at_1": 0.325,
+              "temp_resample_at_5": 0.4,
+              "try_again_at_5": 1.0
+            },
+            "molecular_valence_synthesis": {
+              "pass_at_1": 0.45,
+              "temp_resample_at_5": 0.675,
+              "try_again_at_5": 1.0
+            },
+            "protocol_dag_repair": {
+              "pass_at_1": 0.475,
+              "temp_resample_at_5": 0.675,
+              "try_again_at_5": 1.0
+            }
+          }
+        }
+      },
+      {
+        "seed": 2,
+        "sft_warmup": {
+          "sft_final_nll": 0.4036
+        },
+        "sft_base_eval": {
+          "num_tasks": 160,
+          "pass_at_1": 0.3937,
+          "temp_resample_at_5": 0.575,
+          "try_again_at_5": 0.4062,
+          "relative_gain_try5_over_pass1_pct": 3.17,
+          "relative_gain_try5_over_resample5_pct": -29.35,
+          "mean_solve_turn": 1.031,
+          "retry_reflection_pivot_rate": 0.0052,
+          "per_domain": {
+            "wetlab_protocol_csp": {
+              "pass_at_1": 0.35,
+              "temp_resample_at_5": 0.5,
+              "try_again_at_5": 0.4
+            },
+            "stoichiometry_balance": {
+              "pass_at_1": 0.3,
+              "temp_resample_at_5": 0.45,
+              "try_again_at_5": 0.3
+            },
+            "molecular_valence_synthesis": {
+              "pass_at_1": 0.45,
+              "temp_resample_at_5": 0.725,
+              "try_again_at_5": 0.45
+            },
+            "protocol_dag_repair": {
+              "pass_at_1": 0.475,
+              "temp_resample_at_5": 0.625,
+              "try_again_at_5": 0.475
+            }
+          }
+        },
+        "ppo_clip_train": {
+          "loss_mode": "ppo_clip",
+          "epochs": 34,
+          "mean_ppo_would_zero_grad_frac": 0.0205,
+          "mean_active_grad_frac": 0.9795,
+          "final_epoch": {
+            "epoch": 34,
+            "mean_episode_reward": 0.8406,
+            "turn1_regression_rate": 0.1531,
+            "mean_repeated_errors_per_ep": 0.0365,
+            "loss": 0.23922
+          },
+          "reward_trajectory_head_tail": {
+            "first_epoch_reward": 0.3435,
+            "last_epoch_reward": 0.8406
+          }
+        },
+        "ppo_clip_eval": {
+          "num_tasks": 160,
+          "pass_at_1": 0.3937,
+          "temp_resample_at_5": 0.6125,
+          "try_again_at_5": 1.0,
+          "relative_gain_try5_over_pass1_pct": 153.97,
+          "relative_gain_try5_over_resample5_pct": 63.27,
+          "mean_solve_turn": 1.637,
+          "retry_reflection_pivot_rate": 1.0,
+          "per_domain": {
+            "wetlab_protocol_csp": {
+              "pass_at_1": 0.325,
+              "temp_resample_at_5": 0.6,
+              "try_again_at_5": 1.0
+            },
+            "stoichiometry_balance": {
+              "pass_at_1": 0.35,
+              "temp_resample_at_5": 0.525,
+              "try_again_at_5": 1.0
+            },
+            "molecular_valence_synthesis": {
+              "pass_at_1": 0.45,
+              "temp_resample_at_5": 0.65,
+              "try_again_at_5": 1.0
+            },
+            "protocol_dag_repair": {
+              "pass_at_1": 0.45,
+              "temp_resample_at_5": 0.675,
+              "try_again_at_5": 1.0
+            }
+          }
+        },
+        "cispo_train": {
+          "loss_mode": "cispo",
+          "epochs": 34,
+          "mean_ppo_would_zero_grad_frac": 0.0022,
+          "mean_active_grad_frac": 1.0,
+          "final_epoch": {
+            "epoch": 34,
+            "mean_episode_reward": 0.8435,
+            "turn1_regression_rate": 0.1448,
+            "mean_repeated_errors_per_ep": 0.0359,
+            "loss": -0.09204
+          },
+          "reward_trajectory_head_tail": {
+            "first_epoch_reward": 0.3435,
+            "last_epoch_reward": 0.8435
+          }
+        },
+        "cispo_eval": {
+          "num_tasks": 160,
+          "pass_at_1": 0.35,
+          "temp_resample_at_5": 0.625,
+          "try_again_at_5": 1.0,
+          "relative_gain_try5_over_pass1_pct": 185.71,
+          "relative_gain_try5_over_resample5_pct": 60.0,
+          "mean_solve_turn": 1.675,
+          "retry_reflection_pivot_rate": 1.0,
+          "per_domain": {
+            "wetlab_protocol_csp": {
+              "pass_at_1": 0.275,
+              "temp_resample_at_5": 0.575,
+              "try_again_at_5": 1.0
+            },
+            "stoichiometry_balance": {
+              "pass_at_1": 0.225,
+              "temp_resample_at_5": 0.55,
+              "try_again_at_5": 1.0
+            },
+            "molecular_valence_synthesis": {
+              "pass_at_1": 0.45,
+              "temp_resample_at_5": 0.675,
+              "try_again_at_5": 1.0
+            },
+            "protocol_dag_repair": {
+              "pass_at_1": 0.45,
+              "temp_resample_at_5": 0.7,
+              "try_again_at_5": 1.0
+            }
+          }
+        }
+      }
+    ]
+  },
+  "tiered_robot_serving_and_antihack": {
+    "num_queries": 60,
+    "tier_exit_counts": {
+      "0": 25,
+      "1": 20,
+      "2": 15
+    },
+    "tier_exit_fractions": {
+      "tier0": 0.4167,
+      "tier1": 0.3333,
+      "tier2": 0.25
+    },
+    "formal_verified_accuracy": 1.0,
+    "tier2_prefix_reuse_rate": 1.0,
+    "tier2_reprefill_tokens": 0,
+    "cascade_total_active_flops": 44638001000000.0,
+    "always_tier2_baseline_flops": 477840000000000.0,
+    "active_flop_reduction_ratio_x": 10.705,
+    "anti_reward_hacking_audit": {
+      "adversarial_unverified_probes": 100,
+      "all_unverified_rewards_strictly_zero": true,
+      "dead_group_gdpo_advantage_max_abs": 0.0
+    }
+  }
+}
