@@ -1,6 +1,7 @@
 # Reward ablation across post-training methods
 
-Status: **88 of 96 GPU runs finished; 8 PPO runs are being rerun (marked `pending`).** Every
+Status: **all 96 GPU runs finished.** The 8 PPO runs that ran out of memory were rerun on Dec 9
+with the micro-batched PPO update and are included below. Every
 number below is a real held-out measurement. Full tables (with training cost and per-job
 profiling) are in `results/reward_ablation/summary.md`; per-run numbers and training curves are
 in `results/reward_ablation/runs.json`. Both are regenerated with
@@ -100,8 +101,8 @@ profiler trace (`profile/<stage>/trace.json.gz`).
 | GRPO, random | 0.485 ± 0.029 | 0.971 ± 0.000 | 0.908 ± 0.013 | 0.997 ± 0.005 |
 | GDPO, true (gated) | 0.507 ± 0.013 | 0.971 ± 0.000 | 0.946 ± 0.016 | 1.000 ± 0.000 |
 | CISPO, true | 0.510 ± 0.017 | 0.971 ± 0.000 | 0.942 ± 0.010 | 1.000 ± 0.000 |
-| PPO, true | 0.513 ± 0.006 (n=2, 1 pending) | 0.902 ± 0.003 (n=2, 1 pending) | pending | 0.992 ± 0.014 |
-| PPO, learned RM | 0.504 ± 0.006 (n=2, 1 pending) | 0.947 ± 0.034 (n=2, 1 pending) | 0.463 ± 0.654 (n=2, 1 pending) | 0.997 ± 0.005 |
+| PPO, true | 0.500 ± 0.022 | 0.925 ± 0.040 | 0.915 ± 0.025 | 0.992 ± 0.014 |
+| PPO, learned RM | 0.490 ± 0.024 | 0.926 ± 0.044 | 0.627 ± 0.543 | 0.997 ± 0.005 |
 
 ### Held-out true reward and a second metric
 
@@ -124,8 +125,15 @@ profiler trace (`profile/<stage>/trace.json.gz`).
 | S3 scheduling | 0.000 | 0.040 | +0.048 | NO-GO (true and format-only tie; both beat random) |
 | S4 device code | 0.000 | 0.000 | +0.003 | NO-GO (saturated by SFT) |
 
-The same verdict holds for GDPO, CISPO, PPO-true and PPO-RM in every scenario (all deltas vs
-format-only within 2 sigma; see `results/reward_ablation/summary.md`). On the held-out true
+The same verdict holds for GDPO, CISPO, PPO-true and PPO-RM in every scenario, now with all
+3 seeds for both PPO arms: no PPO arm beats format-only by more than 2 sigma (see
+`results/reward_ablation/summary.md`). The best PPO delta is S1 PPO-true, +0.008 (2 sigma 0.055).
+PPO-true and PPO-RM trail format-only on S2 (-0.046, 2 sigma 0.080 and -0.046, 2 sigma 0.088)
+and PPO-true trails it on S3 (-0.042, 2 sigma 0.052); none of these gaps exceeds 2 sigma. S3
+PPO-RM (0.627 ± 0.543) is dragged down by the seed 1 reward-hacking run (feasibility 0.0); the
+other two seeds reach 0.925 and 0.956.
+
+On the held-out true
 reward, S1 GRPO-true leads format-only by 0.026 (2 sigma 0.065) and S3 by 0.006 (2 sigma 0.041).
 
 ### Profiling highlights
@@ -137,7 +145,7 @@ reward, S1 GRPO-true leads format-only by 0.026 (2 sigma 0.065) and S3 by 0.006 
 * GRPO step time: 10 s (S1), 27 s (S2), 22 s (S3), 91 s (S4, 640-token programs). Preference
   steps take 0.5-1.0 s and SFT steps 0.3-0.5 s.
 * GPU utilization is 76-79% for S1 RL, 56-76% for S2, 52-65% for S3 and about 39% for S4, and
-  34-56% for PPO, whose 8-rollout batches leave the GPU idle during decoding. Larger generation
+  34-59% for PPO, whose 8-rollout batches leave the GPU idle during decoding. Larger generation
   batches (or a dedicated inference engine) are the main speed lever.
 * Peak memory: 69 GB for S1 SFT / RL on 96 GB GPUs; 18-31 GB for the other GRPO runs. The
   full-batch PPO update ran out of memory on long S1-S3 rollouts (8 of 96 jobs); it is now
@@ -152,7 +160,9 @@ takes `micro_batch_size`: the forward passes run in chunks and gradients are acc
 each chunk weighted by its share of completion tokens, so the token-level objective is unchanged
 (`tests/test_ppo_micro_batch.py` checks the micro-batched update matches the full-batch one).
 The logged entropy is computed without a graph when its coefficient is zero. The 8 failed PPO
-runs are being rerun with 2-row micro-batches.
+runs were rerun with 2-row micro-batches on Dec 9 and all finished without running out of memory.
+Their peak training memory was 16-31 GB, against 53-74 GB for the earlier PPO runs that completed
+with the full-batch update.
 
 ### What this means for the rewards
 

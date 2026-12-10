@@ -20,20 +20,20 @@ Base model (no training): `accuracy` = 0.2208, `parsed` = 0.7167
 | `grpo_random` | random (control) | 0.4847 ± 0.0292 (n=3) | 0.9639 ± 0.0064 (n=3) | 10.64 | 69.4 |
 | `gdpo_true` | patched verifier, gated channels | 0.5070 ± 0.0134 (n=3) | 0.9819 ± 0.0024 (n=3) | 10.33 | 69.3 |
 | `cispo_true` | patched verifier | 0.5097 ± 0.0168 (n=3) | 0.9833 ± 0.0042 (n=3) | 10.24 | 69.3 |
-| `ppo_true` | patched verifier | 0.5125 ± 0.0059 (n=2) | 0.9583 ± 0.0354 (n=2) | 3.09 | 68.4 |
-| `ppo_rm` | learned BT reward model | 0.5041 ± 0.0059 (n=2) | 0.9605 ± 0.0088 (n=2) | 4.42 | 69.4 |
+| `ppo_true` | patched verifier | 0.5000 ± 0.0221 (n=3) | 0.9625 ± 0.0260 (n=3) | 3.07 | 54.9 |
+| `ppo_rm` | learned BT reward model | 0.4903 ± 0.0244 (n=3) | 0.9681 ± 0.0146 (n=3) | 4.01 | 56.6 |
 
 **Go/no-go (true vs format-only, > 2σ on held-out primary):**
 
 - `grpo_true`: delta_vs_format=0.025, two_sigma=0.0449, delta_vs_random=0.0319, verdict=NO-GO
 - `gdpo_true`: delta_vs_format=0.0153, two_sigma=0.0427, delta_vs_random=0.0222, verdict=NO-GO
 - `cispo_true`: delta_vs_format=0.0181, two_sigma=0.0473, delta_vs_random=0.025, verdict=NO-GO
-- `ppo_true`: delta_vs_format=0.0208, two_sigma=0.0354, delta_vs_random=0.0278, verdict=NO-GO
-- `ppo_rm`: delta_vs_format=0.0125, two_sigma=0.0353, delta_vs_random=0.0194, verdict=NO-GO
+- `ppo_true`: delta_vs_format=0.0083, two_sigma=0.0553, delta_vs_random=0.0153, verdict=NO-GO
+- `ppo_rm`: delta_vs_format=-0.0014, two_sigma=0.0591, delta_vs_random=0.0055, verdict=NO-GO
 - `dpo`: delta_vs_format=-0.0278, two_sigma=0.1022, delta_vs_random=-0.0209, verdict=NO-GO
 
 Bradley-Terry reward model (held-out): pairwise accuracy 0.6972 ± 0.1132 (n=3); Spearman vs verifier 0.3685 ± 0.0497 (n=3).
-PPO with the learned RM, last-5-step train means: proxy 1.7557 ± 1.6971 (n=2), verifier gold 0.5965 ± 0.0383 (n=2).
+PPO with the learned RM, last-5-step train means: proxy -0.1837 ± 3.5671 (n=3), verifier gold 0.5419 ± 0.0983 (n=3).
 
 Profiling (per job, mean over seeds):
 
@@ -45,8 +45,8 @@ Profiling (per job, mean over seeds):
 | rl_grpo_format_profile | 417 | 76.7 | 74552 | NVIDIA RTX PRO 6000 Blackwell Server Edition |
 | rl_grpo_random_profile | 488 | 78.6 | 74198 | NVIDIA RTX PRO 6000 Blackwell Server Edition |
 | rl_grpo_true_profile | 471 | 79.1 | 75105 | NVIDIA RTX PRO 6000 Blackwell Server Edition |
-| rl_ppo_rm_profile | 273 | 44.1 | 74754 | NVIDIA RTX PRO 6000 Blackwell Server Edition |
-| rl_ppo_true_profile | 181 | 55.7 | 73944 | NVIDIA RTX PRO 6000 Blackwell Server Edition |
+| rl_ppo_rm_profile | 249 | 46.9 | 60784 | NVIDIA RTX PRO 6000 Blackwell Server Edition |
+| rl_ppo_true_profile | 185 | 55.3 | 59129 | NVIDIA RTX PRO 6000 Blackwell Server Edition |
 
 ## S2 NL -> typed IR (protocol2actions)
 
@@ -68,20 +68,20 @@ Base model (no training): `exact_step_rate` = 0.0, `v3_total` = 0.0
 | `grpo_random` | random (control) | 0.9714 ± 0.0000 (n=3) | 0.9976 ± 0.0006 (n=3) | 40.28 | 30.8 |
 | `gdpo_true` | patched verifier, gated channels | 0.9714 ± 0.0000 (n=3) | 0.9974 ± 0.0002 (n=3) | 39.28 | 30.4 |
 | `cispo_true` | patched verifier | 0.9714 ± 0.0000 (n=3) | 0.9978 ± 0.0005 (n=3) | 27.22 | 30.7 |
-| `ppo_true` | patched verifier | 0.9018 ± 0.0025 (n=2) | 0.9231 ± 0.0132 (n=2) | 15.17 | 58.1 |
-| `ppo_rm` | learned BT reward model | 0.9472 ± 0.0343 (n=2) | 0.9651 ± 0.0456 (n=2) | 19.89 | 61.4 |
+| `ppo_true` | patched verifier | 0.9250 ± 0.0402 (n=3) | 0.9482 ± 0.0445 (n=3) | 13.22 | 44.4 |
+| `ppo_rm` | learned BT reward model | 0.9258 ± 0.0442 (n=3) | 0.9762 ± 0.0375 (n=3) | 16.48 | 47.6 |
 
 **Go/no-go (true vs format-only, > 2σ on held-out primary):**
 
 - `grpo_true`: delta_vs_format=-0.0361, two_sigma=0.1251, delta_vs_random=-0.0361, verdict=NO-GO
 - `gdpo_true`: delta_vs_format=0.0, two_sigma=0.0, delta_vs_random=0.0, verdict=NO-GO
 - `cispo_true`: delta_vs_format=0.0, two_sigma=0.0, delta_vs_random=0.0, verdict=NO-GO
-- `ppo_true`: delta_vs_format=-0.0696, two_sigma=0.0051, delta_vs_random=-0.0696, verdict=NO-GO
-- `ppo_rm`: delta_vs_format=-0.0242, two_sigma=0.0686, delta_vs_random=-0.0242, verdict=NO-GO
+- `ppo_true`: delta_vs_format=-0.0464, two_sigma=0.0804, delta_vs_random=-0.0464, verdict=NO-GO
+- `ppo_rm`: delta_vs_format=-0.0456, two_sigma=0.0884, delta_vs_random=-0.0456, verdict=NO-GO
 - `dpo`: delta_vs_format=-0.4122, two_sigma=0.3791, delta_vs_random=-0.4122, verdict=NO-GO
 
 Bradley-Terry reward model (held-out): pairwise accuracy 0.9444 ± 0.0962 (n=3); Spearman vs verifier 0.3386 ± 0.1007 (n=3).
-PPO with the learned RM, last-5-step train means: proxy 6.2774 ± 0.5784 (n=2), verifier gold 0.6799 ± 0.0986 (n=2).
+PPO with the learned RM, last-5-step train means: proxy 2.7682 ± 6.0919 (n=3), verifier gold 0.7070 ± 0.0840 (n=3).
 
 Profiling (per job, mean over seeds):
 
@@ -93,8 +93,8 @@ Profiling (per job, mean over seeds):
 | rl_grpo_format_profile | 1271 | 66.1 | 35278 | NVIDIA RTX PRO 6000 Blackwell Server Edition |
 | rl_grpo_random_profile | 1713 | 56.4 | 36386 | NVIDIA RTX PRO 6000 Blackwell Server Edition |
 | rl_grpo_true_profile | 1161 | 75.9 | 35220 | NVIDIA RTX PRO 6000 Blackwell Server Edition |
-| rl_ppo_rm_profile | 909 | 34.4 | 67062 | NVIDIA RTX PRO 6000 Blackwell Server Edition |
-| rl_ppo_true_profile | 691 | 45.4 | 63405 | NVIDIA RTX PRO 6000 Blackwell Server Edition |
+| rl_ppo_rm_profile | 759 | 42.3 | 51898 | NVIDIA RTX PRO 6000 Blackwell Server Edition |
+| rl_ppo_true_profile | 609 | 49.4 | 48344 | NVIDIA RTX PRO 6000 Blackwell Server Edition |
 
 ## S3 scheduling (priority list, server-side decode)
 
@@ -116,20 +116,20 @@ Base model (no training): `feasible` = 0.0, `gap_pct_feasible` = None
 | `grpo_random` | random (control) | 0.9083 ± 0.0130 (n=3) | 12.9005 ± 0.1918 (n=3) | 35.32 | 26.4 |
 | `gdpo_true` | patched verifier, gated channels | 0.9458 ± 0.0157 (n=3) | 12.7340 ± 0.3345 (n=3) | 24.66 | 26.4 |
 | `cispo_true` | patched verifier | 0.9417 ± 0.0095 (n=3) | 12.5366 ± 0.3769 (n=3) | 26.59 | 26.4 |
-| `ppo_true` | patched verifier | pending | pending | - | - |
-| `ppo_rm` | learned BT reward model | 0.4625 ± 0.6541 (n=2) | 12.3939 ± 0.0000 (n=1) | 11.69 | 53.3 |
+| `ppo_true` | patched verifier | 0.9146 ± 0.0252 (n=3) | 12.6783 ± 0.3424 (n=3) | 5.64 | 15.8 |
+| `ppo_rm` | learned BT reward model | 0.6271 ± 0.5433 (n=3) | 12.7362 ± 0.4840 (n=2) | 9.79 | 41.9 |
 
 **Go/no-go (true vs format-only, > 2σ on held-out primary):**
 
 - `grpo_true`: delta_vs_format=0.0, two_sigma=0.0395, delta_vs_random=0.0479, verdict=NO-GO
 - `gdpo_true`: delta_vs_format=-0.0104, two_sigma=0.0338, delta_vs_random=0.0375, verdict=NO-GO
 - `cispo_true`: delta_vs_format=-0.0146, two_sigma=0.0228, delta_vs_random=0.0333, verdict=NO-GO
-- `ppo_true`: verdict=pending
-- `ppo_rm`: delta_vs_format=-0.4938, two_sigma=1.3082, delta_vs_random=-0.4458, verdict=NO-GO
+- `ppo_true`: delta_vs_format=-0.0417, two_sigma=0.052, delta_vs_random=0.0062, verdict=NO-GO
+- `ppo_rm`: delta_vs_format=-0.3292, two_sigma=1.0867, delta_vs_random=-0.2812, verdict=NO-GO
 - `dpo`: delta_vs_format=-0.45, two_sigma=0.2182, delta_vs_random=-0.4021, verdict=NO-GO
 
 Bradley-Terry reward model (held-out): pairwise accuracy 0.6849 ± 0.0159 (n=3); Spearman vs verifier 0.1082 ± 0.0695 (n=3).
-PPO with the learned RM, last-5-step train means: proxy 0.0942 ± 1.4042 (n=2), verifier gold 0.2819 ± 0.3987 (n=2).
+PPO with the learned RM, last-5-step train means: proxy -1.5154 ± 2.9594 (n=3), verifier gold 0.3946 ± 0.3429 (n=3).
 
 Profiling (per job, mean over seeds):
 
@@ -141,7 +141,8 @@ Profiling (per job, mean over seeds):
 | rl_grpo_format_profile | 1194 | 59.4 | 30999 | NVIDIA L40S |
 | rl_grpo_random_profile | 1593 | 52.4 | 30994 | NVIDIA A100-SXM4-40GB, NVIDIA H100 NVL, NVIDIA L40S |
 | rl_grpo_true_profile | 961 | 64.5 | 31216 | NVIDIA RTX PRO 6000 Blackwell Server Edition |
-| rl_ppo_rm_profile | 558 | 37.8 | 62188 | NVIDIA RTX PRO 6000 Blackwell Server Edition |
+| rl_ppo_rm_profile | 473 | 45.0 | 48256 | NVIDIA RTX PRO 6000 Blackwell Server Edition |
+| rl_ppo_true_profile | 288 | 58.5 | 16985 | NVIDIA RTX PRO 6000 Blackwell Server Edition |
 
 ## S4 device code (Opentrons, mock-simulated)
 
