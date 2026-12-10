@@ -155,6 +155,9 @@ def gdpo_advantages(
     weights: dict[str, float] | None = None,
     normalize_std: bool = True,
     eps: float = 1e-6,
+    std_floor: float = 0.0,
+    gate: torch.Tensor | None = None,
+    gate_fail_advantage: float = -1.0,
 ) -> torch.Tensor:
     """One GRPO advantage per reward component, then a weighted sum.
 
@@ -166,6 +169,10 @@ def gdpo_advantages(
     """
     if len(components) < 1:
         raise ValueError("GDPO needs at least one reward component")
+    if std_floor > 0.0 or gate is not None:
+        return _gdpo_gated_floor(
+            components, group_ids, weights or {}, normalize_std, eps, std_floor, gate, gate_fail_advantage
+        )
     weights = weights or {}
     total = None
     for name, rewards in components.items():
@@ -183,6 +190,61 @@ def gdpo_advantages(
     out = torch.zeros_like(total)
     out[active] = (active_vals - active_vals.mean()) / (std + eps)
     return out
+
+
+def _gdpo_gated_floor(
+    components: dict[str, torch.Tensor],
+    group_ids: torch.Tensor,
+    weights: dict[str, float],
+    normalize_std: bool,
+    eps: float,
+    std_floor: float,
+    gate: torch.Tensor | None,
+    gate_fail_advantage: float,
+) -> torch.Tensor:
+    """GDPO with a per-channel std floor (P5) and multiplicative gates applied before normalisation (P6).
+
+    - Each channel is centred inside its group over the rows that passed the gate and divided by
+      max(std, std_floor). A floor stops a near-constant minor channel (std ~ 1e-3) from being blown
+      up to unit scale and taking over the advantage.
+    - Rows whose gate is 0 get a fixed advantage `gate_fail_advantage` (default -1). The gate is never
+      a normalised channel itself, so it cannot become a positive signal (labbench-posttrain #18:
+      a format-only reward beat the true reward).
+    - The weighted sum is not re-standardised across the batch; with the floor the scale is already
+      bounded, and re-standardising would undo the floor.
+    """
+    n = group_ids.shape[0]
+    ref = next(iter(components.values()))
+    passed = torch.ones(n, dtype=torch.bool, device=ref.device)
+    if gate is not None:
+        passed = gate.to(ref.device) > 0
+    total = torch.zeros(n, dtype=ref.dtype, device=ref.device)
+    for name, rewards in components.items():
+        w = float(weights.get(name, 1.0))
+        if w == 0.0:
+            continue
+        part = torch.zeros_like(total)
+        for idxs in _group_slices(group_ids).values():
+            ix = torch.tensor(idxs, device=ref.device)
+            keep = ix[passed.index_select(0, ix)]
+            if keep.numel() < 2:
+                continue
+            r = rewards.index_select(0, keep).to(total.dtype)
+            centered = r - r.mean()
+            if normalize_std:
+                std = float(r.std(unbiased=False))
+                if std > 0.0 or std_floor > 0.0:
+                    centered = centered / (max(std, std_floor) + eps)
+            part.index_copy_(0, keep, centered)
+        total = total + w * part
+    if gate is not None:
+        total = torch.where(passed, total, torch.full_like(total, float(gate_fail_advantage)))
+        # A group where every row fails the gate carries no comparison: zero it (no gradient).
+        for idxs in _group_slices(group_ids).values():
+            ix = torch.tensor(idxs, device=ref.device)
+            if not bool(passed.index_select(0, ix).any()):
+                total.index_fill_(0, ix, 0.0)
+    return total
 
 
 def vapo_length_adaptive_lambda(mask: torch.Tensor, alpha: float = 0.05) -> torch.Tensor:

@@ -28,7 +28,8 @@ from posttrain.rewards import RewardOutput
 
 
 def test_pqa_v2_abstain_and_gdpo_channels_and_counterfactuals():
-    env = make_env("pqa", split="test", seed=1, reward_version="v2")
+    # Legacy abstain scoring; the fair (default) scoring is covered in tests/test_reward_hack_suite.py.
+    env = make_env("pqa", split="test", seed=1, reward_version="v2", abstain_mode="legacy")
     s = env.sample(0)
     wrong_choice = next(c for c in s.info["choices"] if c != s.info["answer"])
 

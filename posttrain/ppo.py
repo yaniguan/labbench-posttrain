@@ -122,7 +122,15 @@ def train_ppo(
     checkpoint_path: str | None = None,
     resume_from: str | None = None,
     logger: StepLogger | None = None,
+    micro_batch_size: int | None = None,
 ) -> dict:
+    """PPO with a value head.
+
+    `micro_batch_size` (rows) splits the old/reference forward passes and the policy/value update
+    into chunks with gradient accumulation. Each chunk's loss is weighted by its share of
+    completion tokens, so the token-level objective matches the full-batch one. None keeps the
+    single full-batch pass.
+    """
     require_kl("ppo", kl_coef)
     if model is None or tokenizer is None:
         from posttrain.tiny import build_tiny_lm
@@ -210,13 +218,23 @@ def train_ppo(
         batch = collate_rollouts(tokenizer, rows, device=dev)
         outcome = torch.tensor([r.reward for r in rows], dtype=torch.float32, device=dev)
         model.eval()
+        n_rows = int(batch["input_ids"].shape[0])
+        mb_rows = int(micro_batch_size) if micro_batch_size and 0 < int(micro_batch_size) < n_rows else n_rows
+        spans = [(s0, min(s0 + mb_rows, n_rows)) for s0 in range(0, n_rows, mb_rows)]
         with torch.no_grad():
-            old_out = model(input_ids=batch["input_ids"], attention_mask=batch["attention_mask"], output_hidden_states=True)
-            old_lp = token_logprobs(old_out.logits, batch["input_ids"]).detach()
-            # Causal state s_t = hidden_states[-1][:, t] predicts action x_{t+1}, aligned with old_lp [B, T-1]
-            old_values = value_head(old_out.hidden_states[-1][:, :-1, :].float()).squeeze(-1).detach()
-            ref_lp, _ = _ref_lp(reference, batch)
-            anchor_lp, _ = _ref_lp(sft_anchor, batch)
+            olp, oval, rlp, alp = [], [], [], []
+            for s0, s1 in spans:
+                sub = _slice_rows(batch, s0, s1, n_rows)
+                old_out = model(input_ids=sub["input_ids"], attention_mask=sub["attention_mask"], output_hidden_states=True)
+                olp.append(token_logprobs(old_out.logits, sub["input_ids"]).detach())
+                # Causal state s_t = hidden_states[-1][:, t] predicts action x_{t+1}, aligned with old_lp [B, T-1]
+                oval.append(value_head(old_out.hidden_states[-1][:, :-1, :].float()).squeeze(-1).detach())
+                del old_out
+                rlp.append(_ref_lp(reference, sub)[0])
+                alp.append(rlp[-1] if sft_anchor is reference else _ref_lp(sft_anchor, sub)[0])
+            old_lp, old_values = torch.cat(olp), torch.cat(oval)
+            ref_lp, anchor_lp = torch.cat(rlp), torch.cat(alp)
+            del olp, oval, rlp, alp
         shift_mask = completion_mask_shifted(batch["completion_mask"])
         token_kl = kl_term(old_lp, ref_lp, kl_estimator)
         token_rewards = torch.zeros_like(old_lp)
@@ -252,39 +270,53 @@ def train_ppo(
         bind = torch.zeros_like(shift_mask, dtype=torch.bool)
         for _epoch in range(epochs):
             model.train()
-            out = model(input_ids=batch["input_ids"], attention_mask=batch["attention_mask"], output_hidden_states=True)
-            logp = token_logprobs(out.logits, batch["input_ids"])
-            values = value_head(out.hidden_states[-1][:, :-1, :].float()).squeeze(-1)
-            ent = masked_entropy(out.logits, batch["completion_mask"])
-            loss, last_parts, approx = policy_loss(
-                logp, old_lp, ref_lp, adv_shift, shift_mask,
-                kl_coef=kl_coef, kl_estimator=kl_estimator,
-                kl_in_loss=not kl_in_reward,
-                eps_low=eps_low, eps_high=eps_high, clip=clip, cispo=False,
-                token_level=True, entropy=ent, entropy_coef=entropy_coef,
-                positive_nll_mask=pos_mask, positive_nll_coef=positive_nll_coef,
-            )
-            v_loss = value_loss(values, returns, old_values, clip_eps=value_clip, mask=shift_mask)
-            loss = loss + v_loss
-            last_parts["value"] = float(v_loss.detach())
-            if sft_coef and sft_examples:
-                loss = loss + sft_coef * _sft_nll(
-                    model,
-                    tokenizer,
-                    sft_examples,
+            if len(spans) > 1:
+                if float(shift_mask.sum()) == 0:
+                    break
+                (loss, last_parts, approx, ent, logp, g, groups) = _ppo_accumulated_update(
+                    model, value_head, opt, batch, spans, n_rows, old_lp, ref_lp, adv_shift, shift_mask,
+                    returns, old_values, pos_mask, kl_coef=kl_coef, kl_estimator=kl_estimator,
+                    kl_in_reward=kl_in_reward, eps_low=eps_low, eps_high=eps_high, clip=clip,
+                    entropy_coef=entropy_coef, positive_nll_coef=positive_nll_coef, value_clip=value_clip,
+                    sft_term=(lambda: sft_coef * _sft_nll(model, tokenizer, sft_examples, step=step,
+                                                          batch_size=sft_batch_size, max_length=sft_max_length))
+                    if (sft_coef and sft_examples) else None,
                     step=step,
-                    batch_size=sft_batch_size,
-                    max_length=sft_max_length,
                 )
-            if not torch.isfinite(loss):
-                raise RuntimeError(f"PPO loss is not finite at step {step}")
-            if float(shift_mask.sum()) == 0:
-                break
-            opt.zero_grad(set_to_none=True)
-            loss.backward()
-            g = grad_norm(list(model.parameters()) + list(value_head.parameters()))
-            groups = grad_norms_by_group(model)
-            opt.step()
+            else:
+                out = model(input_ids=batch["input_ids"], attention_mask=batch["attention_mask"], output_hidden_states=True)
+                logp = token_logprobs(out.logits, batch["input_ids"])
+                values = value_head(out.hidden_states[-1][:, :-1, :].float()).squeeze(-1)
+                ent = masked_entropy(out.logits, batch["completion_mask"])
+                loss, last_parts, approx = policy_loss(
+                    logp, old_lp, ref_lp, adv_shift, shift_mask,
+                    kl_coef=kl_coef, kl_estimator=kl_estimator,
+                    kl_in_loss=not kl_in_reward,
+                    eps_low=eps_low, eps_high=eps_high, clip=clip, cispo=False,
+                    token_level=True, entropy=ent, entropy_coef=entropy_coef,
+                    positive_nll_mask=pos_mask, positive_nll_coef=positive_nll_coef,
+                )
+                v_loss = value_loss(values, returns, old_values, clip_eps=value_clip, mask=shift_mask)
+                loss = loss + v_loss
+                last_parts["value"] = float(v_loss.detach())
+                if sft_coef and sft_examples:
+                    loss = loss + sft_coef * _sft_nll(
+                        model,
+                        tokenizer,
+                        sft_examples,
+                        step=step,
+                        batch_size=sft_batch_size,
+                        max_length=sft_max_length,
+                    )
+                if not torch.isfinite(loss):
+                    raise RuntimeError(f"PPO loss is not finite at step {step}")
+                if float(shift_mask.sum()) == 0:
+                    break
+                opt.zero_grad(set_to_none=True)
+                loss.backward()
+                g = grad_norm(list(model.parameters()) + list(value_head.parameters()))
+                groups = grad_norms_by_group(model)
+                opt.step()
             ran = True
             ent_value = float(ent.detach())
             bind = bind_mask(logp, old_lp, adv_shift, eps_low, eps_high, clip)
@@ -330,6 +362,63 @@ def train_ppo(
     res["value_head"] = value_head
     res["optimizer"] = opt
     return res
+
+
+def _slice_rows(batch: dict, s0: int, s1: int, n_rows: int) -> dict:
+    return {k: (v[s0:s1] if torch.is_tensor(v) and v.dim() > 0 and v.shape[0] == n_rows else v) for k, v in batch.items()}
+
+
+def _ppo_accumulated_update(model, value_head, opt, batch, spans, n_rows, old_lp, ref_lp, adv_shift, shift_mask,
+                            returns, old_values, pos_mask, *, kl_coef, kl_estimator, kl_in_reward, eps_low,
+                            eps_high, clip, entropy_coef, positive_nll_coef, value_clip, sft_term, step):
+    """One PPO epoch as micro-batches with token-weighted gradient accumulation."""
+    total_tok = float(shift_mask.sum().clamp(min=1.0))
+    opt.zero_grad(set_to_none=True)
+    loss_sum, ent_sum, approx_sum = 0.0, 0.0, 0.0
+    parts_sum: dict[str, float] = {}
+    logps = []
+    for s0, s1 in spans:
+        sub = _slice_rows(batch, s0, s1, n_rows)
+        m = shift_mask[s0:s1]
+        w = float(m.sum()) / total_tok
+        out = model(input_ids=sub["input_ids"], attention_mask=sub["attention_mask"], output_hidden_states=True)
+        logp = token_logprobs(out.logits, sub["input_ids"])
+        values = value_head(out.hidden_states[-1][:, :-1, :].float()).squeeze(-1)
+        if entropy_coef:
+            ent = masked_entropy(out.logits, sub["completion_mask"])
+        else:
+            with torch.no_grad():
+                ent = masked_entropy(out.logits.detach(), sub["completion_mask"])
+        loss_mb, parts_mb, approx_mb = policy_loss(
+            logp, old_lp[s0:s1], ref_lp[s0:s1], adv_shift[s0:s1], m,
+            kl_coef=kl_coef, kl_estimator=kl_estimator, kl_in_loss=not kl_in_reward,
+            eps_low=eps_low, eps_high=eps_high, clip=clip, cispo=False,
+            token_level=True, entropy=ent, entropy_coef=entropy_coef,
+            positive_nll_mask=None if pos_mask is None else pos_mask[s0:s1], positive_nll_coef=positive_nll_coef,
+        )
+        v_loss = value_loss(values, returns[s0:s1], old_values[s0:s1], clip_eps=value_clip, mask=m)
+        mb_loss = (loss_mb + v_loss) * w
+        if not torch.isfinite(mb_loss):
+            raise RuntimeError(f"PPO loss is not finite at step {step}")
+        if w > 0:
+            mb_loss.backward()
+        loss_sum += float(mb_loss.detach())
+        ent_sum += float(ent.detach()) * w
+        approx_sum += float(approx_mb or 0.0) * w
+        parts_mb = dict(parts_mb, value=float(v_loss.detach()))
+        for k, v in parts_mb.items():
+            parts_sum[k] = parts_sum.get(k, 0.0) + float(v) * w
+        logps.append(logp.detach())
+        del out, logp, values, ent, loss_mb, v_loss, mb_loss
+    if sft_term is not None:
+        sft_loss = sft_term()
+        sft_loss.backward()
+        loss_sum += float(sft_loss.detach())
+    g = grad_norm(list(model.parameters()) + list(value_head.parameters()))
+    groups = grad_norms_by_group(model)
+    opt.step()
+    loss_t = torch.tensor(loss_sum)
+    return loss_t, {"loss": loss_sum, **parts_sum}, approx_sum, torch.tensor(ent_sum), torch.cat(logps), g, groups
 
 
 def _ref_lp(model, batch):
