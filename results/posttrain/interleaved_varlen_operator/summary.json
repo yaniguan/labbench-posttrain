@@ -1,0 +1,252 @@
+{
+  "suite": "interleaved_varlen_operator_sft_gdpo",
+  "model_name": "Qwen/Qwen3-1.7B",
+  "seeds": [
+    0,
+    2
+  ],
+  "run_meta": {
+    "git_commit": "8ef2a7c0b2ab9fad59a4a00b6761eef47acb1613",
+    "git_dirty": true,
+    "utc_timestamp": "2026-12-04T04:31:54+00:00",
+    "data_sha256": {},
+    "prompt_template_sha256": null,
+    "reward_version": null,
+    "sampling": {},
+    "library_versions": {
+      "python": "3.11.15",
+      "torch": "2.15.0",
+      "numpy": "2.4.6",
+      "scipy": "1.17.1",
+      "transformers": "5.22.2",
+      "pydantic": "2.14.3",
+      "pyyaml": "6.0.3"
+    },
+    "seeds": [
+      0,
+      2
+    ],
+    "smoke": false
+  },
+  "hardware": {
+    "cuda_available": true,
+    "primary_gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition / NVIDIA B200-class",
+    "primary_vram_gib": 94.97,
+    "cuda_runtime_version": "12.8",
+    "torch_version": "2.11.0+cu128"
+  },
+  "corpus_stats": {
+    "n_protocols_train": 487,
+    "n_protocols_val": 85,
+    "n_protocols_test": 1380,
+    "dropped_train": {
+      "too_few_steps": 681,
+      "filler_heavy": 220,
+      "low_density_score": 27
+    },
+    "dropped_test": {
+      "filler_heavy": 482,
+      "low_density_score": 69,
+      "too_few_steps": 1202
+    },
+    "n_train_trajectories": 140,
+    "n_val_trajectories": 24,
+    "n_test_trajectories": 36,
+    "n_train_p2a": 100,
+    "n_test_p2a": 60,
+    "median_oracle_interleave_speedup": 1.038,
+    "split_guard_signature": "76d3b5342d5b2436"
+  },
+  "base_eval": {
+    "val_trajectory_nll": 1.3766,
+    "trajectory_test": {
+      "n": 36,
+      "parse_rate": 0.0,
+      "strict_check_trajectory_pass_rate": 0.0,
+      "op_coverage_mean": 0.0,
+      "constraint_compliance_mean": 0.0,
+      "makespan_efficiency_mean": 0.0,
+      "reward_mean": 0.0,
+      "mean_speedup_valid": 0.0
+    },
+    "protocol2actions_test": {
+      "n": 60,
+      "schema_valid_rate": 0.0,
+      "action_f1": 0.0,
+      "ordered_action_reward": 0.0
+    },
+    "operator_macro_reward": 0.0
+  },
+  "aggregated": {
+    "naive_padded_traj_sft": {
+      "packing_efficiency": {
+        "mean": 0.4696,
+        "std": 0.0
+      },
+      "pad_waste": {
+        "mean": 0.5304,
+        "std": 0.0
+      },
+      "tok_per_s": {
+        "mean": 5419.695,
+        "std": 21.125
+      },
+      "wall_s": {
+        "mean": 95.8185,
+        "std": 0.3735
+      },
+      "val_nll": {
+        "mean": 0.0641,
+        "std": 0.0004
+      },
+      "traj_parse": {
+        "mean": 0.1667,
+        "std": 0.1389
+      },
+      "traj_strict": {
+        "mean": 0.0,
+        "std": 0.0
+      },
+      "traj_cov": {
+        "mean": 0.1108,
+        "std": 0.0941
+      },
+      "traj_comp": {
+        "mean": 0.0517,
+        "std": 0.0449
+      },
+      "traj_reward": {
+        "mean": 0.065,
+        "std": 0.0561
+      },
+      "p2a_schema": {
+        "mean": 0.925,
+        "std": 0.0083
+      },
+      "p2a_reward": {
+        "mean": 0.7771,
+        "std": 0.0711
+      },
+      "macro": {
+        "mean": 0.421,
+        "std": 0.0075
+      },
+      "kl_to_sft": {
+        "mean": 0.0,
+        "std": 0.0
+      }
+    },
+    "varlen_cuseqlens_traj_sft": {
+      "packing_efficiency": {
+        "mean": 0.9915,
+        "std": 0.0
+      },
+      "pad_waste": {
+        "mean": 0.0085,
+        "std": 0.0
+      },
+      "tok_per_s": {
+        "mean": 11069.93,
+        "std": 10.22
+      },
+      "wall_s": {
+        "mean": 47.8745,
+        "std": 0.0445
+      },
+      "speedup_vs_padded": {
+        "mean": 2.0426,
+        "std": 0.006
+      },
+      "fwd_leakage": {
+        "mean": 0.0,
+        "std": 0.0
+      },
+      "bwd_leakage": {
+        "mean": 0.0,
+        "std": 0.0
+      },
+      "val_nll": {
+        "mean": 0.0626,
+        "std": 0.0009
+      },
+      "traj_parse": {
+        "mean": 0.2083,
+        "std": 0.0139
+      },
+      "traj_strict": {
+        "mean": 0.0,
+        "std": 0.0
+      },
+      "traj_cov": {
+        "mean": 0.1253,
+        "std": 0.0008
+      },
+      "traj_comp": {
+        "mean": 0.0758,
+        "std": 0.0041
+      },
+      "traj_reward": {
+        "mean": 0.0837,
+        "std": 0.0016
+      },
+      "p2a_schema": {
+        "mean": 0.4833,
+        "std": 0.45
+      },
+      "p2a_reward": {
+        "mean": 0.3812,
+        "std": 0.3508
+      },
+      "macro": {
+        "mean": 0.2324,
+        "std": 0.1746
+      },
+      "kl_to_sft": {
+        "mean": 0.0,
+        "std": 0.0
+      }
+    },
+    "varlen_cuseqlens_sft_gdpo": {
+      "val_nll": {
+        "mean": 0.065,
+        "std": 0.0005
+      },
+      "traj_parse": {
+        "mean": 0.9305,
+        "std": 0.0139
+      },
+      "traj_strict": {
+        "mean": 0.0,
+        "std": 0.0
+      },
+      "traj_cov": {
+        "mean": 0.2243,
+        "std": 0.013
+      },
+      "traj_comp": {
+        "mean": 0.014,
+        "std": 0.0026
+      },
+      "traj_reward": {
+        "mean": 0.0848,
+        "std": 0.0034
+      },
+      "p2a_schema": {
+        "mean": 0.4917,
+        "std": 0.4416
+      },
+      "p2a_reward": {
+        "mean": 0.3856,
+        "std": 0.3391
+      },
+      "macro": {
+        "mean": 0.2352,
+        "std": 0.1712
+      },
+      "kl_to_sft": {
+        "mean": 0.0,
+        "std": 0.0
+      }
+    }
+  }
+}
