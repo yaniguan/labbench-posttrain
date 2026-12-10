@@ -1,0 +1,104 @@
+{
+  "source_files": [
+    "results/posttrain/exp18_grpo_format_control_seed0.json",
+    "results/posttrain/exp18_grpo_format_control_seed1.json",
+    "results/posttrain/exp18_grpo_format_control_seed2.json",
+    "results/posttrain/exp18_grpo_random_control_seed0.json",
+    "results/posttrain/exp18_grpo_random_control_seed1.json",
+    "results/posttrain/exp18_grpo_random_control_seed2.json",
+    "results/posttrain/exp18_grpo_true_seed0.json",
+    "results/posttrain/exp18_grpo_true_seed1.json",
+    "results/posttrain/exp18_grpo_true_seed2.json",
+    "results/posttrain/exp18_gspo_true_seed0.json",
+    "results/posttrain/exp18_gspo_true_seed1.json",
+    "results/posttrain/exp18_gspo_true_seed2.json"
+  ],
+  "arms": {
+    "grpo_format_control": {
+      "seeds": [
+        0,
+        1,
+        2
+      ],
+      "n_steps_per_seed": [
+        30
+      ],
+      "per_seed_mean": {
+        "0": 0.8667,
+        "1": 0.8944,
+        "2": 0.8389
+      },
+      "mean": 0.8667,
+      "min_seed_mean": 0.8389,
+      "max_seed_mean": 0.8944,
+      "first5_steps_mean": 0.8667,
+      "last5_steps_mean": 0.9333
+    },
+    "grpo_random_control": {
+      "seeds": [
+        0,
+        1,
+        2
+      ],
+      "n_steps_per_seed": [
+        30
+      ],
+      "per_seed_mean": {
+        "0": 0.0,
+        "1": 0.0278,
+        "2": 0.0
+      },
+      "mean": 0.0093,
+      "min_seed_mean": 0.0,
+      "max_seed_mean": 0.0278,
+      "first5_steps_mean": 0.0,
+      "last5_steps_mean": 0.0111
+    },
+    "grpo_true": {
+      "seeds": [
+        0,
+        1,
+        2
+      ],
+      "n_steps_per_seed": [
+        30
+      ],
+      "per_seed_mean": {
+        "0": 0.6833,
+        "1": 0.75,
+        "2": 0.6444
+      },
+      "mean": 0.6926,
+      "min_seed_mean": 0.6444,
+      "max_seed_mean": 0.75,
+      "first5_steps_mean": 0.7556,
+      "last5_steps_mean": 0.7444
+    },
+    "gspo_true": {
+      "seeds": [
+        0,
+        1,
+        2
+      ],
+      "n_steps_per_seed": [
+        30
+      ],
+      "per_seed_mean": {
+        "0": 0.6778,
+        "1": 0.75,
+        "2": 0.6889
+      },
+      "mean": 0.7056,
+      "min_seed_mean": 0.6778,
+      "max_seed_mean": 0.75,
+      "first5_steps_mean": 0.7556,
+      "last5_steps_mean": 0.7667
+    }
+  },
+  "kill_rule": {
+    "rule": "drop #79 if the gspo_true zero-variance group fraction is below 0.20",
+    "gspo_true_mean": 0.7056,
+    "threshold": 0.2,
+    "kill": false
+  }
+}
