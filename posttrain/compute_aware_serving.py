@@ -401,9 +401,16 @@ def profile_1m_memory_and_flops(
 # 2. Authentic PyTorch Hybrid Modules: Gated DeltaNet + QSA INT4 KV + MFlashKV
 # ---------------------------------------------------------------------------
 def _jit_script_quiet(fn: Any) -> Any:
+    script_fn = getattr(getattr(torch, "jit", None), "script", None)
+    if script_fn is None:
+        return fn
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", FutureWarning)
-        return torch.jit.script(fn)
+        warnings.simplefilter("ignore", DeprecationWarning)
+        try:
+            return script_fn(fn)
+        except Exception:
+            return fn
 
 
 @_jit_script_quiet
