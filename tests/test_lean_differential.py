@@ -121,4 +121,5 @@ def test_lean_build_axioms_and_300_case_differential_parity() -> None:
     report = verify_lean_and_parity(n_cases=300, seed=20261127, self_test_sorry=True)
     assert report["ok"] is True, report["errors"]
     assert report["differential_cases"] >= 250
-    assert report["theorems_checked"] >= 19
+    assert report["theorems_checked"] >= 39
+    assert report["mirrored_functions"] >= 10

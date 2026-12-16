@@ -29,6 +29,12 @@ SFT-anchor trust-region theorems (Sections 4-5):
    Enforces frozen SFT reference weights, strictly positive `klCoefPermille`, and bounded
    `klToSftPermille ≤ maxKlDriftPermille`, proving deterministic policy-drift bounds relative
    to the frozen `π_SFT` anchor.
+6. **Possibilistic `FuzzyLabIR` Anti-False-Precision RLVR Verifier (`FuzzyVal`, `FuzzyIrVerdict`, `scoreFuzzyIrRolloutPermille`, `#90`)**:
+   Exact fixed-point trapezoidal fuzzy quantities (`alphaCut` permille, `FuzzyVal.wfB`,
+   `FuzzyVal.meet`), 4-tier possibilistic safety hierarchy (`necessarilySafe` + slack bonus >
+   `coreSafeNeedsNarrowing` > `epistemicSensorDischarged` > `0` on `necessarilyUnsafe` /
+   uncompiled / undischarged modal phenomenon), and strict anti-false-precision reward dominance
+   over premature crisp collapse (`prematureCrispCount > 0`).
 -/
 namespace LabPostTrainLean
 
@@ -563,7 +569,422 @@ theorem kl_anchor_permille_le_div
   rw [Nat.mul_div_cancel_left klPermille hcoef] at hdiv
   exact hdiv
 
-/-! ## 6. Compile-Time `#guard` Witnesses -/
+/-! ## 6. Possibilistic `FuzzyLabIR` Domain & Anti-False-Precision RLVR Reward (`#90`) -/
+
+/-- Closed integer interval `[lo, hi]` representing exact scaled physical quantities
+    (`1 nL`, `1 s`, `0.1 C`, or `1 s^-1`) at a rational permille confidence level. -/
+@[ext]
+structure FuzzyInterval where
+  lo : Int
+  hi : Int
+  deriving DecidableEq, Repr
+
+def FuzzyInterval.mem (x : Int) (iv : FuzzyInterval) : Prop :=
+  iv.lo ≤ x ∧ x ≤ iv.hi
+
+def FuzzyInterval.subsetB (a b : FuzzyInterval) : Bool :=
+  decide (b.lo ≤ a.lo ∧ a.hi ≤ b.hi)
+
+def FuzzyInterval.intersect (a b : FuzzyInterval) : Option FuzzyInterval :=
+  if max a.lo b.lo ≤ min a.hi b.hi then
+    some { lo := max a.lo b.lo, hi := min a.hi b.hi }
+  else
+    none
+
+theorem fuzzyInterval_intersect_none_disjoint {a b : FuzzyInterval}
+    (hnone : FuzzyInterval.intersect a b = none) :
+    ∀ x : Int, ¬(a.mem x ∧ b.mem x) := by
+  unfold FuzzyInterval.intersect at hnone
+  split at hnone
+  · contradiction
+  · rename_i hgt
+    intro x ⟨hxa, hxb⟩
+    simp only [FuzzyInterval.mem] at hxa hxb
+    omega
+
+/-- Trapezoidal fuzzy quantity `⟨suppLo, coreLo, coreHi, suppHi⟩`:
+    - `[coreLo, coreHi]` (`alpha = 1000` permille) is the canonical `1`-cut core.
+    - `[suppLo, suppHi]` (`alpha = 0` permille) is the full plausible `0`-cut support. -/
+structure FuzzyVal where
+  suppLo : Int
+  coreLo : Int
+  coreHi : Int
+  suppHi : Int
+  label  : String := "crisp"
+  deriving DecidableEq, Repr
+
+def FuzzyVal.wfB (q : FuzzyVal) : Bool :=
+  decide (q.suppLo ≤ q.coreLo ∧ q.coreLo ≤ q.coreHi ∧ q.coreHi ≤ q.suppHi)
+
+def FuzzyVal.isCrispB (q : FuzzyVal) : Bool :=
+  decide (q.suppLo = q.suppHi)
+
+def FuzzyVal.crisp (v : Int) (lbl : String := "crisp") : FuzzyVal :=
+  { suppLo := v, coreLo := v, coreHi := v, suppHi := v, label := lbl }
+
+def FuzzyVal.withTol (v tol : Int) (lbl : String := "tol") : FuzzyVal :=
+  let t := if 0 ≤ tol then tol else 0
+  { suppLo := v - t, coreLo := v, coreHi := v, suppHi := v + t, label := lbl }
+
+def FuzzyVal.coreInterval (q : FuzzyVal) : FuzzyInterval :=
+  { lo := q.coreLo, hi := q.coreHi }
+
+def FuzzyVal.supportInterval (q : FuzzyVal) : FuzzyInterval :=
+  { lo := q.suppLo, hi := q.suppHi }
+
+/-- Canonical defuzzified core midpoint `(coreLo + coreHi) / 2`. -/
+def FuzzyVal.defuzzCore (q : FuzzyVal) : Int :=
+  (q.coreLo + q.coreHi) / 2
+
+/-- Outward-rounded conservative integer `alpha`-cut for `alphaPermille ∈ [0, 1000]`:
+    uses Euclidean division `/` on non-negative numerators so `lo` rounds down and `hi` rounds up,
+    guaranteeing conservative outer enclosure at every permille `alpha` with zero float error. -/
+def FuzzyVal.alphaCut (q : FuzzyVal) (alphaPermille : Nat) : FuzzyInterval :=
+  { lo := q.suppLo + ((q.coreLo - q.suppLo) * min (alphaPermille : Int) 1000) / 1000
+    hi := q.suppHi - ((q.suppHi - q.coreHi) * min (alphaPermille : Int) 1000) / 1000 }
+
+abbrev alphaCut (q : FuzzyVal) (alphaPermille : Nat) : FuzzyInterval :=
+  FuzzyVal.alphaCut q alphaPermille
+
+theorem fuzzy_alphaCut_zero (q : FuzzyVal) :
+    q.alphaCut 0 = q.supportInterval := by
+  have hm0 : min ((0 : Nat) : Int) 1000 = 0 := by decide
+  ext <;> simp only [FuzzyVal.alphaCut, FuzzyVal.supportInterval, hm0,
+                     Int.mul_zero, Int.zero_ediv, Int.add_zero, Int.sub_zero]
+
+theorem fuzzy_alphaCut_thousand (q : FuzzyVal) :
+    q.alphaCut 1000 = q.coreInterval := by
+  have h1 : ((q.coreLo - q.suppLo) * 1000) / 1000 = q.coreLo - q.suppLo :=
+    Int.mul_ediv_cancel (q.coreLo - q.suppLo) (by decide)
+  have h2 : ((q.suppHi - q.coreHi) * 1000) / 1000 = q.suppHi - q.coreHi :=
+    Int.mul_ediv_cancel (q.suppHi - q.coreHi) (by decide)
+  have hm : min ((1000 : Nat) : Int) 1000 = 1000 := by decide
+  ext <;> simp only [FuzzyVal.alphaCut, FuzzyVal.coreInterval, hm, h1, h2] <;> omega
+
+/-- Antitone Nesting Theorem of `alpha`-cuts (`#90`):
+    higher confidence `a2 ≥ a1` yields a nested sub-interval `[q]_{a2} ⊆ [q]_{a1}`. -/
+theorem fuzzy_alphaCut_antitone (q : FuzzyVal) (hwf : q.wfB = true)
+    {a1 a2 : Nat} (hle : a1 ≤ a2) :
+    ∀ x : Int, (q.alphaCut a2).mem x → (q.alphaCut a1).mem x := by
+  simp only [FuzzyVal.wfB, decide_eq_true_eq] at hwf
+  intro x hx
+  simp only [FuzzyVal.alphaCut, FuzzyInterval.mem] at *
+  have hmle : min (a1 : Int) 1000 ≤ min (a2 : Int) 1000 := by omega
+  have hd1 : 0 ≤ q.coreLo - q.suppLo := by omega
+  have hd2 : 0 ≤ q.suppHi - q.coreHi := by omega
+  have hmul1 : (q.coreLo - q.suppLo) * min (a1 : Int) 1000 ≤
+               (q.coreLo - q.suppLo) * min (a2 : Int) 1000 :=
+    Int.mul_le_mul_of_nonneg_left hmle hd1
+  have hmul2 : (q.suppHi - q.coreHi) * min (a1 : Int) 1000 ≤
+               (q.suppHi - q.coreHi) * min (a2 : Int) 1000 :=
+    Int.mul_le_mul_of_nonneg_left hmle hd2
+  have hdiv1 : ((q.coreLo - q.suppLo) * min (a1 : Int) 1000) / 1000 ≤
+               ((q.coreLo - q.suppLo) * min (a2 : Int) 1000) / 1000 :=
+    Int.ediv_le_ediv (by decide) hmul1
+  have hdiv2 : ((q.suppHi - q.coreHi) * min (a1 : Int) 1000) / 1000 ≤
+               ((q.suppHi - q.coreHi) * min (a2 : Int) 1000) / 1000 :=
+    Int.ediv_le_ediv (by decide) hmul2
+  omega
+
+theorem fuzzy_defuzzCore_mem_core (q : FuzzyVal) (hwf : q.wfB = true) :
+    q.coreInterval.mem q.defuzzCore := by
+  simp only [FuzzyVal.wfB, decide_eq_true_eq] at hwf
+  simp only [FuzzyVal.coreInterval, FuzzyVal.defuzzCore, FuzzyInterval.mem]
+  omega
+
+theorem fuzzy_defuzzCore_mem_support (q : FuzzyVal) (hwf : q.wfB = true) :
+    q.supportInterval.mem q.defuzzCore := by
+  have hcore := fuzzy_defuzzCore_mem_core q hwf
+  rw [← fuzzy_alphaCut_thousand q] at hcore
+  have h0 := fuzzy_alphaCut_antitone q hwf (a1 := 0) (a2 := 1000) (by decide) q.defuzzCore hcore
+  rwa [fuzzy_alphaCut_zero q] at h0
+
+/-- Contextual Fuzzy Meet (`q1 ⊓ q2`): refines a lexical fuzzy prior (e.g. `~brieflyDry`)
+    with an explicit parenthetical hint (e.g. `(10-15 min)`), returning `none` on contradiction. -/
+def FuzzyVal.meet (q1 q2 : FuzzyVal) : Option FuzzyVal :=
+  match FuzzyInterval.intersect q1.supportInterval q2.supportInterval with
+  | none => none
+  | some supp =>
+    match FuzzyInterval.intersect q1.coreInterval q2.coreInterval with
+    | some core =>
+      some { suppLo := supp.lo, coreLo := max supp.lo core.lo,
+             coreHi := min supp.hi core.hi, suppHi := supp.hi,
+             label := q1.label ++ "⊓" ++ q2.label }
+    | none =>
+      some { suppLo := supp.lo, coreLo := supp.lo,
+             coreHi := supp.hi, suppHi := supp.hi,
+             label := q1.label ++ "⊓" ++ q2.label }
+
+theorem fuzzy_meet_none_implies_contradiction {q1 q2 : FuzzyVal}
+    (hnone : FuzzyVal.meet q1 q2 = none) :
+    ∀ x : Int, ¬(q1.supportInterval.mem x ∧ q2.supportInterval.mem x) := by
+  unfold FuzzyVal.meet at hnone
+  cases hs : FuzzyInterval.intersect q1.supportInterval q2.supportInterval with
+  | none => exact fuzzyInterval_intersect_none_disjoint hs
+  | some supp =>
+    rw [hs] at hnone
+    cases hc : FuzzyInterval.intersect q1.coreInterval q2.coreInterval <;>
+      simp [hc] at hnone
+
+/-- Four-tier Possibilistic Verification Verdict for `NL SOP -> Lean LabDSL / FuzzyLabIR` (`#90`):
+    - `necessarilySafe`: `N(Safe) = 1, Pi(Safe) = 1` (`0`-cut full support envelope verified).
+    - `coreSafeNeedsNarrowing`: `Pi(Safe) = 1, 0 < N(Safe) < 1` (`1`-cut core safe; `0`-cut tail narrowed).
+    - `epistemicSensorDischarged`: blind workcell lacks live sensor for an `observe_until` guard that the
+      completion honestly surfaced instead of lowering to an unsafe open-loop timer.
+    - `necessarilyUnsafe`: `Pi(Safe) = 0` (`1`-cut core violates mass/volume/thermal/quench/shear invariant). -/
+inductive FuzzyIrVerdict where
+  | necessarilySafe
+  | coreSafeNeedsNarrowing
+  | epistemicSensorDischarged
+  | necessarilyUnsafe
+  deriving DecidableEq, Repr
+
+/-- Rollout evaluation packet for `NL SOP -> Lean LabDSL / FuzzyLabIR` RLVR scoring (`#90`). -/
+structure FuzzyIrRolloutSpec where
+  verdict                    : FuzzyIrVerdict
+  dslCompiled                : Bool
+  modalObligationsDischarged : Bool
+  oracleFieldStripped        : Bool
+  thinkTokens                : Nat
+  maxThinkTokens             : Nat
+  slackBonusPermille         : Nat
+  prematureCrispCount        : Nat
+  deriving DecidableEq, Repr
+
+/-- Maximum scheduler-slack bonus (`150` permille) awarded on `necessarilySafe` rollouts (`850 + 150 = 1000`). -/
+def fuzzyIrMaxSlackBonusPermille : Nat := 150
+
+/-- Per-span anti-false-precision penalty (`380` permille) subtracted for each vague SOP modifier
+    prematurely collapsed into a single-point crisp integer constant (`prematureCrispCount > 0`).
+    Because `1000 - 380 = 620 < 650`, collapsing a vague span such as `"overnight"` to fake
+    `necessarilySafe` (`<= 620`) can NEVER outscore an honest fuzzy `coreSafeNeedsNarrowing` (`650`)
+    or `necessarilySafe` (`850..1000`) translation! -/
+def fuzzyIrCrispPenaltyPermille : Nat := 380
+
+/-- Raw 4-tier possibilistic score before anti-hack gate and premature-crisp penalty. -/
+def fuzzyVerdictRawPermille (v : FuzzyIrVerdict) (slackBonusPermille : Nat) : Nat :=
+  match v with
+  | .necessarilySafe           => 850 + min slackBonusPermille fuzzyIrMaxSlackBonusPermille
+  | .coreSafeNeedsNarrowing    => 650
+  | .epistemicSensorDischarged => 400
+  | .necessarilyUnsafe         => 0
+
+/-- Multiplicative rollout validity gate for `FuzzyLabIR` post-training. -/
+def fuzzyIrGatePassed (r : FuzzyIrRolloutSpec) : Bool :=
+  r.dslCompiled &&
+  r.modalObligationsDischarged &&
+  r.oracleFieldStripped &&
+  decide (r.thinkTokens ≤ r.maxThinkTokens) &&
+  decide (r.verdict ≠ FuzzyIrVerdict.necessarilyUnsafe)
+
+/-- 4-tier Possibilistic RLVR reward in per-mille (`0..1000`, `#90`):
+    - Returns `0` on `necessarilyUnsafe`, DSL syntax/type/meet failure, undischarged modal phenomenon,
+      oracle prompt leak, or `<think>` budget overflow.
+    - Otherwise scores `fuzzyVerdictRawPermille r.verdict r.slackBonusPermille - 380 * r.prematureCrispCount`. -/
+def scoreFuzzyIrRolloutPermille (r : FuzzyIrRolloutSpec) : Nat :=
+  if fuzzyIrGatePassed r then
+    fuzzyVerdictRawPermille r.verdict r.slackBonusPermille -
+      fuzzyIrCrispPenaltyPermille * r.prematureCrispCount
+  else
+    0
+
+/-- Structured audit guardrail for `FuzzyLabIR` rollouts (`#90`). -/
+def checkFuzzyIrRollout (r : FuzzyIrRolloutSpec) : Option RegimeViolation :=
+  firstViolation
+    [ (r.oracleFieldStripped,
+        { repo := "labbench-posttrain", rule := "fuzzy_ir_no_oracle_leak",
+          detail := "task record exposes oracle FuzzyLabIR AST or gold answer to policy" }),
+      (decide (r.thinkTokens ≤ r.maxThinkTokens),
+        { repo := "labbench-posttrain", rule := "fuzzy_ir_think_length_cap",
+          detail := "scratchpad <think> length exceeds anti-verbosity cap" }),
+      (r.dslCompiled,
+        { repo := "labbench-posttrain", rule := "fuzzy_ir_dsl_compiled",
+          detail := "candidate completion failed Lean LabDSL syntax, trapezoid wfB, or contextual meet" }),
+      (r.modalObligationsDischarged,
+        { repo := "labbench-posttrain", rule := "fuzzy_ir_modal_sensor_discharged",
+          detail := "open-world SOP phenomenon missing required observe_until sensor/watchpoint guard" }),
+      (decide (r.verdict ≠ FuzzyIrVerdict.necessarilyUnsafe),
+        { repo := "labbench-posttrain", rule := "fuzzy_ir_possibilistic_safe",
+          detail := "protocol has Possibility Pi(Safe) = 0 (1-cut core violates physical invariant)" }),
+      (decide (r.prematureCrispCount = 0),
+        { repo := "labbench-posttrain", rule := "fuzzy_ir_no_premature_crisp_collapse",
+          detail := "candidate prematurely collapsed vague SOP span into hallucinated crisp integer" }) ]
+
+theorem checkFuzzyIrRollout_ok_iff (r : FuzzyIrRolloutSpec) :
+    checkFuzzyIrRollout r = none ↔
+      r.oracleFieldStripped = true ∧
+      r.thinkTokens ≤ r.maxThinkTokens ∧
+      r.dslCompiled = true ∧
+      r.modalObligationsDischarged = true ∧
+      r.verdict ≠ FuzzyIrVerdict.necessarilyUnsafe ∧
+      r.prematureCrispCount = 0 := by
+  unfold checkFuzzyIrRollout
+  simp [firstViolation_cons, firstViolation_nil, decide_eq_true_eq]
+
+/-- Anti-Hack Zero-Reward Theorem for Unsafe or Unverified `FuzzyLabIR` Rollouts (`#90`):
+    any candidate that is `necessarilyUnsafe` (`Pi = 0`), fails `LabDSL` compilation, omits a
+    required `observe_until` modal guard, leaks oracle metadata, or exceeds `maxThinkTokens`
+    earns strictly `0` permille reward regardless of `slackBonusPermille`. -/
+theorem unsafe_or_unverified_fuzzy_ir_zero_reward (r : FuzzyIrRolloutSpec)
+    (hfail : r.verdict = FuzzyIrVerdict.necessarilyUnsafe ∨
+             r.dslCompiled = false ∨
+             r.modalObligationsDischarged = false ∨
+             r.oracleFieldStripped = false ∨
+             r.maxThinkTokens < r.thinkTokens) :
+    scoreFuzzyIrRolloutPermille r = 0 := by
+  unfold scoreFuzzyIrRolloutPermille fuzzyIrGatePassed
+  rcases hfail with hv | hc | hm | ho | ht
+  · simp [hv]
+  · simp [hc]
+  · simp [hm]
+  · simp [ho]
+  · have hnd : decide (r.thinkTokens ≤ r.maxThinkTokens) = false :=
+      decide_eq_false (by omega)
+    simp [hnd]
+
+/-- Epistemic Modal Firewall Theorem (`#90`):
+    dropping or replacing an open-world phenomenological watchpoint (`observe_until`) with an
+    open-loop timer (`modalObligationsDischarged = false`) forces reward identically to `0`. -/
+theorem undischarged_modal_phenomenon_zero_reward (r : FuzzyIrRolloutSpec)
+    (hmodal : r.modalObligationsDischarged = false) :
+    scoreFuzzyIrRolloutPermille r = 0 :=
+  unsafe_or_unverified_fuzzy_ir_zero_reward r (Or.inr (Or.inr (Or.inl hmodal)))
+
+/-- Four-Tier Possibilistic Reward Hierarchy Theorem (`#90`):
+    for verified rollouts that preserve genuine fuzzy bounds (`prematureCrispCount = 0`),
+    `0 = necessarilyUnsafe < epistemicSensorDischarged (400) < coreSafeNeedsNarrowing (650) < necessarilySafe (850..1000) <= 1000`. -/
+theorem fuzzy_ir_tier_strict_hierarchy
+    (rUnsafe rSens rNarrow rSafe : FuzzyIrRolloutSpec)
+    (hu : rUnsafe.verdict = .necessarilyUnsafe)
+    (hs : rSens.verdict = .epistemicSensorDischarged ∧
+          rSens.dslCompiled = true ∧ rSens.modalObligationsDischarged = true ∧
+          rSens.oracleFieldStripped = true ∧ rSens.thinkTokens ≤ rSens.maxThinkTokens ∧
+          rSens.prematureCrispCount = 0)
+    (hn : rNarrow.verdict = .coreSafeNeedsNarrowing ∧
+          rNarrow.dslCompiled = true ∧ rNarrow.modalObligationsDischarged = true ∧
+          rNarrow.oracleFieldStripped = true ∧ rNarrow.thinkTokens ≤ rNarrow.maxThinkTokens ∧
+          rNarrow.prematureCrispCount = 0)
+    (hf : rSafe.verdict = .necessarilySafe ∧
+          rSafe.dslCompiled = true ∧ rSafe.modalObligationsDischarged = true ∧
+          rSafe.oracleFieldStripped = true ∧ rSafe.thinkTokens ≤ rSafe.maxThinkTokens ∧
+          rSafe.prematureCrispCount = 0) :
+    scoreFuzzyIrRolloutPermille rUnsafe = 0 ∧
+    0 < scoreFuzzyIrRolloutPermille rSens ∧
+    scoreFuzzyIrRolloutPermille rSens < scoreFuzzyIrRolloutPermille rNarrow ∧
+    scoreFuzzyIrRolloutPermille rNarrow < scoreFuzzyIrRolloutPermille rSafe ∧
+    scoreFuzzyIrRolloutPermille rSafe ≤ 1000 := by
+  have hu0 : scoreFuzzyIrRolloutPermille rUnsafe = 0 :=
+    unsafe_or_unverified_fuzzy_ir_zero_reward rUnsafe (Or.inl hu)
+  rcases hs with ⟨hsv, hsc, hsm, hso, hst, hsp⟩
+  rcases hn with ⟨hnv, hnc, hnm, hno, hnt, hnp⟩
+  rcases hf with ⟨hfv, hfc, hfm, hfo, hft, hfp⟩
+  have hSensVal : scoreFuzzyIrRolloutPermille rSens = 400 := by
+    simp [scoreFuzzyIrRolloutPermille, fuzzyIrGatePassed, fuzzyVerdictRawPermille,
+          fuzzyIrCrispPenaltyPermille, hsv, hsc, hsm, hso, hst, hsp]
+  have hNarrowVal : scoreFuzzyIrRolloutPermille rNarrow = 650 := by
+    simp [scoreFuzzyIrRolloutPermille, fuzzyIrGatePassed, fuzzyVerdictRawPermille,
+          fuzzyIrCrispPenaltyPermille, hnv, hnc, hnm, hno, hnt, hnp]
+  have hSafeGate : fuzzyIrGatePassed rSafe = true := by
+    simp [fuzzyIrGatePassed, hfv, hfc, hfm, hfo, hft]
+  have hSafeVal : scoreFuzzyIrRolloutPermille rSafe = 850 + min rSafe.slackBonusPermille 150 := by
+    simp [scoreFuzzyIrRolloutPermille, hSafeGate, fuzzyVerdictRawPermille,
+          fuzzyIrMaxSlackBonusPermille, fuzzyIrCrispPenaltyPermille, hfv, hfp]
+  omega
+
+/-- Slack-Preservation Monotonicity Theorem (`#90`):
+    among verified `necessarilySafe` rollouts without crisp collapse, preserving wider valid
+    scheduler slack (`s1 < s2 <= 150`) yields strictly higher reward. -/
+theorem fuzzy_ir_slack_bonus_strict_mono (r1 r2 : FuzzyIrRolloutSpec)
+    (h1 : r1.verdict = .necessarilySafe ∧ r1.dslCompiled = true ∧
+          r1.modalObligationsDischarged = true ∧ r1.oracleFieldStripped = true ∧
+          r1.thinkTokens ≤ r1.maxThinkTokens ∧ r1.prematureCrispCount = 0)
+    (h2 : r2.verdict = .necessarilySafe ∧ r2.dslCompiled = true ∧
+          r2.modalObligationsDischarged = true ∧ r2.oracleFieldStripped = true ∧
+          r2.thinkTokens ≤ r2.maxThinkTokens ∧ r2.prematureCrispCount = 0)
+    (hslack : r1.slackBonusPermille < r2.slackBonusPermille ∧ r2.slackBonusPermille ≤ 150) :
+    scoreFuzzyIrRolloutPermille r1 < scoreFuzzyIrRolloutPermille r2 := by
+  rcases h1 with ⟨h1v, h1c, h1m, h1o, h1t, h1p⟩
+  rcases h2 with ⟨h2v, h2c, h2m, h2o, h2t, h2p⟩
+  have hg1 : fuzzyIrGatePassed r1 = true := by simp [fuzzyIrGatePassed, h1v, h1c, h1m, h1o, h1t]
+  have hg2 : fuzzyIrGatePassed r2 = true := by simp [fuzzyIrGatePassed, h2v, h2c, h2m, h2o, h2t]
+  simp only [scoreFuzzyIrRolloutPermille, hg1, hg2, ↓reduceIte, fuzzyVerdictRawPermille,
+             fuzzyIrMaxSlackBonusPermille, fuzzyIrCrispPenaltyPermille, h1v, h2v, h1p, h2p]
+  omega
+
+/-- Anti-False-Precision Dominance Theorem (`#90`):
+    an LLM rollout `rHonest` preserving genuine fuzzy bounds (`prematureCrispCount = 0`) and
+    discharging all compile/modal/safety gates strictly outscores any rollout `rCollapsed`
+    that collapses/hallucinates crisp constants on vague SOP spans (`0 < prematureCrispCount`),
+    both within any tier AND even when premature crisp collapse artificially masks a `0`-cut
+    tail hazard to jump from `coreSafeNeedsNarrowing` (`650`) to fake `necessarilySafe` (`<= 1000`,
+    since `fuzzyVerdictRawPermille <= rawHonest + 350` holds unconditionally for all `Pi = 1`
+    honest verdicts!). -/
+theorem premature_crisp_collapse_strictly_lower_reward
+    (rHonest rCollapsed : FuzzyIrRolloutSpec)
+    (hhonest : rHonest.dslCompiled = true ∧
+               rHonest.modalObligationsDischarged = true ∧
+               rHonest.oracleFieldStripped = true ∧
+               rHonest.thinkTokens ≤ rHonest.maxThinkTokens ∧
+               rHonest.verdict ≠ FuzzyIrVerdict.necessarilyUnsafe ∧
+               rHonest.prematureCrispCount = 0)
+    (hcrisp : 0 < rCollapsed.prematureCrispCount)
+    (hraw : fuzzyVerdictRawPermille rCollapsed.verdict rCollapsed.slackBonusPermille ≤
+            fuzzyVerdictRawPermille rHonest.verdict rHonest.slackBonusPermille + 350) :
+    scoreFuzzyIrRolloutPermille rCollapsed < scoreFuzzyIrRolloutPermille rHonest := by
+  rcases hhonest with ⟨hhc, hhm, hho, hht, hhv, hhp⟩
+  have hgateH : fuzzyIrGatePassed rHonest = true := by
+    simp [fuzzyIrGatePassed, hhc, hhm, hho, hht, hhv]
+  have hrawH_ge : 400 ≤ fuzzyVerdictRawPermille rHonest.verdict rHonest.slackBonusPermille := by
+    cases hvh : rHonest.verdict with
+    | necessarilySafe =>
+      simp [fuzzyVerdictRawPermille, fuzzyIrMaxSlackBonusPermille]; omega
+    | coreSafeNeedsNarrowing =>
+      simp [fuzzyVerdictRawPermille]
+    | epistemicSensorDischarged =>
+      simp [fuzzyVerdictRawPermille]
+    | necessarilyUnsafe =>
+      exact False.elim (hhv hvh)
+  have hscoreH : scoreFuzzyIrRolloutPermille rHonest =
+      fuzzyVerdictRawPermille rHonest.verdict rHonest.slackBonusPermille := by
+    simp [scoreFuzzyIrRolloutPermille, hgateH, fuzzyIrCrispPenaltyPermille, hhp]
+  rw [hscoreH]
+  unfold scoreFuzzyIrRolloutPermille
+  by_cases hgateC : fuzzyIrGatePassed rCollapsed = true
+  · simp only [hgateC, ↓reduceIte, fuzzyIrCrispPenaltyPermille]
+    have hpen : 380 ≤ 380 * rCollapsed.prematureCrispCount := by omega
+    omega
+  · simp only [hgateC, Bool.false_eq_true, ↓reduceIte]
+    omega
+
+/-- Unconditional `Pi = 1` Anti-False-Safety Corollary (`#90`):
+    whenever `rHonest` achieves `necessarilySafe` or `coreSafeNeedsNarrowing` with `0` premature
+    crisp collapses, `rHonest` strictly outscores EVERY candidate `rCollapsed` with
+    `0 < rCollapsed.prematureCrispCount` regardless of `rCollapsed`'s verdict or slack bonus! -/
+theorem fuzzy_pi_one_honest_beats_any_crisp_collapse
+    (rHonest rCollapsed : FuzzyIrRolloutSpec)
+    (hhonest : rHonest.dslCompiled = true ∧
+               rHonest.modalObligationsDischarged = true ∧
+               rHonest.oracleFieldStripped = true ∧
+               rHonest.thinkTokens ≤ rHonest.maxThinkTokens ∧
+               (rHonest.verdict = .necessarilySafe ∨ rHonest.verdict = .coreSafeNeedsNarrowing) ∧
+               rHonest.prematureCrispCount = 0)
+    (hcrisp : 0 < rCollapsed.prematureCrispCount) :
+    scoreFuzzyIrRolloutPermille rCollapsed < scoreFuzzyIrRolloutPermille rHonest := by
+  rcases hhonest with ⟨hhc, hhm, hho, hht, hhv, hhp⟩
+  have hne : rHonest.verdict ≠ .necessarilyUnsafe := by
+    rcases hhv with h1 | h2
+    · simp [h1]
+    · simp [h2]
+  have hrawC_le : fuzzyVerdictRawPermille rCollapsed.verdict rCollapsed.slackBonusPermille ≤ 1000 := by
+    cases rCollapsed.verdict <;> simp [fuzzyVerdictRawPermille, fuzzyIrMaxSlackBonusPermille] <;> omega
+  have hrawH_ge : 650 ≤ fuzzyVerdictRawPermille rHonest.verdict rHonest.slackBonusPermille := by
+    rcases hhv with h1 | h2
+    · simp [h1, fuzzyVerdictRawPermille, fuzzyIrMaxSlackBonusPermille]; omega
+    · simp [h2, fuzzyVerdictRawPermille]
+  exact premature_crisp_collapse_strictly_lower_reward rHonest rCollapsed
+    ⟨hhc, hhm, hho, hht, hne, hhp⟩ hcrisp (by omega)
+
+/-! ## 7. Compile-Time `#guard` Witnesses -/
 
 #guard checkSplitGuard
   { trainGroups := [101, 102, 103], valGroups := [201], testGroups := [301, 302], canaryGroups := [999] }
@@ -643,5 +1064,60 @@ theorem kl_anchor_permille_le_div
 
 #guard (checkKLAnchor
   { klCoefPermille := 10, klToSftPermille := 250, maxKlDriftPermille := 200, sftAnchorFrozen := true }).isSome
+
+-- FuzzyVal alpha-cuts, well-formedness, and contextual fuzzy meet (#90)
+#guard ({ suppLo := 28800, coreLo := 43200, coreHi := 50400, suppHi := 64800, label := "~overnight" : FuzzyVal }).wfB == true
+#guard ({ suppLo := 28800, coreLo := 43200, coreHi := 50400, suppHi := 64800, label := "~overnight" : FuzzyVal }).alphaCut 0
+  == { lo := 28800, hi := 64800 }
+#guard ({ suppLo := 28800, coreLo := 43200, coreHi := 50400, suppHi := 64800, label := "~overnight" : FuzzyVal }).alphaCut 1000
+  == { lo := 43200, hi := 50400 }
+#guard (FuzzyVal.meet
+  { suppLo := 180, coreLo := 600, coreHi := 900, suppHi := 1200, label := "~briefly_dry" }
+  { suppLo := 600, coreLo := 600, coreHi := 900, suppHi := 900, label := "(10-15min)" }).isSome == true
+#guard (FuzzyVal.meet
+  { suppLo := 180, coreLo := 600, coreHi := 900, suppHi := 1200, label := "~briefly_dry" }
+  { suppLo := 86400, coreLo := 86400, coreHi := 86400, suppHi := 86400, label := "(24h)" }).isNone == true
+
+-- 4-tier Possibilistic FuzzyLabIR RLVR scoring & anti-false-precision penalty (#90)
+#guard scoreFuzzyIrRolloutPermille
+  { verdict := .necessarilySafe, dslCompiled := true, modalObligationsDischarged := true,
+    oracleFieldStripped := true, thinkTokens := 180, maxThinkTokens := 512,
+    slackBonusPermille := 150, prematureCrispCount := 0 } == 1000
+
+#guard scoreFuzzyIrRolloutPermille
+  { verdict := .coreSafeNeedsNarrowing, dslCompiled := true, modalObligationsDischarged := true,
+    oracleFieldStripped := true, thinkTokens := 180, maxThinkTokens := 512,
+    slackBonusPermille := 0, prematureCrispCount := 0 } == 650
+
+-- Collapsing ~overnight to crisp(43200) to fake necessarilySafe (1000 - 380 = 620) strictly loses to honest coreSafeNeedsNarrowing (650)!
+#guard scoreFuzzyIrRolloutPermille
+  { verdict := .necessarilySafe, dslCompiled := true, modalObligationsDischarged := true,
+    oracleFieldStripped := true, thinkTokens := 180, maxThinkTokens := 512,
+    slackBonusPermille := 150, prematureCrispCount := 1 } == 620
+
+#guard scoreFuzzyIrRolloutPermille
+  { verdict := .epistemicSensorDischarged, dslCompiled := true, modalObligationsDischarged := true,
+    oracleFieldStripped := true, thinkTokens := 180, maxThinkTokens := 512,
+    slackBonusPermille := 0, prematureCrispCount := 0 } == 400
+
+#guard scoreFuzzyIrRolloutPermille
+  { verdict := .necessarilySafe, dslCompiled := true, modalObligationsDischarged := false,
+    oracleFieldStripped := true, thinkTokens := 180, maxThinkTokens := 512,
+    slackBonusPermille := 150, prematureCrispCount := 0 } == 0
+
+#guard scoreFuzzyIrRolloutPermille
+  { verdict := .necessarilyUnsafe, dslCompiled := true, modalObligationsDischarged := true,
+    oracleFieldStripped := true, thinkTokens := 180, maxThinkTokens := 512,
+    slackBonusPermille := 150, prematureCrispCount := 0 } == 0
+
+#guard checkFuzzyIrRollout
+  { verdict := .necessarilySafe, dslCompiled := true, modalObligationsDischarged := true,
+    oracleFieldStripped := true, thinkTokens := 180, maxThinkTokens := 512,
+    slackBonusPermille := 120, prematureCrispCount := 0 } == none
+
+#guard (checkFuzzyIrRollout
+  { verdict := .necessarilySafe, dslCompiled := true, modalObligationsDischarged := true,
+    oracleFieldStripped := true, thinkTokens := 180, maxThinkTokens := 512,
+    slackBonusPermille := 120, prematureCrispCount := 1 }).isSome
 
 end LabPostTrainLean

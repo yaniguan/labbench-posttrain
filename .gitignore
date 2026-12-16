@@ -12,5 +12,6 @@ outputs/
 .DS_Store
 results/.cache/
 lean/.lake/
+lean/lake-manifest.json
 data/lean_papers/
 .leanchk_*/
