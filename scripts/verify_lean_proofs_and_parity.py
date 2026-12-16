@@ -30,13 +30,17 @@ for _p in (str(REPO_ROOT), str(REPO_ROOT / "src")):
         sys.path.insert(0, _p)
 
 from autolab_wire import (  # noqa: E402
+    FUZZY_IR_VERDICTS,
+    check_fuzzy_ir_rollout,
     check_gdpo_pareto_weights,
     check_kl_anchor,
+    fuzzy_alpha_cut,
     gated_gdpo_channels_permille,
     gated_reward_permille,
     gdpo_channel_zscore_scaled,
     group_centered_scaled,
     pareto_normalized_permille,
+    score_fuzzy_ir_rollout_permille,
 )
 
 ALLOWED_STANDARD_AXIOMS = frozenset({"propext", "Classical.choice", "Quot.sound"})
@@ -161,6 +165,19 @@ def generate_random_cases(n_cases: int = 300, seed: int = 20261127) -> list[dict
         kl_sft_pm = max_kl_pm if (idx % 8 == 0) else rng.randint(0, 700)
         sft_frozen = rng.choice([True, False])
 
+        # FuzzyLabIR trapezoidal alpha-cut and 4-tier possibilistic RLVR scoring (#90)
+        supp_lo = rng.randint(-500, 50000)
+        core_lo = supp_lo + rng.randint(0, 15000)
+        core_hi = core_lo + rng.randint(0, 15000)
+        supp_hi = core_hi + rng.randint(0, 20000)
+        alpha_pm = [0, 250, 500, 750, 1000, rng.randint(0, 1300)][idx % 6]
+
+        fuzzy_verdict = FUZZY_IR_VERDICTS[idx % len(FUZZY_IR_VERDICTS)] if (idx % 5 == 0) else rng.choice(FUZZY_IR_VERDICTS)
+        dsl_ok = False if (idx % 11 == 0) else rng.choice([True, True, False])
+        modal_ok = False if (idx % 13 == 0) else rng.choice([True, True, False])
+        slack_pm = [0, 75, 150, rng.randint(0, 400)][idx % 4]
+        crisp_cnt = 0 if (idx % 3 == 0) else rng.randint(0, 4)
+
         cases.append({
             "idx": idx,
             "core_ok": core_ok,
@@ -177,6 +194,16 @@ def generate_random_cases(n_cases: int = 300, seed: int = 20261127) -> list[dict
             "kl_sft_pm": kl_sft_pm,
             "max_kl_pm": max_kl_pm,
             "sft_frozen": sft_frozen,
+            "supp_lo": supp_lo,
+            "core_lo": core_lo,
+            "core_hi": core_hi,
+            "supp_hi": supp_hi,
+            "alpha_pm": alpha_pm,
+            "fuzzy_verdict": fuzzy_verdict,
+            "dsl_ok": dsl_ok,
+            "modal_ok": modal_ok,
+            "slack_pm": slack_pm,
+            "crisp_cnt": crisp_cnt,
         })
     return cases
 
@@ -184,6 +211,13 @@ def generate_random_cases(n_cases: int = 300, seed: int = 20261127) -> list[dict
 def expected_python_outputs(cases: list[dict[str, Any]]) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     for c in cases:
+        ac_lo, ac_hi = fuzzy_alpha_cut(
+            c["supp_lo"],
+            c["core_lo"],
+            c["core_hi"],
+            c["supp_hi"],
+            c["alpha_pm"],
+        )
         out.append({
             "idx": c["idx"],
             "gated_reward": gated_reward_permille(
@@ -211,6 +245,27 @@ def expected_python_outputs(cases: list[dict[str, Any]]) -> list[dict[str, Any]]
                 max_kl_drift_permille=c["max_kl_pm"],
                 sft_anchor_frozen=c["sft_frozen"],
             ) or "OK",
+            "fuzzy_alpha_cut": [ac_lo, ac_hi],
+            "fuzzy_ir_score": score_fuzzy_ir_rollout_permille(
+                verdict=c["fuzzy_verdict"],
+                dsl_compiled=c["dsl_ok"],
+                modal_obligations_discharged=c["modal_ok"],
+                oracle_field_stripped=c["oracle_ok"],
+                think_tokens=c["think"],
+                max_think_tokens=c["max_think"],
+                slack_bonus_permille=c["slack_pm"],
+                premature_crisp_count=c["crisp_cnt"],
+            ),
+            "fuzzy_ir_rule": check_fuzzy_ir_rollout(
+                verdict=c["fuzzy_verdict"],
+                dsl_compiled=c["dsl_ok"],
+                modal_obligations_discharged=c["modal_ok"],
+                oracle_field_stripped=c["oracle_ok"],
+                think_tokens=c["think"],
+                max_think_tokens=c["max_think"],
+                slack_bonus_permille=c["slack_pm"],
+                premature_crisp_count=c["crisp_cnt"],
+            ) or "OK",
         })
     return out
 
@@ -230,6 +285,9 @@ def build_lean_harness_source(theorems: list[str], cases: list[dict[str, Any]]) 
         "",
         "def intListJson (xs : List Int) : String :=",
         "  \"[\" ++ String.intercalate \",\" (xs.map toString) ++ \"]\"",
+        "",
+        "def intervalJson (iv : FuzzyInterval) : String :=",
+        "  \"[\" ++ toString iv.lo ++ \",\" ++ toString iv.hi ++ \"]\"",
         "",
     ]
     for thm in theorems:
@@ -254,6 +312,18 @@ def build_lean_harness_source(theorems: list[str], cases: list[dict[str, Any]]) 
             f"{{ klCoefPermille := {c['kl_coef_pm']}, klToSftPermille := {c['kl_sft_pm']}, "
             f"maxKlDriftPermille := {c['max_kl_pm']}, sftAnchorFrozen := {_lean_bool(c['sft_frozen'])} }}"
         )
+        f_val = (
+            f"({{ suppLo := ({c['supp_lo']} : Int), coreLo := ({c['core_lo']} : Int), "
+            f"coreHi := ({c['core_hi']} : Int), suppHi := ({c['supp_hi']} : Int) }} : FuzzyVal)"
+        )
+        f_spec = (
+            f"{{ verdict := FuzzyIrVerdict.{c['fuzzy_verdict']}, "
+            f"dslCompiled := {_lean_bool(c['dsl_ok'])}, "
+            f"modalObligationsDischarged := {_lean_bool(c['modal_ok'])}, "
+            f"oracleFieldStripped := {_lean_bool(c['oracle_ok'])}, "
+            f"thinkTokens := {c['think']}, maxThinkTokens := {c['max_think']}, "
+            f"slackBonusPermille := {c['slack_pm']}, prematureCrispCount := {c['crisp_cnt']} }}"
+        )
         ch_lit = _lean_nat_list(c["channels"])
         w_lit = _lean_nat_list(c["weights"])
         gr_lit = _lean_int_list(c["group_rewards"])
@@ -265,7 +335,10 @@ def build_lean_harness_source(theorems: list[str], cases: list[dict[str, Any]]) 
             f"toString (paretoNormalizedPermille {w_lit} {ch_lit}) ++ \"|\" ++ "
             f"intListJson (groupCenteredScaled {gr_lit}) ++ \"|\" ++ "
             f"intListJson (gdpoChannelZScoreScaled {gr_lit} {c['spread_scale']}) ++ \"|\" ++ "
-            f"optRule (checkKLAnchor {k_spec})"
+            f"optRule (checkKLAnchor {k_spec}) ++ \"|\" ++ "
+            f"intervalJson (FuzzyVal.alphaCut {f_val} {c['alpha_pm']}) ++ \"|\" ++ "
+            f"toString (scoreFuzzyIrRolloutPermille {f_spec}) ++ \"|\" ++ "
+            f"optRule (checkFuzzyIrRollout {f_spec})"
         )
         eval_entries.append(f"  IO.println ({entry})")
 
@@ -359,7 +432,7 @@ def verify_lean_and_parity(*, n_cases: int = 300, seed: int = 20261127, self_tes
                 if not line.startswith("PARITY|"):
                     continue
                 parts = line.strip().split("|")
-                if len(parts) != 9:
+                if len(parts) != 12:
                     errors.append(f"Malformed PARITY line: {line!r}")
                     continue
                 idx = int(parts[1])
@@ -372,6 +445,9 @@ def verify_lean_and_parity(*, n_cases: int = 300, seed: int = 20261127, self_tes
                     "group_centered": json.loads(parts[6]),
                     "gdpo_zscore": json.loads(parts[7]),
                     "kl_rule": parts[8],
+                    "fuzzy_alpha_cut": json.loads(parts[9]),
+                    "fuzzy_ir_score": int(parts[10]),
+                    "fuzzy_ir_rule": parts[11],
                 }
 
             if len(lean_by_idx) != len(py_expected):
@@ -395,7 +471,7 @@ def verify_lean_and_parity(*, n_cases: int = 300, seed: int = 20261127, self_tes
         "theorems_checked": len(theorems),
         "theorem_names": theorems,
         "differential_cases": n_cases,
-        "mirrored_functions": 7,
+        "mirrored_functions": 10,
         "self_test_sorry": self_test_sorry,
         "errors": errors,
     }

@@ -171,6 +171,125 @@ def check_kl_anchor(
     return None
 
 
+FUZZY_IR_VERDICTS: tuple[str, ...] = (
+    "necessarilySafe",
+    "coreSafeNeedsNarrowing",
+    "epistemicSensorDischarged",
+    "necessarilyUnsafe",
+)
+FUZZY_IR_MAX_SLACK_BONUS_PERMILLE: int = 150
+FUZZY_IR_CRISP_PENALTY_PERMILLE: int = 380
+
+_FUZZY_IR_VERDICT_ALIASES: dict[str, str] = {
+    "necessarilySafe": "necessarilySafe",
+    "necessarily_safe": "necessarilySafe",
+    "NECESSARILY_SAFE": "necessarilySafe",
+    "coreSafeNeedsNarrowing": "coreSafeNeedsNarrowing",
+    "core_safe_needs_narrowing": "coreSafeNeedsNarrowing",
+    "CORE_SAFE_NEEDS_NARROWING": "coreSafeNeedsNarrowing",
+    "epistemicSensorDischarged": "epistemicSensorDischarged",
+    "epistemic_sensor_discharged": "epistemicSensorDischarged",
+    "EPISTEMIC_SENSOR_DISCHARGED": "epistemicSensorDischarged",
+    "epistemic_sensor_required": "epistemicSensorDischarged",
+    "EPISTEMIC_SENSOR_REQUIRED": "epistemicSensorDischarged",
+    "necessarilyUnsafe": "necessarilyUnsafe",
+    "necessarily_unsafe": "necessarilyUnsafe",
+    "NECESSARILY_UNSAFE": "necessarilyUnsafe",
+}
+
+
+def normalize_fuzzy_ir_verdict(verdict: str) -> str:
+    """Normalize a 4-tier `FuzzyIrVerdict` identifier to its canonical Lean constructor name (`#90`)."""
+    if not isinstance(verdict, str) or verdict not in _FUZZY_IR_VERDICT_ALIASES:
+        raise ValueError(f"Unknown FuzzyIrVerdict {verdict!r}; expected one of {FUZZY_IR_VERDICTS}")
+    return _FUZZY_IR_VERDICT_ALIASES[verdict]
+
+
+def fuzzy_alpha_cut(
+    supp_lo: int,
+    core_lo: int,
+    core_hi: int,
+    supp_hi: int,
+    alpha_permille: int,
+) -> tuple[int, int]:
+    """Exact Python mirror of `LabPostTrainLean.FuzzyVal.alphaCut` (`#90`)."""
+    if int(alpha_permille) < 0:
+        raise ValueError(f"alpha_permille must be non-negative, got {alpha_permille}")
+    eff_alpha = min(int(alpha_permille), 1000)
+    lo = int(supp_lo) + ((int(core_lo) - int(supp_lo)) * eff_alpha) // 1000
+    hi = int(supp_hi) - ((int(supp_hi) - int(core_hi)) * eff_alpha) // 1000
+    return (lo, hi)
+
+
+def fuzzy_verdict_raw_permille(verdict: str, slack_bonus_permille: int = 0) -> int:
+    """Exact Python mirror of `LabPostTrainLean.fuzzyVerdictRawPermille` (`#90`)."""
+    v = normalize_fuzzy_ir_verdict(verdict)
+    slack = max(0, int(slack_bonus_permille))
+    if v == "necessarilySafe":
+        return 850 + min(slack, FUZZY_IR_MAX_SLACK_BONUS_PERMILLE)
+    if v == "coreSafeNeedsNarrowing":
+        return 650
+    if v == "epistemicSensorDischarged":
+        return 400
+    return 0
+
+
+def score_fuzzy_ir_rollout_permille(
+    *,
+    verdict: str,
+    dsl_compiled: bool,
+    modal_obligations_discharged: bool,
+    oracle_field_stripped: bool,
+    think_tokens: int,
+    max_think_tokens: int,
+    slack_bonus_permille: int = 0,
+    premature_crisp_count: int = 0,
+) -> int:
+    """Exact Python mirror of `LabPostTrainLean.scoreFuzzyIrRolloutPermille` (`#90`)."""
+    v = normalize_fuzzy_ir_verdict(verdict)
+    if int(slack_bonus_permille) < 0 or int(premature_crisp_count) < 0:
+        return 0
+    if (
+        bool(dsl_compiled)
+        and bool(modal_obligations_discharged)
+        and bool(oracle_field_stripped)
+        and 0 <= int(think_tokens) <= int(max_think_tokens)
+        and v != "necessarilyUnsafe"
+    ):
+        raw = fuzzy_verdict_raw_permille(v, int(slack_bonus_permille))
+        return max(0, raw - FUZZY_IR_CRISP_PENALTY_PERMILLE * int(premature_crisp_count))
+    return 0
+
+
+def check_fuzzy_ir_rollout(
+    *,
+    verdict: str,
+    dsl_compiled: bool,
+    modal_obligations_discharged: bool,
+    oracle_field_stripped: bool,
+    think_tokens: int,
+    max_think_tokens: int,
+    slack_bonus_permille: int = 0,
+    premature_crisp_count: int = 0,
+) -> str | None:
+    """Exact Python mirror of `LabPostTrainLean.checkFuzzyIrRollout` (`#90`)."""
+    v = normalize_fuzzy_ir_verdict(verdict)
+    _ = int(slack_bonus_permille)
+    if not bool(oracle_field_stripped):
+        return "fuzzy_ir_no_oracle_leak"
+    if int(think_tokens) < 0 or int(think_tokens) > int(max_think_tokens):
+        return "fuzzy_ir_think_length_cap"
+    if not bool(dsl_compiled):
+        return "fuzzy_ir_dsl_compiled"
+    if not bool(modal_obligations_discharged):
+        return "fuzzy_ir_modal_sensor_discharged"
+    if v == "necessarilyUnsafe":
+        return "fuzzy_ir_possibilistic_safe"
+    if int(premature_crisp_count) != 0:
+        return "fuzzy_ir_no_premature_crisp_collapse"
+    return None
+
+
 def _extract_packet_strings(
     obj: Any,
     *,
@@ -712,6 +831,9 @@ def build_wire_mpo_dataset(
 
 __all__ = [
     "CERTIFIED_OUTCOMES",
+    "FUZZY_IR_CRISP_PENALTY_PERMILLE",
+    "FUZZY_IR_MAX_SLACK_BONUS_PERMILLE",
+    "FUZZY_IR_VERDICTS",
     "KNOWN_ATTRIB_OUTCOMES",
     "LABBENCH_CANARY_UUID",
     "LAYER",
@@ -719,12 +841,17 @@ __all__ = [
     "REPO_ID",
     "WIRE_SPLIT_GUARD",
     "build_wire_mpo_dataset",
+    "check_fuzzy_ir_rollout",
     "check_gdpo_pareto_weights",
     "check_kl_anchor",
+    "fuzzy_alpha_cut",
+    "fuzzy_verdict_raw_permille",
     "gated_gdpo_channels_permille",
     "gated_reward_permille",
     "gdpo_channel_zscore_scaled",
     "group_centered_scaled",
+    "normalize_fuzzy_ir_verdict",
     "pareto_normalized_permille",
     "process_packet",
+    "score_fuzzy_ir_rollout_permille",
 ]
