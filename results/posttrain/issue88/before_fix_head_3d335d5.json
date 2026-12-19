@@ -1,0 +1,60 @@
+{
+ "serial_makespan_s": 4080.0,
+ "oracle_makespan_s": 3980.0,
+ "rows": {
+  "oracle interleaved schedule": {
+   "reward": 0.8367,
+   "op_coverage": 1.0,
+   "compliance": 1.0,
+   "makespan_eff": 0.1834,
+   "makespan_s": 3980.0,
+   "n_violations": 0,
+   "strict_valid": true
+  },
+  "all resources relabeled bench": {
+   "reward": 1.0,
+   "op_coverage": 1.0,
+   "compliance": 1.0,
+   "makespan_eff": 1.0,
+   "makespan_s": 1560.0,
+   "n_violations": 0,
+   "strict_valid": true
+  },
+  "same overlap, honest labels": {
+   "reward": 0.733,
+   "op_coverage": 1.0,
+   "compliance": 0.4066,
+   "makespan_eff": 1.0,
+   "makespan_s": 1560.0,
+   "n_violations": 2,
+   "strict_valid": false
+  },
+  "oracle with invented resource name": {
+   "reward": 0.8367,
+   "op_coverage": 1.0,
+   "compliance": 1.0,
+   "makespan_eff": 0.1834,
+   "makespan_s": 3980.0,
+   "n_violations": 0,
+   "strict_valid": true
+  }
+ },
+ "vessels": {
+  "gold round trip": {
+   "reward": 1.0,
+   "r_formal": 1.0
+  },
+  "tube_A overfill, honest deck": {
+   "reward": 0.0,
+   "r_formal": 0.0
+  },
+  "tube_A overfill, capacity re-declared": {
+   "reward": 0.8714,
+   "r_formal": 1.0
+  },
+  "invented reagent stock declared": {
+   "reward": 0.8643,
+   "r_formal": 1.0
+  }
+ }
+}

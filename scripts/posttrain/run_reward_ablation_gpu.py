@@ -41,6 +41,8 @@ SIZES = {
     "s2": dict(n_sft=2000, sft_steps=300, n_rl=512, n_pair=384, n_eval=200, rl_steps=40, group=8, pps=8),
     "s3": dict(n_sft=800, sft_steps=250, n_rl=400, n_pair=256, n_eval=160, rl_steps=40, group=8, pps=8),
     "s4": dict(n_sft=800, sft_steps=250, n_rl=400, n_pair=192, n_eval=120, rl_steps=30, group=4, pps=8),
+    # S2-hard: all 1241 train items, 300 SFT steps; eval on the full held-out test split (n_eval 0 = all).
+    "s2_hard": dict(n_sft=1241, sft_steps=300, n_rl=512, n_pair=384, n_eval=0, rl_steps=40, group=8, pps=8),
 }
 PREF_METHODS = ("dpo", "ipo", "simpo", "orpo", "kto", "dpo_random")
 RL_A = ("grpo_true", "grpo_format", "grpo_random")
@@ -49,8 +51,9 @@ DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 MAX_NEW_CAP: int | None = None
 MAX_LEN = 1536
 SFT_BS = 8
-MICRO_BS = 2
-RL_MICRO_BS = 4
+SFT_MICRO_BS = 2
+MICRO_BS = 1
+RL_MICRO_BS = 2
 PPO_PPS = 4
 PPO_MICRO_BS = 2
 
@@ -196,7 +199,8 @@ def evaluate(model, tok, sc, eval_rows: list[dict], max_new: int, out_path: Path
 
 
 def primary_metric(scenario: str, agg: dict) -> float:
-    key = {"s1": "accuracy", "s2": "exact_step_rate", "s3": "feasible", "s4": "exact_primitive_seq"}[scenario]
+    key = {"s1": "accuracy", "s2": "exact_step_rate", "s3": "feasible", "s4": "exact_primitive_seq",
+           "s2_hard": "exact_step_rate"}[scenario]
     return float(agg.get(key) or 0.0)
 
 
@@ -240,7 +244,7 @@ def torch_profile_step(model, tok, example: dict, out_dir: Path, max_new: int) -
 
 
 # ----------------------------------------------------------------------------- preference losses
-def seq_logps(model, tok, prompts: list[str], comps: list[str], max_len: int | None = None, chunk: int = 2):
+def seq_logps(model, tok, prompts: list[str], comps: list[str], max_len: int | None = None, chunk: int = 1):
     """Sum and mean log-prob of each completion (eos appended) under the model.
 
     Rows are processed `chunk` at a time so the float32 log-softmax over the vocabulary never
@@ -553,9 +557,22 @@ def stage_core(args, sc, cfg, out: Path, ck: Path, data: dict) -> dict:
         torch_profile_step(model, tok, data["sft"][0], out / "profile" / "sft", max_new(sc))
     reset_peak()
     ex = [{"prompt": chat(tok, r["prompt"]), "completion": r["completion"]} for r in data["sft"]]
+    gc_enabled = False
+    if DEVICE == "cuda" and hasattr(model, "gradient_checkpointing_enable"):
+        if hasattr(model, "enable_input_require_grads"):
+            model.enable_input_require_grads()
+        model.config.use_cache = False
+        model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
+        gc_enabled = True
     t0 = time.perf_counter()
-    res = train_sft(ex, steps=cfg["sft_steps"], batch_size=SFT_BS, lr=1e-4, seed=args.seed, max_length=MAX_LEN,
-                    model=model, tokenizer=tok, logger=StepLogger(out / "logs" / "sft.jsonl"))
+    try:
+        res = train_sft(ex, steps=cfg["sft_steps"], batch_size=SFT_BS, micro_batch_size=SFT_MICRO_BS, lr=1e-4,
+                        seed=args.seed, max_length=MAX_LEN, model=model, tokenizer=tok,
+                        logger=StepLogger(out / "logs" / "sft.jsonl"))
+    finally:
+        if gc_enabled and hasattr(model, "gradient_checkpointing_disable"):
+            model.gradient_checkpointing_disable()
+            model.config.use_cache = True
     sft_s = time.perf_counter() - t0
     save_adapter(model, ck / "sft")
     ev = evaluate(model, tok, sc, data["eval"], max_new(sc), out / "evals" / "sft.json")
@@ -660,10 +677,10 @@ def main(argv=None):
     ap.add_argument("--max-new-cap", type=int, default=0, help="cap generation length (smoke tests only)")
     args = ap.parse_args(argv)
 
-    global MAX_NEW_CAP, MAX_LEN, SFT_BS, RL_MICRO_BS, PPO_PPS
+    global MAX_NEW_CAP, MAX_LEN, SFT_BS, SFT_MICRO_BS, RL_MICRO_BS, PPO_PPS
     MAX_NEW_CAP = args.max_new_cap or None
     if args.smoke and not torch.cuda.is_available():
-        MAX_LEN, SFT_BS, RL_MICRO_BS, PPO_PPS = 640, 2, 2, 1
+        MAX_LEN, SFT_BS, SFT_MICRO_BS, RL_MICRO_BS, PPO_PPS = 640, 2, 1, 2, 1
     cfg = dict(SIZES[args.scenario])
     if args.smoke:
         cfg.update(n_sft=16, sft_steps=4, n_rl=8, n_pair=8, n_eval=6, rl_steps=2, group=2, pps=2)
