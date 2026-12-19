@@ -1596,17 +1596,26 @@ def run_single_seed(
             labbench_guard=labbench_guard,
         )
         gdpo_wall = round(time.perf_counter() - t_gdpo0, 4)
-        gdpo_records = [asdict_rec for asdict_rec in gdpo_out["logger"].to_dicts()] if hasattr(gdpo_out["logger"], "to_dicts") else [
-            {
-                "step": r.step,
-                "loss": round(float(r.loss), 6),
-                "reward_mean": round(float(r.reward_mean), 6),
-                "gold_metric": round(float(r.gold_metric or 0.0), 6),
-                "kl_to_sft": round(float(r.kl_to_sft or 0.0), 6),
-                "zero_variance_group_fraction": round(float(r.zero_variance_group_fraction or 0.0), 4),
-            }
-            for r in getattr(gdpo_out["logger"], "records", [])
-        ]
+        gdpo_logger = gdpo_out["logger"]
+        if hasattr(gdpo_logger, "as_dicts"):
+            gdpo_records = gdpo_logger.as_dicts()
+        elif hasattr(gdpo_logger, "rows"):
+            gdpo_records = [
+                {
+                    "step": r.step,
+                    "loss": round(float(r.loss), 6),
+                    "reward_mean": round(float(r.reward_mean), 6),
+                    "gold_metric": round(float(r.gold_metric or 0.0), 6),
+                    "kl_to_sft": round(float(r.kl_to_sft or 0.0), 6),
+                    "zero_variance_group_fraction": round(float(r.zero_variance_group_fraction or 0.0), 4),
+                    "status": getattr(r, "status", "ok"),
+                }
+                for r in gdpo_logger.rows
+            ]
+        else:
+            gdpo_records = []
+        if not smoke and gdpo_steps > 0 and not gdpo_records:
+            raise RuntimeError("Multimodal GDPO finished with empty step telemetry despite gdpo_steps > 0")
         gdpo_receipt = save_adapter_checkpoint(
             ckpt_root / f"arm4_stage3_mm_gdpo_seed{seed}.pt",
             gdpo_out["model"],

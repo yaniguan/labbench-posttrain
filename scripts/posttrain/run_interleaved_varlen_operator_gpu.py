@@ -943,13 +943,25 @@ def _run_main_body(
         if not smoke and hasattr(m_var, "gradient_checkpointing_disable"):
             m_var.gradient_checkpointing_disable()
         gdpo_eval = evaluate_operator_checkpoint(m_var, tokenizer, splits, smoke=smoke, eval_batch_size=args.eval_batch_size)
+        gdpo_logger = gdpo_res.get("logger")
+        if gdpo_logger is not None and hasattr(gdpo_logger, "as_dicts"):
+            gdpo_records = gdpo_logger.as_dicts()
+        elif gdpo_logger is not None and hasattr(gdpo_logger, "rows"):
+            gdpo_records = list(gdpo_logger.rows)
+        else:
+            gdpo_records = list(gdpo_res.get("records", []))
+        if not smoke and getattr(args, "gdpo_steps", 0) > 0 and not gdpo_records:
+            raise RuntimeError("GDPO finished with empty step telemetry despite gdpo_steps > 0")
+
         gdpo_receipt = save_adapter_checkpoint(
             ckpt_root / f"seed_{seed}" / "varlen_cuseqlens_sft_gdpo.pt",
             m_var,
-            step=len(gdpo_res.get("records", [])),
+            step=len(gdpo_records),
         )
 
-        final_kl = float(gdpo_res["records"][-1]["kl_to_sft"]) if gdpo_res.get("records") else 0.0
+        final_kl = float(gdpo_records[-1].get("kl_to_sft") or 0.0) if gdpo_records else 0.0
+        zero_var_vals = [float(r.get("zero_variance_group_fraction") or 0.0) for r in gdpo_records]
+        no_grad_steps = sum(1 for r in gdpo_records if r.get("status") == "no_gradient_group")
         speedup_tok = round(var_train["active_tokens_per_sec"] / max(pad_train["active_tokens_per_sec"], 1e-6), 4)
         seed_rep = {
             "status": "cpu_smoke" if smoke else "COMPLETED",
@@ -964,10 +976,12 @@ def _run_main_body(
                 "varlen_cuseqlens_traj_sft": {**var_train, "speedup_vs_padded": speedup_tok},
             },
             "gdpo_training": {
-                "steps": len(gdpo_res.get("records", [])),
+                "steps": len(gdpo_records),
                 "final_kl_to_sft": round(final_kl, 6),
                 "reference_unchanged": bool(gdpo_res.get("reference_unchanged", True)),
-                "reward_curve": [round(float(r.get("reward_mean", 0.0)), 4) for r in gdpo_res.get("records", [])],
+                "reward_curve": [round(float(r.get("reward_mean") or 0.0), 4) for r in gdpo_records],
+                "zero_variance_group_fraction": round(sum(zero_var_vals) / len(zero_var_vals), 4) if zero_var_vals else 0.0,
+                "no_gradient_group_steps": no_grad_steps,
             },
             "evaluations": {
                 "naive_padded_traj_sft": pad_eval,
