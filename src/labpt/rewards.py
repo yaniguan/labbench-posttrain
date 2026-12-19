@@ -402,6 +402,24 @@ def ordered_action_reward_v3(
     }
 
 
+def ordered_action_reward_aligned(text: str, reference: str, source: str, **kw) -> dict[str, float]:
+    """Opt-in variant of ordered_action_reward_v3 with a source-alignment term.
+
+    E is the v3 total against the reference; F, A and fab come from the
+    deterministic source-to-IR checker (labpt.align), and the gate also needs
+    a non-vacuous plan that keeps the order of non-commuting steps:
+    R = G * (0.4 F + 0.4 E + 0.2 A) - 0.5 fab. The default rewards are unchanged.
+    """
+    from labpt.align import aligned_reward, from_actions
+
+    base = ordered_action_reward_v3(text, reference, **kw)
+    obj = parse_json_strict(text) if kw.get("strict", True) else parse_json(text)
+    steps = [x for x in obj if isinstance(x, dict)] if isinstance(obj, list) else []
+    rb = aligned_reward(source, from_actions(steps), E=base["total"], parse_ok=base["gate"] > 0)
+    return {**base, "total": rb.total, "v3_total": base["total"], "align_F": rb.F, "align_A": rb.A,
+            "align_fab": rb.fab, "align_gate": float(rb.gate)}
+
+
 def protocol2actions_exact_step_rate(text: str, reference: str) -> float:
     """Held-out metric (never a reward): fraction of reference steps reproduced exactly, in position."""
     obj, ref = parse_json_strict(text), parse_json(reference)
