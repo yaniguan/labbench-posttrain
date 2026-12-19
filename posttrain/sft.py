@@ -29,6 +29,7 @@ def train_sft(
     *,
     steps: int = 20,
     batch_size: int = 2,
+    micro_batch_size: int | None = None,
     lr: float = 1e-3,
     token_level: bool = True,
     use_lora: bool = False,
@@ -53,6 +54,7 @@ def train_sft(
     logger = logger or StepLogger()
     losses = []
     bs = max(1, min(int(batch_size), len(examples)))
+    mbs = bs if micro_batch_size is None else max(1, min(int(micro_batch_size), bs))
     n_ex = len(examples)
     epoch_orders: dict[int, list[int]] = {}
 
@@ -67,17 +69,39 @@ def train_sft(
     for step in range(steps):
         batch_rows = [examples[_idx_at(step * bs + i)] for i in range(bs)]
         pairs = [encode_example(tokenizer, r["prompt"], r["completion"], max_length) for r in batch_rows]
-        batch = collate(tokenizer, pairs, device=model_device(model))
-        out = model(input_ids=batch["input_ids"], attention_mask=batch["attention_mask"])
-        loss = sft_nll(out.logits, batch["input_ids"], batch["completion_mask"], token_level=token_level)
-        if not torch.isfinite(loss):
-            raise RuntimeError(f"SFT loss is not finite at step {step}: {loss}")
         opt.zero_grad(set_to_none=True)
-        loss.backward()
+        if mbs >= bs:
+            batch = collate(tokenizer, pairs, device=model_device(model))
+            out = model(input_ids=batch["input_ids"], attention_mask=batch["attention_mask"])
+            loss = sft_nll(out.logits, batch["input_ids"], batch["completion_mask"], token_level=token_level)
+            if not torch.isfinite(loss):
+                raise RuntimeError(f"SFT loss is not finite at step {step}: {loss}")
+            loss.backward()
+            step_loss = float(loss.detach())
+        else:
+            if token_level:
+                weights = [sum(cm[1:]) for _, cm in pairs]
+            else:
+                weights = [1 if sum(cm[1:]) > 0 else 0 for _, cm in pairs]
+            total_w = float(sum(weights)) or 1.0
+            step_loss = 0.0
+            for m0 in range(0, bs, mbs):
+                mb_pairs = pairs[m0:m0 + mbs]
+                mb_w = float(sum(weights[m0:m0 + mbs]))
+                if mb_w <= 0.0:
+                    continue
+                batch = collate(tokenizer, mb_pairs, device=model_device(model))
+                out = model(input_ids=batch["input_ids"], attention_mask=batch["attention_mask"])
+                mb_loss = sft_nll(out.logits, batch["input_ids"], batch["completion_mask"], token_level=token_level)
+                if not torch.isfinite(mb_loss):
+                    raise RuntimeError(f"SFT loss is not finite at step {step}: {mb_loss}")
+                scale = mb_w / total_w
+                (mb_loss * scale).backward()
+                step_loss += float(mb_loss.detach()) * scale
         g = grad_norm(model.parameters())
         groups = grad_norms_by_group(model)
         opt.step()
-        losses.append(float(loss.detach()))
+        losses.append(step_loss)
         logger.add(StepRecord(
             step=step, method="sft", loss=losses[-1],
             loss_parts={"nll": losses[-1]},

@@ -559,7 +559,76 @@ class S4DeviceCode:
         }
 
 
+
+
+# ---------------------------------------------------------------------------------------------
+# S2-hard: NL protocol -> S2H-IR v1 on real biology protocols (data/s2_hard), see
+# docs/posttrain/S2_HARD_SPLIT.md. Test families (biochemistry_assay, cell_culture) are held out.
+# ---------------------------------------------------------------------------------------------
+class S2HardNLToIR:
+    name = "s2_hard"
+    max_new_tokens = 1024
+    gdpo_weights = {"reward/action_f1": 0.4, "reward/order": 0.3, "reward/fields": 0.3}
+
+    def __init__(self, seed: int = 0):
+        self._cache: dict[str, list[dict]] = {}
+
+    def _load(self, split: str) -> list[dict]:
+        if split not in self._cache:
+            from posttrain.s2_hard_ir import schema_valid_s2h
+
+            path = REPO_ROOT / "data" / "s2_hard" / f"sft_{split}.jsonl"
+            rows = []
+            with open(path, encoding="utf-8") as f:
+                for line in f:
+                    r = json.loads(line)
+                    if schema_valid_s2h(json.loads(r["answer"])) == 0.0:
+                        continue
+                    user = next(m["content"] for m in r["prompt"] if m["role"] == "user")
+                    meta = dict(r["meta"])
+                    meta["answer"] = r["answer"]
+                    rows.append({"prompt": user, "completion": r["answer"], "meta": meta})
+            self._cache[split] = rows
+        return self._cache[split]
+
+    def _pick(self, split: str, n: int, seed: int) -> list[dict]:
+        rows = list(self._load(split))
+        random.Random(f"s2_hard:{split}:{seed}").shuffle(rows)
+        return rows[:n] if n > 0 else rows
+
+    def sft(self, split: str, n: int, seed: int = 0) -> list[dict]:
+        return self._pick(split, n, seed)
+
+    def rl(self, split: str, n: int, seed: int = 0) -> list[dict]:
+        return [{"prompt": r["prompt"], "meta": r["meta"]} for r in self._pick(split, n, seed + 1000)]
+
+    def reward(self, completion: str, meta: dict) -> RewardOutput:
+        from posttrain.s2_hard_ir import score
+
+        s = score(completion, meta["answer"])
+        ch = {"reward/action_f1": s["action_f1"], "reward/order": s["order"], "reward/fields": s["field_f1"]}
+        out = _out(s["gate"], ch, self.gdpo_weights)
+        out.value = float(s["total"])
+        out.components["true_reward"] = out.value
+        return out
+
+    def format_only(self, completion: str, meta: dict) -> float:
+        from labpt.rewards import parse_json_strict
+        from posttrain.s2_hard_ir import schema_valid_s2h
+
+        return float(schema_valid_s2h(parse_json_strict(completion)))
+
+    def heldout(self, completion: str, meta: dict) -> dict[str, float]:
+        from posttrain.s2_hard_ir import score
+
+        s = score(completion, meta["answer"])
+        keys = ("exact_match", "exact_step_rate", "field_f1", "action_f1", "order", "gate", "hole_f1",
+                "fabrication_rate", "interval_acc", "n_steps", "total")
+        return {("s2h_total" if k == "total" else k): float(s[k]) for k in keys}
+
+
 SCENARIOS = {"s1": S1ProtocolQA, "s2": S2NLToIR, "s3": S3Scheduling, "s4": S4DeviceCode}
+SCENARIOS["s2_hard"] = S2HardNLToIR
 
 
 def make_scenario(name: str, **kw):

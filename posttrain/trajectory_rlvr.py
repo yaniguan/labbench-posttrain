@@ -13,9 +13,17 @@ Channels (each bounded in `[0.0, 1.0]`):
                                resource capacities, precedence, tight-window zero-slack
                                couplings, and deck slots; smooth `exp(-0.5 * n_viol)` decay
                                multiplied by `op_coverage` for partial dense credit.
-  3. `makespan_efficiency`   : Gated on `op_coverage >= 0.80` and zero duration-spoofing
-                               violations; rewards genuine interleaving makespan speedup
-                               `serial_makespan_s / model_makespan_s` above serial execution.
+  3. `makespan_efficiency`   : Gated on `op_coverage >= 0.80` and zero violations of any kind
+                               (capacity, precedence, duration, resource binding, deck);
+                               rewards genuine interleaving makespan speedup
+                               `serial_makespan_s / model_makespan_s` above serial execution,
+                               capped at the oracle speedup when the problem provides one.
+
+Resources are environment-owned: each event's resource is taken from the protocol graph
+(`op.resource`, or `arm` for padding), never from the rollout text. A declared resource that
+disagrees with the graph is recorded as a resource-binding mismatch and makes the rollout
+non-strict, so relabeling work onto an infinite-capacity resource (`bench`, `deck`, ...) or
+onto an invented resource name cannot hide capacity conflicts.
 """
 from __future__ import annotations
 
@@ -130,6 +138,7 @@ def parse_rendered_trajectory(
     events: list[pil.Event] = []
     n_unmatched_events = 0
     n_bad_lines = 0
+    resource_mismatches: list[str] = []
 
     for raw_line in body.splitlines():
         line = raw_line.strip()
@@ -174,6 +183,8 @@ def parse_rendered_trajectory(
         step_idx = step_1idx - 1
         g = gmap[pid]
         matched_op_idx = -1
+        # Resource is owned by the environment (protocol graph), not by the rollout.
+        canonical_resource = resource
         if kind_up == "padding":
             # Padding reserves arm before a tight-window hold ends
             for op in g.ops:
@@ -182,6 +193,7 @@ def parse_rendered_trajectory(
                     break
             if matched_op_idx < 0:
                 matched_op_idx = 0
+            canonical_resource = "arm"
         else:
             for op in g.ops:
                 if op.index in used_ops[pid]:
@@ -189,9 +201,14 @@ def parse_rendered_trajectory(
                 if op.step_index == step_idx and op.kind == kind_up:
                     matched_op_idx = op.index
                     used_ops[pid].add(op.index)
+                    canonical_resource = op.resource
                     break
             if matched_op_idx < 0:
                 n_unmatched_events += 1
+        if resource != canonical_resource:
+            resource_mismatches.append(
+                f"resource mismatch {pid}#{matched_op_idx} (declared {resource}, required {canonical_resource})"
+            )
 
         events.append(
             pil.Event(
@@ -201,7 +218,7 @@ def parse_rendered_trajectory(
                 op_index=matched_op_idx,
                 step_index=step_idx,
                 kind=kind_up,
-                resource=resource,
+                resource=canonical_resource,
                 text=ev_text,
                 pad_class=pad_cls,
             )
@@ -243,6 +260,7 @@ def parse_rendered_trajectory(
         "total_required_ops": total_required_ops,
         "n_unmatched_events": n_unmatched_events,
         "n_bad_lines": n_bad_lines,
+        "resource_mismatches": resource_mismatches,
     }
 
 
@@ -254,8 +272,13 @@ def score_trajectory_completion(
     deck_slots: int = 6,
     weights: Mapping[str, float] | None = None,
     eps: float = 1.5,
+    oracle_speedup: float | None = None,
 ) -> TrajectoryRewardOutcome:
-    """Verify `completion` with `pil.check_trajectory` and compute 3-channel GDPO rewards."""
+    """Verify `completion` with `pil.check_trajectory` and compute 3-channel GDPO rewards.
+
+    ``oracle_speedup`` (serial / oracle interleaved makespan), when given, caps the speedup
+    credited to the rollout: no valid schedule can beat the oracle by more than rounding.
+    """
     w = dict(TRAJECTORY_GDPO_WEIGHTS if weights is None else weights)
     traj, pinfo = parse_rendered_trajectory(completion, graphs, deck_slots=deck_slots)
     if traj is None:
@@ -267,7 +290,7 @@ def score_trajectory_completion(
             parsed=False,
         )
 
-    violations = pil.check_trajectory(traj, graphs, eps=eps)
+    violations = list(pinfo.get("resource_mismatches") or []) + pil.check_trajectory(traj, graphs, eps=eps)
     total_req = max(int(pinfo["total_required_ops"]), 1)
     matched = int(pinfo["matched_ops"])
     unmatched_pen = 0.10 * int(pinfo["n_unmatched_events"]) + 0.05 * int(pinfo["n_bad_lines"])
@@ -284,8 +307,11 @@ def score_trajectory_completion(
 
     makespan_s = float(traj.metrics.get("makespan_s") or 0.0)
     arm_lb = max(sum(g.active_seconds for g in graphs), 1.0)
-    if op_cov >= 0.80 and not has_duration_spoof and makespan_s >= arm_lb - eps and serial_makespan_s > 0:
+    if op_cov >= 0.80 and n_viol == 0 and not has_duration_spoof and makespan_s >= arm_lb - eps and serial_makespan_s > 0:
         speedup = serial_makespan_s / max(makespan_s, arm_lb)
+        if oracle_speedup is not None and oracle_speedup > 0:
+            # +5e-4 absorbs the 3-decimal rounding of the stored oracle speedup
+            speedup = min(speedup, float(oracle_speedup) + 5e-4)
         # Map speedup in [0.75x, 2.25x] -> [0.0, 1.0]
         eff = max(0.0, min(1.0, (speedup - 0.75) / 1.50))
     else:
@@ -336,6 +362,7 @@ def make_trajectory_gdpo_reward_fn(
             spec["graphs"],
             serial_makespan_s=float(spec["serial_makespan_s"]),
             deck_slots=int(spec.get("deck_slots", deck_slots)),
+            oracle_speedup=spec.get("oracle_speedup"),
         )
 
     return _reward_fn
