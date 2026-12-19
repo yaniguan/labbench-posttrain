@@ -1,0 +1,40 @@
+{
+ "stats": {
+  "bio_real": 2969,
+  "lt2_gold_steps": 943,
+  "gold_schema_invalid": 4,
+  "dup_source": 19,
+  "test_dropped_overlap_s2hard_train": 21
+ },
+ "counts": {
+  "train": 1241,
+  "val": 133,
+  "test": 608
+ },
+ "test_families": {
+  "biochemistry_assay": 272,
+  "cell_culture": 336
+ },
+ "train_families": {
+  "other": 854,
+  "molecular_biology": 387
+ },
+ "test_strata": {
+  "shorthand": 274,
+  "repeated_steps": 489,
+  "implicit_target": 290,
+  "tacit": 257,
+  "plain": 37,
+  "unit_variety": 116,
+  "branch_timing": 252,
+  "distractor_numbers": 70,
+  "long": 40
+ },
+ "test_counterfactual_pairs": 397,
+ "test_gold_steps": {
+  "mean": 10.136513157894736,
+  "max": 78,
+  "gt24": 40
+ },
+ "test_overlap13_s2train_remaining": 0
+}

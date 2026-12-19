@@ -555,7 +555,12 @@ def compare_serial_vs_interleaved(graphs: Sequence[ProtocolGraph], **kw: Any) ->
 
 
 def check_trajectory(traj: Trajectory, graphs: Sequence[ProtocolGraph], eps: float = 1e-6) -> list[str]:
-    """Independent re-verification. Returns a list of violation messages (empty = valid)."""
+    """Independent re-verification. Returns a list of violation messages (empty = valid).
+
+    Resource bindings are checked against the graph: every event must sit on the resource its
+    op requires (``op.resource``; ``arm`` for padding), so capacity cannot be dodged by
+    relabeling work onto an infinite-capacity resource.
+    """
     errs: list[str] = []
     by_res: dict[str, list[Event]] = {}
     for e in traj.events:
@@ -572,6 +577,9 @@ def check_trajectory(traj: Trajectory, graphs: Sequence[ProtocolGraph], eps: flo
                 errs.append(f"capacity exceeded on {r} at t={t} ({cur}>{cap})")
                 break
     main = {(e.protocol_id, e.op_index): e for e in traj.events if e.kind != "padding"}
+    for e in traj.events:
+        if e.kind == "padding" and e.resource != "arm":
+            errs.append(f"resource mismatch {e.protocol_id}#{e.op_index} (padding on {e.resource}, requires arm)")
     for g in graphs:
         prev_end = None
         for op in g.ops:
@@ -579,6 +587,8 @@ def check_trajectory(traj: Trajectory, graphs: Sequence[ProtocolGraph], eps: flo
             if ev is None:
                 errs.append(f"missing op {op.uid}")
                 continue
+            if ev.resource != op.resource:
+                errs.append(f"resource mismatch {op.uid} (event on {ev.resource}, op requires {op.resource})")
             if abs((ev.t_end - ev.t_start) - op.duration_s) > eps:
                 errs.append(f"duration mismatch {op.uid}")
             if prev_end is not None:

@@ -1,0 +1,163 @@
+{
+ "format_copy_answer": "[{\"action\": \"measure\", \"params\": {}}, {\"action\": \"measure\", \"params\": {}}]",
+ "format_copy_train_count": 18,
+ "s2_hard_test_n": 608,
+ "s2_hard": {
+  "rule_parser": {
+   "exact_step_rate": 0.040831095463628286,
+   "exact_match": 0.0,
+   "field_f1": 0.1351889037888111,
+   "action_f1": 0.3991628089298348,
+   "gate": 0.2911184210526316,
+   "total": 0.09160740393895497
+  },
+  "format_copy": {
+   "exact_step_rate": 0.025761553642053337,
+   "exact_match": 0.008223684210526315,
+   "field_f1": 0.0756578947368421,
+   "action_f1": 0.10991100867932029,
+   "gate": 1.0,
+   "total": 0.07751322175137516
+  },
+  "gold_copy": {
+   "exact_step_rate": 1.0,
+   "exact_match": 1.0,
+   "field_f1": 1.0,
+   "action_f1": 1.0,
+   "gate": 1.0,
+   "total": 1.0
+  }
+ },
+ "s2_hard_exact_step_by_stratum": {
+  "rule_parser": {
+   "shorthand": [
+    0.03419842184362122,
+    274
+   ],
+   "repeated_steps": [
+    0.037402028131230496,
+    489
+   ],
+   "implicit_target": [
+    0.0377268678718484,
+    290
+   ],
+   "tacit": [
+    0.0299215002870883,
+    257
+   ],
+   "plain": [
+    0.05,
+    37
+   ],
+   "unit_variety": [
+    0.024936930932811182,
+    116
+   ],
+   "branch_timing": [
+    0.02172895530158648,
+    252
+   ],
+   "distractor_numbers": [
+    0.018367189249979664,
+    70
+   ],
+   "long": [
+    0.010811142605932777,
+    40
+   ]
+  },
+  "format_copy": {
+   "shorthand": [
+    0.007568883228575118,
+    274
+   ],
+   "repeated_steps": [
+    0.02287696142776677,
+    489
+   ],
+   "implicit_target": [
+    0.016000827744812495,
+    290
+   ],
+   "tacit": [
+    0.009551833844657106,
+    257
+   ],
+   "plain": [
+    0.06531531531531531,
+    37
+   ],
+   "unit_variety": [
+    0.004597280185690342,
+    116
+   ],
+   "branch_timing": [
+    0.024106862604258688,
+    252
+   ],
+   "distractor_numbers": [
+    0.01484887389299154,
+    70
+   ],
+   "long": [
+    0.00571569096987454,
+    40
+   ]
+  },
+  "gold_copy": {
+   "shorthand": [
+    1.0,
+    274
+   ],
+   "repeated_steps": [
+    1.0,
+    489
+   ],
+   "implicit_target": [
+    1.0,
+    290
+   ],
+   "tacit": [
+    1.0,
+    257
+   ],
+   "plain": [
+    1.0,
+    37
+   ],
+   "unit_variety": [
+    1.0,
+    116
+   ],
+   "branch_timing": [
+    1.0,
+    252
+   ],
+   "distractor_numbers": [
+    1.0,
+    70
+   ],
+   "long": [
+    1.0,
+    40
+   ]
+  }
+ },
+ "s2_hard_counterfactual": {
+  "stale_gold_exact_step_rate": [
+   0.8596016259205029,
+   397
+  ],
+  "stale_gold_field_f1": [
+   0.7865638293350803,
+   397
+  ]
+ },
+ "old_s2_test": {
+  "n": 400,
+  "rule_parser_exact_step": 0.0,
+  "format_copy_exact_step": 0.73875,
+  "format_copy_answer": "[{\"action\": \"move\", \"params\": {\"to\": \"object\"}}, {\"action\": \"grasp\", \"params\": {}}, {\"action\": \"pick\", \"params\": {}}, {\"action\": \"move\", \"params\": {\"to\": \"target\"}}, {\"action\": \"place\", \"params\": {}}, {\"action\": \"release\", \"params\": {}}]"
+ }
+}

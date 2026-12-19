@@ -640,8 +640,15 @@ def evaluate_operator_checkpoint(
             prob["graphs"],
             serial_makespan_s=prob["serial_makespan_s"],
             deck_slots=prob["deck_slots"],
+            oracle_speedup=prob.get("oracle_speedup"),
         )
         for prob, comp in zip(t_probs, t_gens)
+    ]
+    # Only strictly valid schedules count toward the "valid" speedup.
+    valid_speedups = [
+        o.diagnostics["speedup_vs_serial"]
+        for o in outcomes
+        if o.diagnostics.get("strict_valid") and o.diagnostics.get("speedup_vs_serial", 0.0) > 0.0
     ]
     n_t = max(len(outcomes), 1)
     traj_metrics = {
@@ -654,14 +661,8 @@ def evaluate_operator_checkpoint(
         "constraint_compliance_mean": round(sum(o.components["constraint_compliance"] for o in outcomes) / n_t, 4),
         "makespan_efficiency_mean": round(sum(o.components["makespan_efficiency"] for o in outcomes) / n_t, 4),
         "reward_mean": round(sum(o.value for o in outcomes) / n_t, 4),
-        "mean_speedup_valid": round(
-            float(
-                st.mean([o.diagnostics["speedup_vs_serial"] for o in outcomes if o.diagnostics.get("speedup_vs_serial", 0.0) > 0.0])
-            )
-            if any(o.diagnostics.get("speedup_vs_serial", 0.0) > 0.0 for o in outcomes)
-            else 0.0,
-            4,
-        ),
+        "mean_speedup_valid": round(float(st.mean(valid_speedups)) if valid_speedups else 0.0, 4),
+        "n_speedup_valid": len(valid_speedups),
     }
 
     # 2. Held-out single-protocol `Operator` `protocol2actions` (`data/v0/tasks/sft_test.jsonl`)

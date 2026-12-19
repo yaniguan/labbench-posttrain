@@ -3475,8 +3475,9 @@ class NonStandardProtocolDAGCompiler:
             try:
                 cand = raw if isinstance(raw, ProtocolDAG) else parse_protocol_dag(str(raw))
                 if vessels:
+                    # Episode-provided vessels own the deck; candidate re-declarations are ignored
+                    # (same policy as compute_dag_rlvr_reward).
                     merged_v = dict(vessels)
-                    merged_v.update(cand.vessels)
                     cand = ProtocolDAG(
                         protocol_id=cand.protocol_id,
                         nodes=list(cand.nodes),
@@ -3858,9 +3859,14 @@ def compute_dag_rlvr_reward(
             },
         )
 
-    # Merge deck specs from gold_dag for any declared deck vessel when candidate omits deck repetition.
+    # Vessel specs are owned by the episode (gold deck), never by the rollout: a candidate that
+    # re-declares a gold vessel with a larger capacity or initial volume would otherwise turn an
+    # overflow/underflow into a certified pass. Vessels the gold deck does not know are dropped
+    # here, so the volume check falls back to its default spec for undeclared vessels.
     merged_vessels = dict(gold.vessels)
-    merged_vessels.update(cand.vessels)
+    vessel_overrides_ignored = sum(
+        1 for rid, spec in cand.vessels.items() if rid not in gold.vessels or spec != gold.vessels[rid]
+    )
     cand_eval = ProtocolDAG(
         protocol_id=cand.protocol_id,
         nodes=list(cand.nodes),
@@ -3920,6 +3926,7 @@ def compute_dag_rlvr_reward(
         "formal_violation_count": float(len(cert.violations)),
         "think_tokens": float(think_tokens),
         "abstained": 1.0 if cand_eval.abstained else 0.0,
+        "vessel_overrides_ignored": float(vessel_overrides_ignored),
         **f1_diag,
     }
     return RewardPacket(
