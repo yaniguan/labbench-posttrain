@@ -1,0 +1,77 @@
+{
+ "mutation": {
+  "n": 110,
+  "frontier_failed": 90,
+  "frontier_vs_construction": 0.6272727272727273,
+  "det_vs_construction": 0.8454545454545455,
+  "det_vs_frontier": 0.6454545454545455,
+  "det_vs_frontier_binary": 0.7454545454545455,
+  "confusion_det_frontier": [
+   [
+    "contradicted->contradicted",
+    38
+   ],
+   [
+    "entailed->entailed",
+    16
+   ],
+   [
+    "entailed->missing",
+    15
+   ],
+   [
+    "missing->missing",
+    14
+   ],
+   [
+    "entailed->contradicted",
+    10
+   ],
+   [
+    "hallucinated->contradicted",
+    7
+   ],
+   [
+    "hallucinated->hallucinated",
+    3
+   ],
+   [
+    "entailed->hallucinated",
+    2
+   ],
+   [
+    "contradicted->hallucinated",
+    2
+   ],
+   [
+    "missing->hallucinated",
+    1
+   ],
+   [
+    "missing->entailed",
+    1
+   ],
+   [
+    "missing->contradicted",
+    1
+   ]
+  ]
+ },
+ "parser": {
+  "n": 1,
+  "frontier_failed": 99,
+  "det_vs_frontier": 0.0,
+  "det_vs_frontier_binary": 0.0,
+  "confusion_det_frontier": [
+   [
+    "entailed->missing",
+    1
+   ]
+  ]
+ },
+ "frontier_seconds_per_call": {
+  "mean": 2.7896635179166442,
+  "p50": 2.3925790786743164,
+  "n_calls": 297
+ }
+}

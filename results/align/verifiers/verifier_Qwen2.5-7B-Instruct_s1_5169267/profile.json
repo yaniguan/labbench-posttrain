@@ -1,0 +1,42 @@
+{
+  "device": "cuda",
+  "torch": "2.11.0+cu128",
+  "threads": 4,
+  "model": "Qwen/Qwen2.5-7B-Instruct",
+  "steps": 2000,
+  "batch_size": 8,
+  "wall_s": 431.5855031013489,
+  "samples_per_s": 37.07260759461314,
+  "tokens_per_s": 2722.7212025331983,
+  "step_time_breakdown_s": {
+    "data": {
+      "mean": 0.0019852124524768443,
+      "p50": 0.0019481619819998741
+    },
+    "forward": {
+      "mean": 0.08847465050756,
+      "p50": 0.07758730999194086
+    },
+    "backward": {
+      "mean": 0.10723042434523813,
+      "p50": 0.09307537041604519
+    },
+    "optimizer": {
+      "mean": 0.004051874057855457,
+      "p50": 0.004004645859822631
+    },
+    "step": {
+      "mean": 0.20174216136313045,
+      "p50": 0.1766674150712788
+    }
+  },
+  "peak_memory_mb": 32105.423828125,
+  "peak_memory_kind": "cuda_allocated",
+  "gpu_util": {
+    "mean_util_pct": 88.27810650887574,
+    "max_mem_used_mb": 34817,
+    "n_samples": 338
+  },
+  "loss_first20": 1.5364741086959839,
+  "loss_last20": 0.22021764387609438
+}

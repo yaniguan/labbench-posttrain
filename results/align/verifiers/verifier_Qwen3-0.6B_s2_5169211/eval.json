@@ -1,0 +1,96 @@
+{
+  "base": {
+    "accuracy": 0.32171052631578945,
+    "per_label": {
+      "entailed": {
+        "precision": 0.33150308853809196,
+        "recall": 0.966,
+        "n": 500
+      },
+      "contradicted": {
+        "precision": 0,
+        "recall": 0,
+        "n": 443
+      },
+      "missing": {
+        "precision": 0.09523809523809523,
+        "recall": 0.07142857142857142,
+        "n": 84
+      },
+      "hallucinated": {
+        "precision": 0,
+        "recall": 0,
+        "n": 493
+      }
+    },
+    "acc_by_mutation": {
+      "drop_hole": 0.07142857142857142,
+      "clean": 0.966,
+      "relabel_resource": 0,
+      "unit_swap": 0,
+      "invent_number": 0,
+      "wrong_target": 0,
+      "scale_amount": 0
+    },
+    "n": 1520,
+    "ms_per_pair": 4.056998303062038
+  },
+  "trained": {
+    "accuracy": 0.9394736842105263,
+    "per_label": {
+      "entailed": {
+        "precision": 0.9212121212121213,
+        "recall": 0.912,
+        "n": 500
+      },
+      "contradicted": {
+        "precision": 0.9764705882352941,
+        "recall": 0.9367945823927766,
+        "n": 443
+      },
+      "missing": {
+        "precision": 0.6274509803921569,
+        "recall": 0.7619047619047619,
+        "n": 84
+      },
+      "hallucinated": {
+        "precision": 0.9899598393574297,
+        "recall": 1,
+        "n": 493
+      }
+    },
+    "acc_by_mutation": {
+      "drop_hole": 0.7619047619047619,
+      "clean": 0.912,
+      "relabel_resource": 1,
+      "unit_swap": 0.9615384615384616,
+      "invent_number": 1,
+      "wrong_target": 0.9504950495049505,
+      "scale_amount": 0.9086021505376344
+    },
+    "n": 1520,
+    "ms_per_pair": 4.238279869681911
+  },
+  "train_label_counts": {
+    "missing": 698,
+    "contradicted": 3587,
+    "hallucinated": 3861,
+    "entailed": 6000
+  },
+  "args": {
+    "model": "Qwen/Qwen3-0.6B",
+    "train": "/u/scratch/y/yaniguan/protocol_align/data/pairs_bio_train.jsonl",
+    "val": "/u/scratch/y/yaniguan/protocol_align/data/pairs_bio_test.jsonl",
+    "out": "/u/scratch/y/yaniguan/protocol_align/runs/verifier_Qwen3-0.6B_s2_5169211",
+    "per_label": 6000,
+    "val_per_label": 500,
+    "max_steps": 2000,
+    "bs": 32,
+    "lr": 0.0002,
+    "lora_r": 16,
+    "max_len": 384,
+    "seed": 2,
+    "profile_steps": "20,25",
+    "threads": 0
+  }
+}

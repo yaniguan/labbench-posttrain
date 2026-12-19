@@ -1,0 +1,96 @@
+{
+  "base": {
+    "accuracy": 0.3506578947368421,
+    "per_label": {
+      "entailed": {
+        "precision": 0.406827880512091,
+        "recall": 0.572,
+        "n": 500
+      },
+      "contradicted": {
+        "precision": 0.40891472868217055,
+        "recall": 0.4762979683972912,
+        "n": 443
+      },
+      "missing": {
+        "precision": 0.07581227436823104,
+        "recall": 0.25,
+        "n": 84
+      },
+      "hallucinated": {
+        "precision": 0.625,
+        "recall": 0.030425963488843813,
+        "n": 493
+      }
+    },
+    "acc_by_mutation": {
+      "drop_hole": 0.25,
+      "clean": 0.572,
+      "relabel_resource": 0.024390243902439025,
+      "unit_swap": 0.4423076923076923,
+      "invent_number": 0.03643724696356275,
+      "wrong_target": 0.4752475247524752,
+      "scale_amount": 0.5053763440860215
+    },
+    "n": 1520,
+    "ms_per_pair": 21.48433688439821
+  },
+  "trained": {
+    "accuracy": 0.9355263157894737,
+    "per_label": {
+      "entailed": {
+        "precision": 0.9251559251559252,
+        "recall": 0.89,
+        "n": 500
+      },
+      "contradicted": {
+        "precision": 0.9651972157772621,
+        "recall": 0.9390519187358917,
+        "n": 443
+      },
+      "missing": {
+        "precision": 0.6216216216216216,
+        "recall": 0.8214285714285714,
+        "n": 84
+      },
+      "hallucinated": {
+        "precision": 0.9899396378269618,
+        "recall": 0.9979716024340771,
+        "n": 493
+      }
+    },
+    "acc_by_mutation": {
+      "drop_hole": 0.8214285714285714,
+      "clean": 0.89,
+      "relabel_resource": 0.9959349593495935,
+      "unit_swap": 0.9551282051282052,
+      "invent_number": 1,
+      "wrong_target": 0.9603960396039604,
+      "scale_amount": 0.9139784946236559
+    },
+    "n": 1520,
+    "ms_per_pair": 21.839784791595058
+  },
+  "train_label_counts": {
+    "missing": 698,
+    "contradicted": 3587,
+    "hallucinated": 3861,
+    "entailed": 6000
+  },
+  "args": {
+    "model": "Qwen/Qwen2.5-7B-Instruct",
+    "train": "/u/scratch/y/yaniguan/protocol_align/data/pairs_bio_train.jsonl",
+    "val": "/u/scratch/y/yaniguan/protocol_align/data/pairs_bio_test.jsonl",
+    "out": "/u/scratch/y/yaniguan/protocol_align/runs/verifier_Qwen2.5-7B-Instruct_s2_5169271",
+    "per_label": 6000,
+    "val_per_label": 500,
+    "max_steps": 2000,
+    "bs": 8,
+    "lr": 0.0002,
+    "lora_r": 16,
+    "max_len": 384,
+    "seed": 2,
+    "profile_steps": "20,25",
+    "threads": 0
+  }
+}
