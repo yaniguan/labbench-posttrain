@@ -77,6 +77,50 @@ def _mean_std(vals: list[float]) -> dict[str, float]:
     }
 
 
+def validate_eval_token_budget(
+    problems: list[dict[str, Any]],
+    tokenizer: Any,
+    eval_max_new_tokens: int,
+    *,
+    max_truncation_fraction: float = 0.05,
+    allow_truncated: bool = False,
+) -> dict[str, Any]:
+    """Compute oracle completion token lengths and fail closed if >5% exceed eval budget (#89)."""
+    lengths: list[int] = []
+    for prob in problems:
+        comp = str(prob.get("completion_raw") or "")
+        if hasattr(tokenizer, "encode"):
+            ids = tokenizer.encode(comp, add_special_tokens=False)
+            n_tok = len(ids)
+        else:
+            n_tok = max(1, len(comp.split()))
+        lengths.append(int(n_tok))
+    if not lengths:
+        return {"n": 0, "p50": 0, "p95": 0, "max": 0, "exceed_count": 0, "exceed_fraction": 0.0, "eval_max_new_tokens": eval_max_new_tokens}
+    s_len = sorted(lengths)
+    n = len(s_len)
+    p50 = s_len[n // 2]
+    p95 = s_len[min(n - 1, int(0.95 * n))]
+    exceed_count = sum(1 for x in s_len if x > eval_max_new_tokens)
+    exceed_frac = exceed_count / float(n)
+    stats = {
+        "n": n,
+        "p50": int(p50),
+        "p95": int(p95),
+        "max": int(s_len[-1]),
+        "exceed_count": int(exceed_count),
+        "exceed_fraction": round(float(exceed_frac), 4),
+        "eval_max_new_tokens": int(eval_max_new_tokens),
+    }
+    if not allow_truncated and exceed_frac > max_truncation_fraction:
+        raise ValueError(
+            f"Eval token budget {eval_max_new_tokens} truncates {exceed_count}/{n} "
+            f"({exceed_frac:.1%}) oracle completions (p50={p50}, p95={p95}, max={s_len[-1]}). "
+            f"Raise --eval-max-new-tokens >= {p95} (Issue #89) or pass --allow-truncated-budget."
+        )
+    return stats
+
+
 def _extract_protocol_records(split: str) -> list[dict[str, Any]]:
     """Load strictly split-isolated wet-lab protocols from `data/bioprobench/*_{split}.json`."""
     bpb_dir = REPO_ROOT / "data" / "bioprobench"
@@ -614,6 +658,7 @@ def evaluate_operator_checkpoint(
     *,
     smoke: bool = False,
     eval_batch_size: int = 16,
+    eval_max_new_tokens: int = 1024,
 ) -> dict[str, Any]:
     """Evaluate checkpoint on held-out `val` NLL, `test` interleaved trajectories, and `protocol2actions`."""
     val_nll = evaluate_heldout_nll(
@@ -630,7 +675,7 @@ def evaluate_operator_checkpoint(
         model,
         tokenizer,
         t_prompts,
-        max_new_tokens=24 if smoke else 416,
+        max_new_tokens=24 if smoke else int(eval_max_new_tokens),
         batch_size=2 if smoke else eval_batch_size,
         smoke=smoke,
     )
@@ -779,6 +824,9 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
     ap.add_argument("--prompts-per-step", type=int, default=4)
     ap.add_argument("--group-size", type=int, default=4)
     ap.add_argument("--eval-batch-size", type=int, default=16)
+    ap.add_argument("--eval-max-new-tokens", type=int, default=1024, help="Eval generation budget (raised from 416 per #89).")
+    ap.add_argument("--rollout-max-new-tokens", type=int, default=896, help="GDPO rollout budget (raised from 320 per #89).")
+    ap.add_argument("--allow-truncated-budget", action="store_true", help="Disable >5%% oracle truncation guard (#89).")
     ap.add_argument("--out-dir", default="results/posttrain/interleaved_varlen_operator")
     ap.add_argument("--checkpoint-root", default="outputs/checkpoints_interleaved_operator")
     ap.add_argument("--smoke", action="store_true")
@@ -834,6 +882,13 @@ def _run_main_body(
 
     base_cpu, tokenizer = _load_base_and_tokenizer(args.model_name, smoke=smoke)
     splits = load_interleaved_operator_splits(tokenizer, smoke=smoke)
+    budget_stats = validate_eval_token_budget(
+        splits["test_trajectories"],
+        tokenizer,
+        eval_max_new_tokens=24 if smoke else int(args.eval_max_new_tokens),
+        allow_truncated=smoke or bool(getattr(args, "allow_truncated_budget", False)),
+    )
+    splits["corpus_stats"]["oracle_token_budget_check"] = budget_stats
     reward_fn = make_trajectory_gdpo_reward_fn(splits["problem_registry"])
 
     base_eval_path = out_dir / "base_eval.json"
@@ -843,7 +898,14 @@ def _run_main_body(
         m0 = copy.deepcopy(base_cpu)
         if not smoke and torch.cuda.is_available():
             m0 = m0.to("cuda")
-        base_eval = evaluate_operator_checkpoint(m0, tokenizer, splits, smoke=smoke, eval_batch_size=args.eval_batch_size)
+        base_eval = evaluate_operator_checkpoint(
+            m0,
+            tokenizer,
+            splits,
+            smoke=smoke,
+            eval_batch_size=args.eval_batch_size,
+            eval_max_new_tokens=int(getattr(args, "eval_max_new_tokens", 1024)),
+        )
         _atomic_write_json(base_eval_path, base_eval)
         del m0
         gc.collect()
@@ -931,7 +993,7 @@ def _run_main_body(
             prompts_per_step=2 if smoke else args.prompts_per_step,
             batched_group=not smoke,
             micro_batch_size=2 if smoke else 4,
-            max_new_tokens=24 if smoke else 320,
+            max_new_tokens=24 if smoke else int(getattr(args, "rollout_max_new_tokens", 896)),
             steps=2 if smoke else args.gdpo_steps,
             lr=5e-4 if smoke else 1e-5,
             seed=seed,
@@ -942,7 +1004,14 @@ def _run_main_body(
         )
         if not smoke and hasattr(m_var, "gradient_checkpointing_disable"):
             m_var.gradient_checkpointing_disable()
-        gdpo_eval = evaluate_operator_checkpoint(m_var, tokenizer, splits, smoke=smoke, eval_batch_size=args.eval_batch_size)
+        gdpo_eval = evaluate_operator_checkpoint(
+            m_var,
+            tokenizer,
+            splits,
+            smoke=smoke,
+            eval_batch_size=args.eval_batch_size,
+            eval_max_new_tokens=int(getattr(args, "eval_max_new_tokens", 1024)),
+        )
         gdpo_logger = gdpo_res.get("logger")
         if gdpo_logger is not None and hasattr(gdpo_logger, "as_dicts"):
             gdpo_records = gdpo_logger.as_dicts()
