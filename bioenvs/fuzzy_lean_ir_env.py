@@ -160,7 +160,9 @@ FUZZY_LEXICON: dict[str, FuzzyVal] = {
     "overnight": FuzzyVal(28800, 43200, 50400, 64800, label="~overnight(8-18h)", source_kind="lexicon"),
     "brieflyWash": FuzzyVal(10, 20, 45, 90, label="~briefly_wash", source_kind="lexicon"),
     "brieflyDry": FuzzyVal(180, 600, 900, 1200, label="~briefly_dry", source_kind="lexicon"),
-    "briefly": FuzzyVal(180, 600, 900, 1200, label="~briefly", source_kind="lexicon"),
+    # Aligned with auto-lab catalog/fuzzy_lexicon_v1.json, lab-rehearsal, and lab-verify (~brieflyWash).
+    # Prefer explicit contextual keys (`brieflyWash` vs `brieflyDry`) in new prompts.
+    "briefly": FuzzyVal(10, 20, 45, 90, label="~briefly_wash", source_kind="lexicon"),
     "immediately": FuzzyVal(0, 0, 5, 15, label="~immediately", source_kind="lexicon"),
     "gently": FuzzyVal(40, 80, 160, 240, label="~gently", source_kind="lexicon"),
     "mixWell": FuzzyVal(180, 300, 500, 750, label="~mix_well", source_kind="lexicon"),

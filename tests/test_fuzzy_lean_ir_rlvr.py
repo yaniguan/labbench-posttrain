@@ -89,6 +89,11 @@ def test_fuzzy_alpha_cut_antitone_and_contextual_meet() -> None:
     assert err_bad.error_code == "CONTRADICTORY_FUZZY_MEET"
     assert FuzzyVal.meet(FUZZY_LEXICON["brieflyDry"], FuzzyVal.crisp(86400, "24h")) is None
 
+    # Cross-repo alignment: unqualified "briefly" matches brieflyWash (10-90 s), never brieflyDry (180-1200 s)
+    assert FUZZY_LEXICON["briefly"].supp_lo == FUZZY_LEXICON["brieflyWash"].supp_lo == 10
+    assert FUZZY_LEXICON["briefly"].supp_hi == FUZZY_LEXICON["brieflyWash"].supp_hi == 90
+    assert FUZZY_LEXICON["briefly"].supp_hi != FUZZY_LEXICON["brieflyDry"].supp_hi
+
 
 def test_four_tier_possibilistic_hierarchy_and_anti_false_precision_dominance() -> None:
     """Honest fuzzy rollouts strictly outscore premature crisp-collapsed rollouts across every split & tier."""
