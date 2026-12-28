@@ -33,6 +33,10 @@ vlm = [
 nemo = [
     "nemo-rl @ git+https://github.com/yaniguan/RL@6570bc7d861813ae9212494b04505e6fa9b9f5ad",
 ]
+# LabDojo v0.3.0, noncommercial license (see docs/LABDOJO_INTEGRATION.md). Not redistributed here.
+labdojo = [
+    "labdojo @ git+https://github.com/LabDojo/LabDojo@840ac363757a082421c2ea2e1c584ecc3aaf1286 ; python_version >= '3.11'",
+]
 dev = [
     "pytest>=8.0",
     "pandas>=2.0",

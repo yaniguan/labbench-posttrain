@@ -194,6 +194,11 @@ register_env("lab_v0")(LabV0Env)
 for _tname in ("calisol_design", "calisol_predict", "pqa", "ord", "err", "gen"):
     register_env(_tname)(lambda split="train", seed=0, _t=_tname, **kw: _SingleBioEnvWrapper(_t, split=split, seed=seed, **kw))
 
+# LabDojo is optional: registering imports nothing from it until the env is built.
+from labrl.envs.labdojo_env import LabDojoEnv  # noqa: E402
+
+register_env("labdojo")(LabDojoEnv)
+
 
 def make_verifiable_env(name_or_obj: str | Any, **kwargs: Any) -> Any:
     if not isinstance(name_or_obj, str):
@@ -206,6 +211,7 @@ def make_verifiable_env(name_or_obj: str | Any, **kwargs: Any) -> Any:
 __all__ = [
     "BioProBenchEnv",
     "CALiSolEnv",
+    "LabDojoEnv",
     "LabV0Env",
     "VerifiableEnv",
     "make_verifiable_env",
