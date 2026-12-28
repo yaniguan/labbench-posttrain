@@ -243,10 +243,73 @@ its reward. Protocol graphs always come from the host registry, never from the r
 Tests show that an inflated reward, a swapped completion, an edited action with a
 recomputed digest, and edited inputs all score 0 and are counted.
 
+## GPU training entry point: SFT then multi-turn GRPO
+
+`scripts/train_labdojo_gpu.py` (logic in `posttrain/labdojo_train.py`) trains a Hugging Face
+chat model, for example `Qwen/Qwen3-1.7B` or `Qwen/Qwen3-8B` with LoRA, on LabDojo:
+
+1. **Demonstrations.** Verified reference episodes on dev-split seeds become SFT rows
+   (`generate_demonstrations`, re-checked by `verify_demonstrations`).
+2. **SFT.** Completion-only cross-entropy on those rows, rendered with the tokenizer's chat
+   template (thinking disabled when the template supports `enable_thinking`).
+3. **GRPO with multi-turn on-policy rollouts.** Each step samples (task, dev seed) pairs. For
+   each pair the current policy plays `group_size` full episodes from the first turn, sampling
+   one JSON decision per turn until the episode ends or `max_turns` is reached. Each episode is
+   sealed and scored only by LabDojo `verify_reward` after replay; a record that fails replay
+   gets reward 0 and is counted as rejected. Advantages are group-normalized. The loss is the
+   policy-gradient term over generated tokens of every turn plus a k3 KL penalty to the policy
+   after SFT (`--kl-beta`).
+4. **Held-out evaluation.** Greedy multi-turn rollouts on public-split seeds (default 2000 and
+   2001), which are disjoint from the dev seeds. The script refuses dev seeds for evaluation and
+   non-dev seeds for training. Evaluation runs before SFT, after SFT and after GRPO, and reports
+   strict pass, parse failures, rejected records, and a tamper check that edits each sealed
+   evaluation record twice and counts replay rejections.
+
+`--seeds` runs the whole pipeline once per training seed. Each seed writes `seed<seed>/summary.json`,
+the saved model, and `seed<seed>/profile/` with per-step `steps.jsonl` (step time, throughput,
+phase breakdown), `summary.json`, a torch profiler `trace.json` with `top_ops.txt`, and
+`nvidia_smi.jsonl` (utilization and memory sampled once per second when `nvidia-smi` exists).
+Peak allocated and reserved GPU memory are recorded on CUDA.
+
+```bash
+# GPU
+LABDOJO_ROOT=/path/to/LabDojo python scripts/train_labdojo_gpu.py \
+    --model Qwen/Qwen3-1.7B --lora --seeds 0 1 2 --out outputs/labdojo/qwen3_1.7b
+
+# CPU smoke of the same entry point on the tiny random GPT-2 with LoRA
+LABDOJO_ROOT=/path/to/LabDojo python scripts/train_labdojo_gpu.py --tiny --lora --device cpu --seeds 0 \
+    --sft-steps 20 --grpo-steps 2 --group-size 2 --max-new-tokens 32 \
+    --out outputs/labdojo/train_cpu_smoke --summary results/labdojo/train_cpu_smoke_summary.json
+```
+
+### Measured CPU smoke of the training entry point
+
+Tiny random GPT-2 with LoRA (r=16, alpha=32; 2,048 trainable of 285,248 parameters), all five
+shipped tasks, training episode seeds 0-3 (dev), held-out episode seeds 2000-2001 (public),
+20 SFT steps, 2 GRPO steps, group size 2, 2 pairs per step, at most 32 new tokens per turn,
+16 turns per episode. Wall time 155.2 s on CPU. This is a code check, not a model result: the
+random tiny model never produced a parseable decision.
+
+| | Value |
+| :--- | ---: |
+| Demonstration episodes / verified / passed / SFT rows | 20 / 20 / 20 / 65 |
+| SFT loss, step 0 to step 19 | 5.5778 to 5.5649 |
+| SFT mean step time | 0.0402 s |
+| GRPO rollouts / verified / rejected / strict pass | 8 / 8 / 0 / 0 |
+| GRPO turns / parse failures | 128 / 128 |
+| GRPO groups with zero reward variance | 4 of 4 |
+| GRPO mean step time (rollout generate / log-prob forward+backward / replay verify) | 5.445 s (3.399 s / 1.854 s / 0.016 s) |
+| Held-out episodes per evaluation | 10 |
+| Held-out strict pass, before SFT / after SFT / after GRPO | 0 / 0 / 0 |
+| Held-out parse failures per evaluation (160 turns) | 160 |
+| Held-out rejected records per evaluation | 0 |
+| Tamper check per evaluation: edited records / rejected | 20 / 20 |
+
+The torch profiler traces were written for both stages. `nvidia-smi` is not installed on this
+machine, so the utilization summary is null and `nvidia_smi.jsonl` is empty.
+
 ## Not done
 
 - No GPU runs, no runs with a real model, and no evaluation results on LabDojo.
 - TRL `GRPOTrainer` with `trl_reward_func()` and `scripts/train_sft.py` on LabDojo rows were not run.
-- Intermediate-turn GRPO prompts and multi-turn on-policy rollouts in the GRPO loop are not
-  implemented; `run_text_episode` supports multi-turn text policies outside the trainer.
 - `lang="zh"` episodes are not used.

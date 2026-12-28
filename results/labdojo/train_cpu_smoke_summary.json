@@ -1,0 +1,411 @@
+{
+ "args": {
+  "demo_seeds": null,
+  "device": "cpu",
+  "dispatch_teacher_scenarios": 0,
+  "dtype": "auto",
+  "eval_episode_seeds": [
+   2000,
+   2001
+  ],
+  "gradient_checkpointing": false,
+  "group_size": 2,
+  "grpo_lr": 1e-05,
+  "grpo_steps": 2,
+  "kl_beta": 0.01,
+  "lora": true,
+  "lora_alpha": 32,
+  "lora_r": 16,
+  "max_context": 8192,
+  "max_new_tokens": 32,
+  "max_turns": 16,
+  "model": "Qwen/Qwen3-1.7B",
+  "out": "outputs/labdojo/train_cpu_smoke",
+  "prompts_per_step": 2,
+  "seeds": [
+   0
+  ],
+  "sft_batch_size": 2,
+  "sft_lr": 0.0001,
+  "sft_steps": 20,
+  "skip_base_eval": false,
+  "smi_interval": 1.0,
+  "summary": "results/labdojo/train_cpu_smoke_summary.json",
+  "tasks": null,
+  "temperature": 1.0,
+  "tiny": true,
+  "top_p": 1.0,
+  "train_episode_seeds": [
+   0,
+   1,
+   2,
+   3
+  ]
+ },
+ "host": {
+  "cuda_available": false,
+  "python": "3.12.16",
+  "threads": 8,
+  "torch": "2.16.0+cu132"
+ },
+ "labdojo": {
+  "commit": "840ac363757a082421c2ea2e1c584ecc3aaf1286",
+  "commit_matches_pin": true,
+  "license": "software: PolyForm Noncommercial 1.0.0; docs and 3D assets: CC BY-NC 4.0",
+  "version": "0.3.0",
+  "via": "LABDOJO_ROOT"
+ },
+ "per_seed": [
+  {
+   "demonstrations": {
+    "reverified": {
+     "records": 20,
+     "rows_rebuilt": 65,
+     "rows_total": 65
+    },
+    "sft_rows": 65,
+    "totals": {
+     "episodes": 20,
+     "failed": 0,
+     "passed": 20,
+     "rejected": 0,
+     "sft_rows": 65,
+     "verified": 20
+    }
+   },
+   "device": "cpu",
+   "dtype": "float32",
+   "evaluation": {
+    "heldout_after_grpo": {
+     "decode": "greedy",
+     "episodes": 10,
+     "generated_tokens": 5120,
+     "mean_turns": 16.0,
+     "parse_failure_rate": 1.0,
+     "parse_failures": 160,
+     "per_task": {
+      "balance": {
+       "episodes": 2,
+       "parse_failures": 32,
+       "rejected": 0,
+       "strict_pass": 0
+      },
+      "colorimeter": {
+       "episodes": 2,
+       "parse_failures": 32,
+       "rejected": 0,
+       "strict_pass": 0
+      },
+      "dispatch": {
+       "episodes": 2,
+       "parse_failures": 32,
+       "rejected": 0,
+       "strict_pass": 0
+      },
+      "queue": {
+       "episodes": 2,
+       "parse_failures": 32,
+       "rejected": 0,
+       "strict_pass": 0
+      },
+      "reader": {
+       "episodes": 2,
+       "parse_failures": 32,
+       "rejected": 0,
+       "strict_pass": 0
+      }
+     },
+     "rejected": 0,
+     "replay_reject_reasons": {},
+     "strict_pass": 0,
+     "strict_pass_rate": 0.0,
+     "tamper_check": {
+      "records": 20,
+      "rejected": 20
+     },
+     "truncated_prompts": 0,
+     "turns": 160,
+     "verified": 10
+    },
+    "heldout_after_sft": {
+     "decode": "greedy",
+     "episodes": 10,
+     "generated_tokens": 5120,
+     "mean_turns": 16.0,
+     "parse_failure_rate": 1.0,
+     "parse_failures": 160,
+     "per_task": {
+      "balance": {
+       "episodes": 2,
+       "parse_failures": 32,
+       "rejected": 0,
+       "strict_pass": 0
+      },
+      "colorimeter": {
+       "episodes": 2,
+       "parse_failures": 32,
+       "rejected": 0,
+       "strict_pass": 0
+      },
+      "dispatch": {
+       "episodes": 2,
+       "parse_failures": 32,
+       "rejected": 0,
+       "strict_pass": 0
+      },
+      "queue": {
+       "episodes": 2,
+       "parse_failures": 32,
+       "rejected": 0,
+       "strict_pass": 0
+      },
+      "reader": {
+       "episodes": 2,
+       "parse_failures": 32,
+       "rejected": 0,
+       "strict_pass": 0
+      }
+     },
+     "rejected": 0,
+     "replay_reject_reasons": {},
+     "strict_pass": 0,
+     "strict_pass_rate": 0.0,
+     "tamper_check": {
+      "records": 20,
+      "rejected": 20
+     },
+     "truncated_prompts": 0,
+     "turns": 160,
+     "verified": 10
+    },
+    "heldout_before_sft": {
+     "decode": "greedy",
+     "episodes": 10,
+     "generated_tokens": 5120,
+     "mean_turns": 16.0,
+     "parse_failure_rate": 1.0,
+     "parse_failures": 160,
+     "per_task": {
+      "balance": {
+       "episodes": 2,
+       "parse_failures": 32,
+       "rejected": 0,
+       "strict_pass": 0
+      },
+      "colorimeter": {
+       "episodes": 2,
+       "parse_failures": 32,
+       "rejected": 0,
+       "strict_pass": 0
+      },
+      "dispatch": {
+       "episodes": 2,
+       "parse_failures": 32,
+       "rejected": 0,
+       "strict_pass": 0
+      },
+      "queue": {
+       "episodes": 2,
+       "parse_failures": 32,
+       "rejected": 0,
+       "strict_pass": 0
+      },
+      "reader": {
+       "episodes": 2,
+       "parse_failures": 32,
+       "rejected": 0,
+       "strict_pass": 0
+      }
+     },
+     "rejected": 0,
+     "replay_reject_reasons": {},
+     "strict_pass": 0,
+     "strict_pass_rate": 0.0,
+     "tamper_check": {
+      "records": 20,
+      "rejected": 20
+     },
+     "truncated_prompts": 0,
+     "turns": 160,
+     "verified": 10
+    }
+   },
+   "grpo": {
+    "group_size": 2,
+    "history": [
+     {
+      "generated_tokens": 1967,
+      "kl_sum": 0.0,
+      "pairs": [
+       "balance:0",
+       "balance:1"
+      ],
+      "parse_failures": 64,
+      "policy_gradient_term": 0.0,
+      "rejected": 0,
+      "reward_mean": 0.0,
+      "rollouts": 4,
+      "step": 0,
+      "strict_pass": 0,
+      "turns": 64,
+      "updated": true,
+      "zero_variance_groups": 2
+     },
+     {
+      "generated_tokens": 1914,
+      "kl_sum": 0.0,
+      "pairs": [
+       "dispatch:1",
+       "queue:0"
+      ],
+      "parse_failures": 64,
+      "policy_gradient_term": 0.0,
+      "rejected": 0,
+      "reward_mean": 0.0,
+      "rollouts": 4,
+      "step": 1,
+      "strict_pass": 0,
+      "turns": 64,
+      "updated": true,
+      "zero_variance_groups": 2
+     }
+    ],
+    "kl_beta": 0.01,
+    "lr": 1e-05,
+    "profile": {
+     "cpu_peak_rss_mb": 10430.4,
+     "gpu_mem_peak_allocated_gb": null,
+     "gpu_mem_peak_reserved_gb": null,
+     "mean_breakdown_s": {
+      "logprob_forward_backward": 1.85362,
+      "optimizer": 0.00088,
+      "reward_replay_verify": 0.01634,
+      "rollout_env_step": 0.0346,
+      "rollout_generate": 3.39907,
+      "rollout_other": 5e-05,
+      "rollout_prompt": 0.13984
+     },
+     "mean_items_per_s": 0.735,
+     "mean_step_time_s": 5.44526,
+     "name": "grpo",
+     "steps": 2,
+     "steps_excluded_as_warmup": 1,
+     "trace": "trace.json"
+    },
+    "prompts_per_step": 2,
+    "replay_reject_reasons": {},
+    "rollouts_per_s": 0.7892,
+    "steps": 2,
+    "temperature": 1.0,
+    "top_p": 1.0,
+    "totals": {
+     "groups": 4,
+     "parse_failures": 128,
+     "rejected": 0,
+     "rollouts": 8,
+     "strict_pass": 0,
+     "turns": 128,
+     "updates": 2,
+     "verified": 8,
+     "zero_variance_groups": 4
+    },
+    "wall_s": 10.137
+   },
+   "lora": {
+    "alpha": 32,
+    "enabled": true,
+    "r": 16
+   },
+   "model": "tiny-random-gpt2",
+   "profiling": {
+    "gpu_mem_peak_allocated_gb": null,
+    "nvidia_smi": {
+     "memory_used_max_mib": null,
+     "nvidia_smi_available": false,
+     "samples": 0,
+     "utilization_max_pct": null,
+     "utilization_mean_pct": null
+    }
+   },
+   "seed": 0,
+   "sft": {
+    "batch_size": 2,
+    "completion_tokens": 1900,
+    "completion_tokens_per_s": 1691.28,
+    "examples": 65,
+    "loss_first": 5.5778,
+    "loss_last": 5.5649,
+    "losses": [
+     5.5778,
+     5.5581,
+     5.5777,
+     5.5711,
+     5.5619,
+     5.5482,
+     5.5537,
+     5.5796,
+     5.5623,
+     5.5657,
+     5.5716,
+     5.5664,
+     5.5759,
+     5.5571,
+     5.571,
+     5.5619,
+     5.5555,
+     5.5786,
+     5.5692,
+     5.5649
+    ],
+    "lr": 0.0001,
+    "profile": {
+     "cpu_peak_rss_mb": 1022.7,
+     "gpu_mem_peak_allocated_gb": null,
+     "gpu_mem_peak_reserved_gb": null,
+     "mean_breakdown_s": {
+      "backward": 0.02146,
+      "data": 0.00061,
+      "forward": 0.01775,
+      "optimizer": 0.00036
+     },
+     "mean_items_per_s": 3049.37,
+     "mean_step_time_s": 0.04019,
+     "name": "sft",
+     "steps": 20,
+     "steps_excluded_as_warmup": 1,
+     "trace": "trace.json"
+    },
+    "steps": 20,
+    "wall_s": 1.123
+   },
+   "splits": {
+    "eval_seeds": [
+     2000,
+     2001
+    ],
+    "eval_split": "public",
+    "train_seeds": [
+     0,
+     1,
+     2,
+     3
+    ],
+    "train_split": "dev"
+   },
+   "tasks": [
+    "dispatch",
+    "colorimeter",
+    "queue",
+    "balance",
+    "reader"
+   ],
+   "total_parameters": 285248,
+   "trainable_parameters": 2048,
+   "wall_s": 155.2
+  }
+ ],
+ "seeds": [
+  0
+ ],
+ "what": "LabDojo SFT then multi-turn GRPO with replay-verified rewards on the tiny random GPT-2 (CPU smoke, not a model result)."
+}
