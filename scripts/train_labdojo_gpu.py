@@ -42,6 +42,8 @@ def parse_args(argv=None):
     p.add_argument("--lora-r", type=int, default=16)
     p.add_argument("--lora-alpha", type=int, default=32)
     p.add_argument("--gradient-checkpointing", action="store_true")
+    p.add_argument("--grpo-trace-tokens", type=int, default=8,
+                   help="generated tokens traced from the first GRPO step of the first seed (0 traces the full step)")
     p.add_argument("--seeds", type=int, nargs="+", default=[0], help="training seeds (model init, data order, sampling)")
     p.add_argument("--tasks", nargs="+", default=None, help="LabDojo tasks (default: all shipped tasks)")
     p.add_argument("--train-episode-seeds", type=int, nargs="+", default=[0, 1, 2, 3], help="dev-split seeds")
@@ -111,8 +113,11 @@ def run_seed(args, seed: int, tasks: list[str], splits: dict, device: str, dtype
     sft["profile"] = sft_prof.close()
     evals["heldout_after_sft"], _ = lt.evaluate(model, tokenizer, eval_pairs, **eval_kw)
 
-    # Trace one GRPO step only: each step holds many multi-turn rollouts, so the trace gets large.
-    grpo_prof = lt.PhaseProfiler(out, "grpo", trace_steps=(0, 0))
+    # Trace a short slice of the first GRPO step of the first seed only. A full GRPO step holds many
+    # multi-turn rollouts: its trace reached about 1.4 GB and key_averages() then ran for many minutes.
+    first_seed = seed == args.seeds[0]
+    grpo_prof = lt.PhaseProfiler(out, "grpo", trace_steps=(0, 0), trace=first_seed,
+                                 slice_tokens=args.grpo_trace_tokens or None)
     grpo = lt.train_grpo_stage(model, tokenizer, train_pairs, steps=args.grpo_steps, group_size=args.group_size,
                                prompts_per_step=args.prompts_per_step, lr=args.grpo_lr, kl_beta=args.kl_beta,
                                temperature=args.temperature, top_p=args.top_p, seed=seed, prof=grpo_prof, **eval_kw)

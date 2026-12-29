@@ -107,22 +107,33 @@ class NvidiaSmiSampler:
 class PhaseProfiler:
     """Per-step wall time, time per phase, throughput, memory, and a torch profiler trace."""
 
-    def __init__(self, out_dir: Path, name: str, trace_steps: tuple[int, int] = (0, 2)) -> None:
+    def __init__(self, out_dir: Path, name: str, trace_steps: tuple[int, int] = (0, 2), *,
+                 trace: bool = True, slice_tokens: int | None = None) -> None:
+        """trace=False keeps the per-step timing but writes no torch profiler trace.
+
+        slice_tokens stops the trace after that many tokens generated inside the traced
+        step, so a GRPO step with many multi-turn rollouts gives a small trace and a
+        cheap key_averages() call. Memory profiling is off: it multiplies the event count.
+        """
         self.dir = Path(out_dir) / "profile" / name
         self.dir.mkdir(parents=True, exist_ok=True)
         self.name = name
         self.rows: list[dict[str, Any]] = []
         self.trace_steps = trace_steps
+        self.trace = trace
+        self.slice_tokens = slice_tokens
+        self.slice_count = 0
+        self.slice_stopped = False
         self.prof = None
         self._f = open(self.dir / "steps.jsonl", "w", encoding="utf-8")
 
     def start(self) -> None:
         step = len(self.rows)
-        if step == self.trace_steps[0] and self.prof is None:
+        if self.trace and step == self.trace_steps[0] and self.prof is None:
             acts = [torch.profiler.ProfilerActivity.CPU]
             if torch.cuda.is_available():
                 acts.append(torch.profiler.ProfilerActivity.CUDA)
-            self.prof = torch.profiler.profile(activities=acts, record_shapes=False, profile_memory=True)
+            self.prof = torch.profiler.profile(activities=acts, record_shapes=False, profile_memory=False)
             self.prof.__enter__()
         if torch.cuda.is_available():
             torch.cuda.synchronize()
@@ -151,6 +162,15 @@ class PhaseProfiler:
             self.prof.step()
             if len(self.rows) > self.trace_steps[1]:
                 self._finish_trace()
+
+    def note_generated_tokens(self, n: int) -> None:
+        """Count tokens produced while the trace is recording; end a sliced trace at the limit."""
+        if self.prof is None or self.slice_tokens is None or self.slice_stopped:
+            return
+        self.slice_count += int(n)
+        if self.slice_count >= self.slice_tokens:
+            self.slice_stopped = True
+            self._finish_trace()
 
     def _finish_trace(self) -> None:
         if self.prof is None:
@@ -286,9 +306,22 @@ class Rollout:
     prompt_tokens: int = 0
 
 
+class _TraceSliceCriteria:
+    """generate() stopping criterion that ends a sliced profiler trace; never stops generation."""
+
+    def __init__(self, timer: "PhaseProfiler") -> None:
+        self.timer = timer
+        self.seen = 0
+
+    def __call__(self, input_ids, scores, **kwargs):
+        self.seen += 1
+        self.timer.note_generated_tokens(1)
+        return torch.zeros(input_ids.shape[0], dtype=torch.bool, device=input_ids.device)
+
+
 @torch.no_grad()
 def generate_turn(model, tokenizer, prompt_ids: list[int], *, max_new_tokens: int, sample: bool,
-                  temperature: float, top_p: float) -> list[int]:
+                  temperature: float, top_p: float, timer: "PhaseProfiler | None" = None) -> list[int]:
     device = next(model.parameters()).device
     ids = torch.tensor([prompt_ids], dtype=torch.long, device=device)
     was_training = model.training
@@ -300,10 +333,18 @@ def generate_turn(model, tokenizer, prompt_ids: list[int], *, max_new_tokens: in
         kwargs.update(do_sample=True, temperature=temperature, top_p=top_p)
     else:
         kwargs.update(do_sample=False)
+    if timer is not None and timer.slice_tokens is not None and timer.prof is not None:
+        from transformers import StoppingCriteriaList
+
+        kwargs["stopping_criteria"] = StoppingCriteriaList([_TraceSliceCriteria(timer)])
     out = model.generate(ids, attention_mask=torch.ones_like(ids), **kwargs)
     if was_training:
         model.train()
-    return out[0, ids.shape[1]:].tolist()
+    new = out[0, ids.shape[1]:].tolist()
+    if timer is not None and "stopping_criteria" not in kwargs:
+        # Fallback when the per-token criterion was not installed: count the whole turn.
+        timer.note_generated_tokens(len(new))
+    return new
 
 
 def rollout_episode(model, tokenizer, task: str, seed: int, scorer: "lb.LabDojoVerifiedReward", *,
@@ -324,7 +365,7 @@ def rollout_episode(model, tokenizer, task: str, seed: int, scorer: "lb.LabDojoV
             if timer:
                 timer.mark("rollout_prompt")
             gen = generate_turn(model, tokenizer, prompt_ids, max_new_tokens=max_new_tokens, sample=sample,
-                                temperature=temperature, top_p=top_p)
+                                temperature=temperature, top_p=top_p, timer=timer)
             if timer:
                 timer.mark("rollout_generate")
             reply = tokenizer.decode([t for t in gen if t not in stop], skip_special_tokens=True)

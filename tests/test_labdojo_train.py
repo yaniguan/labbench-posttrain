@@ -174,7 +174,37 @@ def test_phase_profiler_traces_one_step_with_trace_steps_0_0(tmp_path):
 
 
 def test_entry_point_traces_a_single_grpo_step():
-    assert 'PhaseProfiler(out, "grpo", trace_steps=(0, 0))' in SCRIPT.read_text()
+    text = SCRIPT.read_text()
+    assert 'PhaseProfiler(out, "grpo", trace_steps=(0, 0), trace=first_seed' in text
+    assert "slice_tokens=args.grpo_trace_tokens or None" in text
+
+
+def test_phase_profiler_slice_stops_trace_after_token_limit(tmp_path):
+    prof = lt.PhaseProfiler(tmp_path, "grpo", trace_steps=(0, 0), slice_tokens=3)
+    prof.start()
+    prof.note_generated_tokens(1)
+    prof.note_generated_tokens(1)
+    assert prof.prof is not None
+    prof.note_generated_tokens(1)
+    assert prof.prof is None and prof.slice_stopped
+    assert (tmp_path / "profile" / "grpo" / "trace.json").is_file()
+    prof.note_generated_tokens(5)
+    prof.end(1)
+    prof.start()
+    assert prof.prof is None
+    prof.end(1)
+    prof.close()
+
+
+def test_phase_profiler_trace_disabled_writes_timing_only(tmp_path):
+    prof = lt.PhaseProfiler(tmp_path, "grpo", trace_steps=(0, 0), trace=False)
+    prof.start()
+    assert prof.prof is None
+    prof.end(1)
+    summary = prof.close()
+    d = tmp_path / "profile" / "grpo"
+    assert (d / "steps.jsonl").is_file() and summary["steps"] == 1
+    assert not (d / "trace.json").exists()
 
 
 @needs_labdojo
