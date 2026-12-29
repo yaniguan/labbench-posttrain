@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 
 import pytest
+import torch
 
 from posttrain import labdojo_bridge as lb
 from posttrain import labdojo_train as lt
@@ -64,6 +65,116 @@ def test_nvidia_smi_sampler_reports_unavailable_without_gpu(tmp_path):
     summary = s.stop(tmp_path / "nvidia_smi.jsonl")
     if not s.available:
         assert summary["samples"] == 0 and summary["utilization_mean_pct"] is None
+
+
+@pytest.mark.parametrize("version, key", [("4.40.0", "torch_dtype"), ("4.55.4", "torch_dtype"),
+                                          ("4.56.0", "dtype"), ("4.57.1", "dtype"), ("5.0.0", "dtype")])
+def test_dtype_kwargs_matches_transformers_version(version, key):
+    assert lt.dtype_kwargs(torch.bfloat16, version) == {key: torch.bfloat16}
+
+
+@pytest.mark.parametrize("version, key", [("4.55.4", "torch_dtype"), ("4.56.0", "dtype")])
+def test_load_policy_passes_the_dtype_keyword_the_installed_transformers_accepts(monkeypatch, version, key):
+    import transformers
+    from posttrain.tiny import build_tiny_lm
+
+    model, tok = build_tiny_lm(seed=0)
+    seen = {}
+
+    def fake_model(name, **kwargs):
+        seen.update(kwargs)
+        return model
+
+    monkeypatch.setattr(transformers.AutoModelForCausalLM, "from_pretrained", fake_model)
+    monkeypatch.setattr(transformers.AutoTokenizer, "from_pretrained", lambda name, **kw: tok)
+    # Resolving the Auto classes can replace the lazy `transformers` entry in sys.modules; patch the live one.
+    monkeypatch.setattr(sys.modules["transformers"], "__version__", version)
+    lt.load_policy("some/model", tiny=False, lora=False, lora_r=8, lora_alpha=16, device="cpu",
+                   dtype="bfloat16", seed=0)
+    assert seen == {key: torch.bfloat16}
+
+
+def test_generate_turn_keeps_the_kv_cache_on_under_gradient_checkpointing():
+    from posttrain.tiny import build_tiny_lm
+
+    model, tok = build_tiny_lm(seed=0)
+    getattr(model, "activation_checkpointing_enable", model.gradient_checkpointing_enable)()
+    seen = {}
+    generate = model.generate
+
+    def spy(*args, **kwargs):
+        seen.update(kwargs)
+        return generate(*args, **kwargs)
+
+    model.generate = spy
+    out = lt.generate_turn(model, tok, tok.encode("ab"), max_new_tokens=3, sample=False, temperature=1.0, top_p=1.0)
+    assert seen["use_cache"] is True
+    assert 0 < len(out) <= 3
+
+
+def _perturb(model):
+    with torch.no_grad():
+        for p in model.parameters():
+            if p.requires_grad:
+                p.add_(0.1)
+
+
+def test_reference_weights_use_swaps_once_and_restores():
+    from posttrain.tiny import build_tiny_lm
+
+    model, _ = build_tiny_lm(seed=0)
+    frozen = model.transformer.wpe.weight
+    frozen.requires_grad_(False)
+    frozen_before = frozen.detach().clone()
+    ref = lt.ReferenceWeights(model)
+    assert "transformer.wpe.weight" not in ref.ref
+    _perturb(model)
+    trained = {n: p.detach().clone() for n, p in model.named_parameters()}
+    prompt, completion = [5, 6, 7], [8, 9]
+    with ref.use(model) as m:
+        assert m is model
+        for n, p in model.named_parameters():
+            if n in ref.ref:
+                assert torch.equal(p, ref.ref[n])
+        in_ctx = lt.completion_logprobs(model, prompt, completion)
+    for n, p in model.named_parameters():
+        assert torch.equal(p, trained[n])
+    assert torch.equal(frozen, frozen_before)
+    # Backward-compatible per-call API gives the same reference log-probs and also restores.
+    assert torch.allclose(ref.logprobs(model, prompt, completion), in_ctx)
+    for n, p in model.named_parameters():
+        assert torch.equal(p, trained[n])
+    assert not torch.allclose(lt.completion_logprobs(model, prompt, completion), in_ctx)
+
+
+def test_reference_weights_use_restores_on_error():
+    from posttrain.tiny import build_tiny_lm
+
+    model, _ = build_tiny_lm(seed=0)
+    ref = lt.ReferenceWeights(model)
+    _perturb(model)
+    trained = {n: p.detach().clone() for n, p in model.named_parameters()}
+    with pytest.raises(RuntimeError):
+        with ref.use(model):
+            raise RuntimeError("boom")
+    for n, p in model.named_parameters():
+        assert torch.equal(p, trained[n])
+
+
+def test_phase_profiler_traces_one_step_with_trace_steps_0_0(tmp_path):
+    prof = lt.PhaseProfiler(tmp_path, "grpo", trace_steps=(0, 0))
+    prof.start()
+    assert prof.prof is not None
+    prof.end(1)
+    assert prof.prof is None and (tmp_path / "profile" / "grpo" / "trace.json").is_file()
+    prof.start()
+    assert prof.prof is None
+    prof.end(1)
+    prof.close()
+
+
+def test_entry_point_traces_a_single_grpo_step():
+    assert 'PhaseProfiler(out, "grpo", trace_steps=(0, 0))' in SCRIPT.read_text()
 
 
 @needs_labdojo

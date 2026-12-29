@@ -111,7 +111,8 @@ def run_seed(args, seed: int, tasks: list[str], splits: dict, device: str, dtype
     sft["profile"] = sft_prof.close()
     evals["heldout_after_sft"], _ = lt.evaluate(model, tokenizer, eval_pairs, **eval_kw)
 
-    grpo_prof = lt.PhaseProfiler(out, "grpo")
+    # Trace one GRPO step only: each step holds many multi-turn rollouts, so the trace gets large.
+    grpo_prof = lt.PhaseProfiler(out, "grpo", trace_steps=(0, 0))
     grpo = lt.train_grpo_stage(model, tokenizer, train_pairs, steps=args.grpo_steps, group_size=args.group_size,
                                prompts_per_step=args.prompts_per_step, lr=args.grpo_lr, kl_beta=args.kl_beta,
                                temperature=args.temperature, top_p=args.top_p, seed=seed, prof=grpo_prof, **eval_kw)

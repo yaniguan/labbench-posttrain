@@ -20,6 +20,7 @@ it is copied here. Importing this module does not import LabDojo.
 """
 from __future__ import annotations
 
+import contextlib
 import copy
 import json
 import math
@@ -206,6 +207,18 @@ def strip_thinking(text: str) -> str:
     return t
 
 
+def dtype_kwargs(torch_dtype: torch.dtype, transformers_version: str | None = None) -> dict[str, torch.dtype]:
+    """`from_pretrained` dtype keyword: `dtype=` on transformers >= 4.56, `torch_dtype=` before that."""
+    from packaging.version import Version
+
+    if transformers_version is None:
+        import transformers
+
+        transformers_version = transformers.__version__
+    key = "dtype" if Version(transformers_version) >= Version("4.56") else "torch_dtype"
+    return {key: torch_dtype}
+
+
 def load_policy(model_name: str | None, *, tiny: bool, lora: bool, lora_r: int, lora_alpha: int,
                 device: str, dtype: str, seed: int, tiny_positions: int = 8192):
     from transformers import AutoModelForCausalLM, AutoTokenizer
@@ -221,7 +234,7 @@ def load_policy(model_name: str | None, *, tiny: bool, lora: bool, lora_r: int, 
             raise ValueError("--model is required unless --tiny is set")
         tokenizer = AutoTokenizer.from_pretrained(model_name)
         torch_dtype = {"float32": torch.float32, "bfloat16": torch.bfloat16, "float16": torch.float16}[dtype]
-        model = AutoModelForCausalLM.from_pretrained(model_name, dtype=torch_dtype)
+        model = AutoModelForCausalLM.from_pretrained(model_name, **dtype_kwargs(torch_dtype))
         name = model_name
     if tokenizer.pad_token_id is None:
         tokenizer.pad_token = tokenizer.eos_token
@@ -280,8 +293,9 @@ def generate_turn(model, tokenizer, prompt_ids: list[int], *, max_new_tokens: in
     ids = torch.tensor([prompt_ids], dtype=torch.long, device=device)
     was_training = model.training
     model.eval()
+    # use_cache explicitly: gradient checkpointing turns the KV cache off in the model config.
     kwargs: dict[str, Any] = {"max_new_tokens": max_new_tokens, "pad_token_id": tokenizer.pad_token_id,
-                              "eos_token_id": _stop_ids(model, tokenizer) or None}
+                              "eos_token_id": _stop_ids(model, tokenizer) or None, "use_cache": True}
     if sample:
         kwargs.update(do_sample=True, temperature=temperature, top_p=top_p)
     else:
@@ -422,17 +436,25 @@ class ReferenceWeights:
     def __init__(self, model) -> None:
         self.ref = {n: p.detach().clone() for n, p in model.named_parameters() if p.requires_grad}
 
+    @contextlib.contextmanager
+    def use(self, model):
+        """Swap the reference weights in once, and restore the current weights on exit."""
+        params = dict(model.named_parameters())
+        with torch.no_grad():
+            current = {n: params[n].detach().clone() for n in self.ref}
+            for n, v in self.ref.items():
+                params[n].copy_(v)
+        try:
+            yield model
+        finally:
+            with torch.no_grad():
+                for n, v in current.items():
+                    params[n].copy_(v)
+
     @torch.no_grad()
     def logprobs(self, model, prompt_ids, completion_ids) -> torch.Tensor:
-        current = {n: p.detach().clone() for n, p in model.named_parameters() if p.requires_grad}
-        params = dict(model.named_parameters())
-        for n, v in self.ref.items():
-            params[n].copy_(v)
-        try:
+        with self.use(model):
             return completion_logprobs(model, prompt_ids, completion_ids)
-        finally:
-            for n, v in current.items():
-                params[n].copy_(v)
 
 
 # ---------------------------------------------------------------- SFT
@@ -547,11 +569,12 @@ def train_grpo_stage(model, tokenizer, pairs: list[tuple[str, int]], *, steps: i
         # Reference log-probs first: swapping weights in place would invalidate a live autograd graph.
         ref_lp: dict[tuple[int, int, int], torch.Tensor] = {}
         if ref is not None:
-            for gi, (rolls, _) in enumerate(groups):
-                for ri, r in enumerate(rolls):
-                    for ti, t in enumerate(r.turns):
-                        if t.completion_ids:
-                            ref_lp[(gi, ri, ti)] = ref.logprobs(model, t.prompt_ids, t.completion_ids)
+            with ref.use(model), torch.no_grad():
+                for gi, (rolls, _) in enumerate(groups):
+                    for ri, r in enumerate(rolls):
+                        for ti, t in enumerate(r.turns):
+                            if t.completion_ids:
+                                ref_lp[(gi, ri, ti)] = completion_logprobs(model, t.prompt_ids, t.completion_ids)
         model.train()
         for gi, (rolls, adv) in enumerate(groups):
             for ri, (r, a) in enumerate(zip(rolls, adv)):
