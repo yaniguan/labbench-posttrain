@@ -115,6 +115,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.lora and not peft_available():
         ap.error("--lora needs peft, which is not installed; run full fine-tuning or pip install peft")
 
+    import os
+
+    os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
     import torch
 
     from posttrain.sft import train_sft
