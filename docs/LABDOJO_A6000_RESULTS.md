@@ -25,7 +25,7 @@ Per task, strict pass out of 2 episodes, seeds 0/1/2:
 
 Before SFT the base model had 38 parse failures per seed (reader 30, colorimeter 8) and averaged 8.6 turns. After SFT there are no parse failures and no replay rejections. The tamper check rejected 20 of 20 altered records at every stage.
 
-GRPO did not change the held-out strict pass of any task in any seed. In seeds 1 and 2 the generated token and turn counts changed after GRPO, so the trajectories were not identical, but the outcomes per task were the same. The driver discards the per-episode rollouts returned by `evaluate` (`scripts/train_labdojo_gpu.py`, `evals[...] = lt.evaluate(...)` keeps only the summary), so it cannot be checked episode by episode for tasks that scored 1/2.
+GRPO did not change the held-out strict pass of any task in any seed. In seeds 1 and 2 the generated token and turn counts changed after GRPO, so the trajectories were not identical, but the outcomes per task were the same. The driver discards the per-episode rollouts returned by `evaluate` (`scripts/train_labdojo_gpu.py` keeps only the summary: `evals[...], _ = lt.evaluate(...)` before and after SFT, and after GRPO the rollouts are assigned to `after` and then deleted), so it cannot be checked episode by episode for tasks that scored 1/2.
 
 ## GRPO training signal
 
@@ -48,11 +48,31 @@ Most GRPO groups had the same reward for all four rollouts, so they gave no poli
 | wall time, seed 0 | 93.8 s | 2226.9 s of 2566.0 s for the seed |
 
 - GRPO generation ran at 12.7-12.8 generated tokens/s (from `profile/grpo/steps.jsonl`, warmup step excluded). Turns are generated one sequence at a time.
-- nvidia-smi at 1 Hz: mean utilization 26.9-27.9%, median 17%, 14-15% of samples at or above 50%. Peak memory used 26,200 MiB of 49,140 MiB. Torch peak allocated 19.27 GB, reserved 27.10 GB.
+- nvidia-smi at 1 Hz: mean utilization 26.9-27.9%, median 17%, 14-15% of samples at or above 50%. Peak memory used 26,200 MiB of 46,068 MiB. Torch peak allocated 19.27 GB, reserved 27.10 GB.
 - In the seed 0 GRPO torch trace (8-token slice), `cudaLaunchKernel` is 17.1% of self CPU time, which fits decode being limited by kernel launches rather than compute.
 - Wall time per seed was 2566 s, 2656 s and 2610 s.
 
-Nsight Systems timelines for this run are not included yet and will be added separately.
+### Nsight Systems
+
+Separate short reruns were profiled with Nsight Systems 2026.6.1 (`--trace=cuda,nvtx,osrt`): 3 SFT steps and 1 GRPO step. They are not part of the measured run. The traced GRPO step took 110.5 s, about 2.5 times the measured mean of 44.88 s, so the busy shares below are lower than in the untraced run.
+
+| | SFT (3 steps) | GRPO (1 step) |
+|---|---|---|
+| NVTX range | 7.656 s | 110.475 s |
+| GPU busy (kernels, memcpy, memset) | 0.433 s (5.7% of the range) | 3.399 s (3.1% of the range) |
+| kernels launched | 17,732 | 423,404 |
+| mean kernel duration | 24.4 us | 8.0 us |
+| `cudaLaunchKernel` CPU time | 0.665 s (72.5% of CUDA API time) | 7.27 s (85.9% of CUDA API time) |
+
+In the GRPO capture, the CPU time in `cudaLaunchKernel` (7.27 s) is about twice the total GPU kernel time (3.378 s). The kernels are many small GEMM and elementwise launches, and the GPU is idle between them. Decode kernels start at 0.63 s and the first backward kernel appears at 87.8 s, which matches the measured split of about 78% generation and 20% logprob forward/backward. Memory copies are negligible (GRPO device-to-device copies take 13.6 ms in total). Both captures point to CPU kernel-launch overhead during single-sequence decode as the limit, which agrees with the torch profiler (self CPU 658.5 ms against self CUDA 104.8 ms in the seed 0 GRPO slice).
+
+In the full-range panels below, the GPU lane looks solid because memset markers are overdrawn at that zoom; memset takes only 6.6 ms in GRPO and 0.4 ms in SFT. The detail panels, about 100 ms wide, show sparse kernel ticks separated by idle gaps.
+
+![A3 LabDojo SFT Nsight Systems timeline](img/a3_sft_timeline.png)
+
+![A3 LabDojo GRPO Nsight Systems timeline](img/a3_grpo_timeline.png)
+
+The reports, `.nsys-rep` files and timeline images are stored with the run outputs. The LoRA adapter weights (`adapter_model.safetensors`, 69,782,384 bytes per seed) are not in the saved results.
 
 ## Follow-ups
 
