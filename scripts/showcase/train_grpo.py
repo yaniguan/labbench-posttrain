@@ -109,7 +109,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--batched-group", action="store_true", help="legacy engine only: sample a group in one generate call")
     ap.add_argument("--engine", default="auto", choices=CLI_ENGINES,
                     help="rollout engine: auto (vllm if importable with CUDA, else batched HF), vllm, hf, legacy (posttrain.rl_common)")
-    ap.add_argument("--vllm-gpu-mem", type=float, default=0.35, help="vLLM gpu_memory_utilization when sharing the GPU with training")
+    ap.add_argument("--vllm-gpu-mem", type=float, default=0.18, help="vLLM gpu_memory_utilization when sharing the GPU with training")
     ap.add_argument("--rollout-batch-tokens", type=int, default=262144, help="hf engine: max rows * (prompt + new tokens) per generate call")
     ap.add_argument("--rollout-max-context", type=int, default=32768,
                     help="prompt + completion token cap during rollouts (posttrain.rl_common.ROLLOUT_MAX_CONTEXT; the model limit still applies)")

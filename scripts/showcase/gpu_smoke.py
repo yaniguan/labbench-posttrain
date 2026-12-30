@@ -225,6 +225,9 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     cfg = yaml.safe_load((ROOT / args.config).read_text())
     smoke = Smoke(cfg, args)
+    if not args.dry_run and smoke.work.exists():
+        import shutil as _shutil
+        _shutil.rmtree(smoke.work)
     smoke.logs.mkdir(parents=True, exist_ok=True)
     want = expected_engine(smoke.engine)
     t0 = time.time()

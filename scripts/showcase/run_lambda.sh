@@ -180,6 +180,7 @@ install_nsys() {  # best effort: an existing install, the configured apt reposit
   done
   sudo apt-get update -q >/dev/null 2>&1 || true
   sudo apt-get install -y -q nsight-systems-cli >/dev/null 2>&1 && return 0
+  sudo apt-get install -y -q cuda-nsight-systems-13-0 >/dev/null 2>&1 && return 0
   local rel arch
   rel="ubuntu$(. /etc/os-release && echo "${VERSION_ID//./}")"; arch=$(dpkg --print-architecture)
   curl -fsSL -o /tmp/cuda-keyring.deb "https://developer.download.nvidia.com/compute/cuda/repos/$rel/x86_64/cuda-keyring_1.1-1_all.deb" &&
