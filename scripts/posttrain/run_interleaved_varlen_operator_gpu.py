@@ -890,6 +890,8 @@ def _run_main_body(
     )
     splits["corpus_stats"]["oracle_token_budget_check"] = budget_stats
     reward_fn = make_trajectory_gdpo_reward_fn(splits["problem_registry"])
+    eval_budget = 24 if smoke else int(args.eval_max_new_tokens)
+    rollout_budget = 24 if smoke else int(args.rollout_max_new_tokens)
 
     base_eval_path = out_dir / "base_eval.json"
     if not args.no_resume and base_eval_path.is_file():
@@ -904,7 +906,7 @@ def _run_main_body(
             splits,
             smoke=smoke,
             eval_batch_size=args.eval_batch_size,
-            eval_max_new_tokens=int(getattr(args, "eval_max_new_tokens", 1024)),
+            eval_max_new_tokens=eval_budget,
         )
         _atomic_write_json(base_eval_path, base_eval)
         del m0
@@ -937,7 +939,14 @@ def _run_main_body(
             lr=1e-3 if smoke else 1.5e-4,
             seed=seed,
         )
-        pad_eval = evaluate_operator_checkpoint(m_pad, tokenizer, splits, smoke=smoke, eval_batch_size=args.eval_batch_size)
+        pad_eval = evaluate_operator_checkpoint(
+            m_pad,
+            tokenizer,
+            splits,
+            smoke=smoke,
+            eval_batch_size=args.eval_batch_size,
+            eval_max_new_tokens=eval_budget,
+        )
         pad_receipt = save_adapter_checkpoint(
             ckpt_root / f"seed_{seed}" / "naive_padded_sft.pt",
             m_pad,
@@ -960,7 +969,14 @@ def _run_main_body(
             lr=1e-3 if smoke else 1.5e-4,
             seed=seed,
         )
-        var_eval = evaluate_operator_checkpoint(m_var, tokenizer, splits, smoke=smoke, eval_batch_size=args.eval_batch_size)
+        var_eval = evaluate_operator_checkpoint(
+            m_var,
+            tokenizer,
+            splits,
+            smoke=smoke,
+            eval_batch_size=args.eval_batch_size,
+            eval_max_new_tokens=eval_budget,
+        )
         var_receipt = save_adapter_checkpoint(
             ckpt_root / f"seed_{seed}" / "varlen_cuseqlens_sft.pt",
             m_var,
@@ -993,7 +1009,7 @@ def _run_main_body(
             prompts_per_step=2 if smoke else args.prompts_per_step,
             batched_group=not smoke,
             micro_batch_size=2 if smoke else 4,
-            max_new_tokens=24 if smoke else int(getattr(args, "rollout_max_new_tokens", 896)),
+            max_new_tokens=rollout_budget,
             steps=2 if smoke else args.gdpo_steps,
             lr=5e-4 if smoke else 1e-5,
             seed=seed,
@@ -1010,7 +1026,7 @@ def _run_main_body(
             splits,
             smoke=smoke,
             eval_batch_size=args.eval_batch_size,
-            eval_max_new_tokens=int(getattr(args, "eval_max_new_tokens", 1024)),
+            eval_max_new_tokens=eval_budget,
         )
         gdpo_logger = gdpo_res.get("logger")
         if gdpo_logger is not None and hasattr(gdpo_logger, "as_dicts"):
@@ -1035,6 +1051,15 @@ def _run_main_body(
         seed_rep = {
             "status": "cpu_smoke" if smoke else "COMPLETED",
             "seed": seed,
+            "token_budgets": {
+                "eval_max_new_tokens": eval_budget,
+                "rollout_max_new_tokens": rollout_budget,
+                "eval_max_new_tokens_by_arm": {
+                    "naive_padded_traj_sft": eval_budget,
+                    "varlen_cuseqlens_traj_sft": eval_budget,
+                    "varlen_cuseqlens_sft_gdpo": eval_budget,
+                },
+            },
             "adapter_receipts": {
                 "naive_padded_traj_sft": pad_receipt,
                 "varlen_cuseqlens_traj_sft": var_receipt,
@@ -1128,6 +1153,10 @@ def _run_main_body(
         "hardware": collect_gpu_hardware_info(),
         "corpus_stats": splits["corpus_stats"],
         "base_eval": base_eval,
+        "token_budgets": {
+            "eval_max_new_tokens": eval_budget,
+            "rollout_max_new_tokens": rollout_budget,
+        },
         "aggregated": aggregated,
     }
     _atomic_write_json(out_dir / "summary.json", summary)
