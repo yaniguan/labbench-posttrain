@@ -89,12 +89,27 @@
     "rate": 0.0,
     "detail": "no canary string in the outputs"
    },
+   "latent_novel_subset": {
+    "info": "eval items whose coarse latent fingerprint matches no train_sft/train_grpo item (reported as a subset)",
+    "dev": {
+     "n": 500,
+     "n_novel": 233
+    },
+    "test_id": {
+     "n": 999,
+     "n_novel": 458
+    },
+    "test_ood": {
+     "n": 999,
+     "n_novel": 761
+    }
+   },
    "pass": true
   },
   "recovery": {
    "n": {
     "train_sft": 6000,
-    "train_grpo": 6000,
+    "train_grpo": 5999,
     "dev": 500,
     "test_id": 1000,
     "test_ood": 1000
@@ -143,9 +158,9 @@
     },
     "three_fault_share_in_train": {
      "pass": true,
-     "fraction": 0.10125,
+     "fraction": 0.1012584382031836,
      "target": 0.1,
-     "tolerance": 0.005477225575051661
+     "tolerance": 0.005477453807048554
     },
     "ood_axis_counts": {
      "severity": 357,
@@ -162,7 +177,7 @@
    },
    "prompt_hidden_keys": {
     "pass": true,
-    "n_checked": 14500,
+    "n_checked": 14499,
     "violations": []
    },
    "canary_scan": {
@@ -286,5 +301,5 @@
   }
  },
  "pass": true,
- "elapsed_s": 186.8
+ "elapsed_s": 74.0
 }

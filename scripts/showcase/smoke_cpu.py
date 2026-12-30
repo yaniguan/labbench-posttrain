@@ -10,7 +10,11 @@ Steps (each a real CLI call):
    steps run with --reward format (a random tiny model scores zero on every true-reward
    group, so step 4 alone never reaches the optimizer);
 6. check that every per-step JSONL row carries the required telemetry fields;
-7. GRPO prompt filter, eval of the GRPO checkpoint, export, and the demo in reference mode.
+7. GRPO prompt filter, eval of the GRPO checkpoint, export, and the demo in reference mode;
+8. the same true-reward GRPO run with the previous rollout path (``--engine legacy``) to compare
+   rollout seconds with the batched engine (``--engine hf``, the CPU default);
+9. the closed-loop demo (reference mode and tiny models), live metrics, the profile summary, and
+   dry runs of the staged pilot and full run.
 
 Writes results/showcase/smoke_cpu.json. Exit code 1 if any step fails.
 
@@ -101,9 +105,10 @@ def main(argv: list[str] | None = None) -> int:
                                "--arms", "oracle", "heuristic_regex", "heuristic_threshold", "teacher_search", "naive_grid", "repeat_incumbent"])
     ok &= do("sft", [SCRIPTS / "train_sft.py", "--tiny", "--data", data, "--out", work / "sft", "--steps", "4", "--batch-size", "4",
                      "--max-length", "4096", "--lr", "1e-3", "--profile"])
-    ok &= do("grpo_true_reward", [SCRIPTS / "train_grpo.py", "--tiny", "--sft", work / "sft" / "hf", "--data", data, "--out", work / "grpo",
-                                  "--steps", "2", "--prompts-per-step", "2", "--group-size", "4", "--max-new-tokens", "32",
-                                  "--micro-batch-size", "4"])
+    grpo_common = ["--tiny", "--sft", work / "sft" / "hf", "--data", data, "--steps", "2", "--prompts-per-step", "2", "--group-size", "4",
+                   "--max-new-tokens", "32", "--micro-batch-size", "4"]
+    ok &= do("grpo_true_reward", [SCRIPTS / "train_grpo.py", *grpo_common, "--out", work / "grpo", "--engine", "hf"])
+    ok &= do("grpo_legacy_engine", [SCRIPTS / "train_grpo.py", *grpo_common, "--out", work / "grpo_legacy", "--engine", "legacy"])
     sys.path[:0] = [str(ROOT), str(ROOT / "src")]
     format_fit_data(data, work / "data_format")
     ok &= do("sft_format_fit", [SCRIPTS / "train_sft.py", "--tiny", "--data", work / "data_format", "--skills", "protocol",
@@ -133,6 +138,13 @@ def main(argv: list[str] | None = None) -> int:
     checks["grpo_true_reward_scored"] = {"pass": bool(true_rows) and all((r.get("extra") or {}).get("n_scored", 0) > 0 for r in true_rows),
                                          "reward_mean": [r["reward_mean"] for r in true_rows]}
     checks["sft_profile_trace"] = {"pass": (work / "sft" / "profile" / "trace.json").exists()}
+    legacy_rows = step_rows(work / "grpo_legacy" / "steps.jsonl") if (work / "grpo_legacy" / "steps.jsonl").exists() else []
+    eng = json.loads((work / "grpo" / "summary.json").read_text()).get("engine_status", {}) if (work / "grpo" / "summary.json").exists() else {}
+    checks["grpo_engine"] = {
+        "pass": eng.get("active") == "hf" and not eng.get("fallbacks") and bool(legacy_rows),
+        "engine_status": eng,
+        "rollout_s_hf": [r["rollout_s"] for r in true_rows], "rollout_s_legacy": [r["rollout_s"] for r in legacy_rows],
+    }
 
     ok &= do("filter_grpo_prompts", [SCRIPTS / "filter_grpo_prompts.py", "--model", work / "grpo" / "hf", "--data", data, "--n", "2",
                                      "--group-size", "2", "--max-new-tokens", "16", "--out", work / "grpo_filter"])
@@ -145,6 +157,17 @@ def main(argv: list[str] | None = None) -> int:
     ok &= do("demo_reference", [SCRIPTS / "demo.py", "--data", data, "--reference", "--indices", "0", "--splits", "test_ood"])
     ok &= do("demo_models", [SCRIPTS / "demo.py", "--data", data, "--base-model", work / "sft" / "hf", "--trained-model", work / "export",
                              "--indices", "0", "--splits", "test_id", "--skills", "protocol"])
+    ok &= do("demo_closed_loop_reference", [SCRIPTS / "demo_closed_loop.py", "--data", data, "--n-scenarios", "2",
+                                            "--out", work / "closed_loop_ref"])
+    ok &= do("demo_closed_loop_models", [SCRIPTS / "demo_closed_loop.py", "--data", data, "--n-scenarios", "1", "--policies", "teacher",
+                                         "--base-model", work / "sft" / "hf", "--trained-model", work / "export", "--out", work / "closed_loop_models"])
+    ok &= do("live_metrics", [SCRIPTS / "live_metrics.py", "--stages", work / "stages", "--runs", work, "--out", work / "metrics_live.json",
+                              "--gpu-csv", work / "none.csv"])
+    ok &= do("profile_summary", [SCRIPTS / "profile_summary.py", "--out", work / "profile", "--runs", work])
+    ok &= do("pilot_dry_run", [SCRIPTS / "pilot.py", "--stage", "all", "--dry-run"])
+    ok &= do("full_run_dry_run", [SCRIPTS / "full_run.py", "--stage", "full_grpo_s0", "--dry-run"])
+    cl = work / "closed_loop_models" / "closed_loop.json"
+    checks["closed_loop_models"] = {"pass": cl.exists() and {"base", "trained", "teacher"} <= set(json.loads(cl.read_text())["by_policy"])}
     for name, c in checks.items():
         print(f"{'ok  ' if c['pass'] else 'FAIL'} check {name}", flush=True)
     passed = bool(ok) and all(c["pass"] for c in checks.values())

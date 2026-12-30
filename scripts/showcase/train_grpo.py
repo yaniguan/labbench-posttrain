@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Any
 
 from labpt.showcase.datasets import SKILLS
+from labpt.showcase.gen_engine import CLI_ENGINES, engine_status
 from labpt.showcase.telemetry import ZeroVarianceMonitor
 from labpt.showcase.training import GRPOTelemetry, RewardRecorder, ZeroVarianceAbort, load_grpo_prompts, make_reward_fn, save_hf
 
@@ -51,6 +52,24 @@ def load_policy(args: argparse.Namespace) -> tuple[Any, Any]:
     cuda = torch.cuda.is_available()
     dtype = torch.bfloat16 if (cuda and args.dtype == "auto") else (torch.float32 if args.dtype == "auto" else getattr(torch, args.dtype))
     model = AutoModelForCausalLM.from_pretrained(args.sft, torch_dtype=dtype)
+    model.to("cuda" if cuda else "cpu")
+    return model, tok
+
+
+def load_adapter_policy(args: argparse.Namespace) -> tuple[Any, Any]:
+    """Base model plus a trainable copy of ``--init-adapter``; the KL reference clones this (= the SFT policy)."""
+    import torch
+    from peft import PeftModel
+    from transformers import AutoModelForCausalLM, AutoTokenizer
+
+    cfg = json.loads((Path(args.init_adapter) / "adapter_config.json").read_text())
+    tok = AutoTokenizer.from_pretrained(args.sft or args.init_adapter)
+    if tok.pad_token_id is None:
+        tok.pad_token = tok.eos_token
+    cuda = torch.cuda.is_available()
+    dtype = torch.bfloat16 if (cuda and args.dtype == "auto") else (torch.float32 if args.dtype == "auto" else getattr(torch, args.dtype))
+    base = AutoModelForCausalLM.from_pretrained(cfg["base_model_name_or_path"], torch_dtype=dtype)
+    model = PeftModel.from_pretrained(base, args.init_adapter, is_trainable=True)
     model.to("cuda" if cuda else "cpu")
     return model, tok
 
@@ -87,9 +106,18 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--no-dynamic-sampling", action="store_true")
     ap.add_argument("--resample-rounds", type=int, default=3)
     ap.add_argument("--micro-batch-size", type=int, default=4)
-    ap.add_argument("--batched-group", action="store_true", help="sample a group in one generate call (GPU)")
+    ap.add_argument("--batched-group", action="store_true", help="legacy engine only: sample a group in one generate call")
+    ap.add_argument("--engine", default="auto", choices=CLI_ENGINES,
+                    help="rollout engine: auto (vllm if importable with CUDA, else batched HF), vllm, hf, legacy (posttrain.rl_common)")
+    ap.add_argument("--vllm-gpu-mem", type=float, default=0.35, help="vLLM gpu_memory_utilization when sharing the GPU with training")
+    ap.add_argument("--rollout-batch-tokens", type=int, default=262144, help="hf engine: max rows * (prompt + new tokens) per generate call")
     ap.add_argument("--rollout-max-context", type=int, default=32768,
                     help="prompt + completion token cap during rollouts (posttrain.rl_common.ROLLOUT_MAX_CONTEXT; the model limit still applies)")
+    ap.add_argument("--lora", action="store_true", help="train LoRA adapters on top of the SFT checkpoint (requires peft)")
+    ap.add_argument("--init-adapter", help="with --lora: continue training this LoRA adapter (the SFT adapter) on its base model; "
+                    "--sft stays the merged SFT checkpoint used by vLLM and for the tokenizer")
+    ap.add_argument("--lora-r", type=int, default=None)
+    ap.add_argument("--lora-alpha", type=int, default=None)
     ap.add_argument("--zero-var-threshold", type=float, default=0.30)
     ap.add_argument("--zero-var-patience", type=int, default=20)
     ap.add_argument("--seed", type=int, default=0)
@@ -98,6 +126,11 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     if not args.tiny and not args.sft:
         ap.error("--sft is required unless --tiny")
+    if args.lora:
+        from labpt.showcase.training import peft_available
+
+        if not peft_available():
+            ap.error("--lora needs peft, which is not installed; pip install peft or drop --lora")
 
     import torch
 
@@ -109,13 +142,27 @@ def main(argv: list[str] | None = None) -> int:
     torch.manual_seed(args.seed)
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    model, tok = load_policy(args)
+    if args.lora and args.init_adapter:
+        model, tok = load_adapter_policy(args)
+    else:
+        model, tok = load_policy(args)
+        if args.lora:
+            from posttrain.batching import maybe_lora
+
+            # Zero-initialized LoRA B: the policy starts exactly at the SFT checkpoint, which the KL reference clones.
+            model = maybe_lora(model, True, r=args.lora_r, lora_alpha=args.lora_alpha)
     max_new = args.max_new_tokens
     if max_new is None:
         bpath = Path("results/showcase/token_budgets.json")
         budgets = json.loads(bpath.read_text()) if bpath.exists() else {}
         vals = [int(b["budget"]) for s in args.skills for b in budgets.get(s, {}).values()]
         max_new = max(vals) if vals else 1024
+    engine = None
+    if args.engine != "legacy":
+        from labpt.showcase.gen_engine import install_rollout_engine
+
+        engine = install_rollout_engine(args.engine, model_path=args.sft, gpu_memory_utilization=args.vllm_gpu_mem,
+                                        max_batch_tokens=args.rollout_batch_tokens)
     prompts = load_grpo_prompts(args.data, args.skills, tok, args.split, args.n_per_skill, _keep_ids(args.keep_ids), args.seed)
     if not prompts:
         raise SystemExit("no GRPO prompts selected")
@@ -129,8 +176,9 @@ def main(argv: list[str] | None = None) -> int:
         profiler.__enter__()
     meta = {"stage": "grpo", "sft": args.sft or "tiny", "reward": args.reward, "skills": args.skills, "n_prompts": len(prompts),
             "steps": args.steps, "prompts_per_step": args.prompts_per_step, "group_size": args.group_size,
-            "max_new_tokens": max_new, "rollout_max_context": args.rollout_max_context, "temperature": args.temperature, "lr": args.lr, "kl_coef": args.kl_coef,
-            "dynamic_sampling": not args.no_dynamic_sampling, "seed": args.seed, "device": str(next(model.parameters()).device)}
+            "max_new_tokens": max_new, "rollout_max_context": args.rollout_max_context, "temperature": args.temperature, "lr": args.lr, "kl_coef": args.kl_coef, "lora": args.lora, "init_adapter": args.init_adapter,
+            "dynamic_sampling": not args.no_dynamic_sampling, "seed": args.seed, "device": str(next(model.parameters()).device),
+            "engine": engine.engine if engine is not None else "legacy"}
     monitor = ZeroVarianceMonitor(args.zero_var_threshold, args.zero_var_patience)
     logger = GRPOTelemetry(out / "steps.jsonl", recorder, group_size=args.group_size, max_new_tokens=max_new,
                            monitor=monitor, profiler=profiler, run_meta=meta)
@@ -154,11 +202,12 @@ def main(argv: list[str] | None = None) -> int:
         if profiler is not None:
             profiler.__exit__(None, None, None)
         logger.out.close()
-    hf_dir = save_hf(res["model"] if res else model, tok, out / "hf")
+    hf_dir = save_hf(res["model"] if res else model, tok, out / "hf", adapter_dir=out / "adapter" if args.lora else None)
     recs = logger.out.records
     summary = {**meta, "status": status, "steps_logged": len(recs), "wall_s": round(time.time() - t0, 1), "hf_dir": str(hf_dir),
                "reward_mean_first": recs[0]["reward_mean"] if recs else None, "reward_mean_last": recs[-1]["reward_mean"] if recs else None,
-               "reference_unchanged": res.get("reference_unchanged") if res else None}
+               "reference_unchanged": res.get("reference_unchanged") if res else None,
+               "engine_status": dict(engine_status, fallbacks=list(engine_status["fallbacks"]))}
     (out / "summary.json").write_text(json.dumps(summary, indent=1))
     print(f"grpo {status}: {len(recs)} steps in {summary['wall_s']}s; hf -> {hf_dir}", flush=True)
     return 0 if status == "completed" else 3

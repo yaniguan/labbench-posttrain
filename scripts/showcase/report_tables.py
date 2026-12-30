@@ -1,4 +1,4 @@
-"""Print markdown tables from the showcase result files (manifest, leakage, controls, baselines, gate, smoke).
+"""Print markdown tables from the showcase result files (manifest, leakage, controls, baselines, novel-latent subset, gate, smoke).
 
     PYTHONPATH=.:src python scripts/showcase/report_tables.py > results/showcase/tables.md
 """
@@ -70,6 +70,20 @@ def baseline_table(b: dict) -> list[str]:
     return out
 
 
+def latent_novel_table(b: dict) -> list[str]:
+    """Overall vs novel-latent subset (eval items whose coarse latent fingerprint is in no train item)."""
+    out = ["| Skill | Arm | Split | n all / novel | mean all / novel | strict all / novel |", "|---|---|---|---|---|---|"]
+    for skill, splits in b.items():
+        for split in ("dev", "test_id", "test_ood"):
+            for arm, s in splits.get(split, {}).items():
+                n = s.get("latent_novel")
+                if not n or not n.get("n_items"):
+                    continue
+                out.append(f"| {skill} | {arm} | {split} | {s['n_items']} / {n['n_items']} | {s['mean_reward']:.3f} / "
+                           f"{n['mean_reward']:.3f} | {s['strict']:.3f} / {n['strict']:.3f} |")
+    return out if len(out) > 2 else []
+
+
 def gate_table(g: dict) -> list[str]:
     crit = ["oracle_mean", "heuristic_strict_id", "heuristic_strict_ood", "base_fewshot_strict", "oracle_gap", "grpo_filter_kept"]
     out = ["| Skill | " + " | ".join(crit) + " | status |", "|---|" + "---|" * (len(crit) + 1)]
@@ -104,6 +118,7 @@ def main(argv: list[str] | None = None) -> int:
         ("Leakage", _load(r / "leakage.json"), leakage_table),
         ("Controls (dev)", _load(r / "controls.json"), controls_table),
         ("CPU baselines", _load(r / "baselines_summary.json"), baseline_table),
+        ("Protocol: all items vs novel-latent subset", _load(r / "baselines_summary.json"), latent_novel_table),
         ("Headroom gate", _load(r / "headroom_gate.json"), gate_table),
         ("CPU smoke", _load(r / "smoke_cpu.json"), smoke_table),
     ]

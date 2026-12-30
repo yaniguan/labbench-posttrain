@@ -60,7 +60,17 @@ SCHEMAS: Mapping[str, str] = {
         '{"op": "replace_tip", "pipette"}, {"op": "refill_reservoir", "well", "vol"}, {"op": "topup", "well", "vol"}, '
         '{"op": "dilute_and_reread", "well", "factor", "wavelength_nm"?}, {"op": "recalibrate", "pipette", "factor"}, '
         '{"op": "discard_well", "well"}, {"op": "skip_tips", "pipette", "n"?|"positions"?}, and '
-        '{"op": "set_temp", "celsius"}.'
+        '{"op": "set_temp", "celsius"}.\n'
+        "Input format: well_targets groups wells that share one target; well lists such as \"6:A10-C10,E10\" and "
+        "tip-rack missing lists (A1-H4 = columns 1-4) are column-major ranges on that labware; a protocol read "
+        "action with a wells list reads each well in order. The trace has one row per executed step: an op letter, "
+        "then P (pick_up_tip) step pip pos tip dT; A (aspirate) step pip src vol tip pk pl lld dl dT; D (dispense) "
+        "step pip dst vol tip grav dT; X (drop_tip) step pip dT; R (read_abs at abs_wavelength_nm) step well abs dT; "
+        "H (read_ph) step well pH dT; S (level survey at survey_step) well lld dl; J {json} for other ops. "
+        "pip L/R = left/right; tip 1/0 = tip detected; vol = requested uL (= on an aspirate: sum of the following "
+        "dispenses); pk/pl = peak/plateau aspiration pressure, Pa; lld = liquid level, mm; dl = lld minus expected "
+        "level, 0.01 mm; grav = dispensed mass, mg; dT = plate temperature minus temp_setpoint_c, 0.01 C; "
+        "- = not measured; clock_end_s = run time at the failure point."
     ),
     "design": (
         "Task: choose the next batch of experiments.\n"
@@ -89,9 +99,39 @@ def public_input(item: Mapping[str, Any]) -> dict[str, Any]:
     return {k: v for k, v in src.items() if k not in drop}
 
 
+TASK_PREFIX = "Task input:\n"
+
+
+def task_view(item: Mapping[str, Any]) -> Any:
+    """The object the task turn shows: ``public_input``, or its compact view for recovery."""
+    inp = public_input(item)
+    if item_skill(item) == "recovery":
+        from .skill2_recovery.compact import compact_input
+
+        return compact_input(inp)
+    return inp
+
+
 def render_task(item: Mapping[str, Any]) -> str:
-    """User-turn text for one item: the compact JSON task input."""
-    return "Task input:\n" + json.dumps(public_input(item), separators=(",", ":"), ensure_ascii=True)
+    """User-turn text for one item: compact JSON (recovery: JSON header plus a tabular trace)."""
+    view = task_view(item)
+    if item_skill(item) == "recovery":
+        from .skill2_recovery.compact import render_compact
+
+        return TASK_PREFIX + render_compact(view)
+    return TASK_PREFIX + json.dumps(view, separators=(",", ":"), ensure_ascii=True)
+
+
+def parse_task_text(skill: str, text: str) -> Any:
+    """Inverse of ``render_task``: the task view shown in a user turn."""
+    if not text.startswith(TASK_PREFIX):
+        raise ValueError("user turn does not start with the task-input prefix")
+    body = text[len(TASK_PREFIX):]
+    if skill == "recovery":
+        from .skill2_recovery.compact import parse_compact
+
+        return parse_compact(body)
+    return json.loads(body)
 
 
 def reference_output(item: Mapping[str, Any]) -> Any:
@@ -131,7 +171,36 @@ def _stable_key(item: Mapping[str, Any]) -> str:
 _TOKEN_RE = re.compile(r"[A-Za-z_][A-Za-z_0-9]*")
 
 
-def _features(item: Mapping[str, Any]) -> set[str]:
+_FEATURE_CACHE: dict[tuple[str, str], frozenset[str]] = {}
+_POOL_HASH_CACHE: dict[tuple[str, str], str] = {}
+
+
+def _pool_prompt_hash(item: Mapping[str, Any]) -> str:
+    """``prompt_hash`` of a few-shot candidate, cached by (id, split): the pool is re-scanned for every query."""
+    ident = item.get("id")
+    if ident is None:
+        return prompt_hash(item)
+    key = (str(ident), str(item.get("split")))
+    if key not in _POOL_HASH_CACHE:
+        if len(_POOL_HASH_CACHE) > 50_000:
+            _POOL_HASH_CACHE.clear()
+        _POOL_HASH_CACHE[key] = prompt_hash(item)
+    return _POOL_HASH_CACHE[key]
+
+
+def _features(item: Mapping[str, Any]) -> frozenset[str]:
+    ident = item.get("id")
+    if ident is None:
+        return _compute_features(item)
+    key = (str(ident), str(item.get("split")))
+    if key not in _FEATURE_CACHE:
+        if len(_FEATURE_CACHE) > 50_000:
+            _FEATURE_CACHE.clear()
+        _FEATURE_CACHE[key] = _compute_features(item)
+    return _FEATURE_CACHE[key]
+
+
+def _compute_features(item: Mapping[str, Any]) -> frozenset[str]:
     inp = public_input(item)
     feats = {t.lower() for t in _TOKEN_RE.findall(json.dumps(inp))}
     if item_skill(item) == "design":
@@ -139,7 +208,7 @@ def _features(item: Mapping[str, Any]) -> set[str]:
         feats |= {f"landscape={inp.get('landscape')}", f"n_factors={len(factors)}"}
         feats |= {f"factor={f.get('name')}" for f in factors}
         feats.add(f"batch={inp.get('budget', {}).get('batch_size')}")
-    return feats
+    return frozenset(feats)
 
 
 def select_few_shot(
@@ -171,7 +240,7 @@ def select_few_shot(
         for c in train_sft_items
         if item_skill(c) == skill
         and (item.get("id") is None or c.get("id") != item.get("id"))
-        and prompt_hash(c) != own_hash
+        and _pool_prompt_hash(c) != own_hash
     ]
     if mode == "fixed":
         ranked = sorted(pool, key=_stable_key)

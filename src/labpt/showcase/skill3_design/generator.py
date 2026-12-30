@@ -33,7 +33,7 @@ from .landscapes import (
     make_landscape,
 )
 from .teacher import public_item, solve_teacher
-from .verifier import info_gain, normalized_regret
+from .verifier import info_gain, normalized_regret, random_batch_reference
 
 SPLITS = ("sft", "grpo", "dev", "test_id", "test_ood")
 SPLIT_ALIASES = {"train_sft": "sft", "train_grpo": "grpo"}
@@ -396,6 +396,7 @@ def _try_build(seed: int, split: str, attempt: int) -> dict[str, Any] | None:
         "grid_r_regret": grid_r,
         "attempt": attempt,
     }
+    item["hidden"].update(random_batch_reference(land, item))
     item["oracle_output"] = {
         "analysis": {
             "est_params": {k: _round_sig(float(v)) for k, v in theta.items()},

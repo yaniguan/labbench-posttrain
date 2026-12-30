@@ -87,7 +87,7 @@
   "design": {
    "oracle_mean": {
     "status": "pass",
-    "value": 0.9999977501760912,
+    "value": 0.9999977048647356,
     "rule": ">= 0.99"
    },
    "heuristic_strict_id": {
@@ -112,10 +112,10 @@
    },
    "oracle_gap": {
     "status": "pass",
-    "value": 0.4300235474841072,
+    "value": 0.6227526326735426,
     "rule": ">= 0.25",
     "best_arm": "gp_ei",
-    "best_mean": 0.569974202691984,
+    "best_mean": 0.377245072191193,
     "note": "base LLM arms not yet included"
    },
    "grpo_filter_kept": {

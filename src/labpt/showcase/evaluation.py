@@ -12,6 +12,7 @@ import json
 import math
 import time
 from collections.abc import Callable, Mapping, Sequence
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -116,6 +117,25 @@ def summarize(records: Sequence[Mapping[str, Any]], n_boot: int = 2000, seed: in
         "latency_s_p95": float(np.percentile(lat, 95)) if lat else None,
         "components": {k: float(np.mean(v)) for k, v in sorted(comps.items())},
     }
+
+
+# Skills whose eval summaries also report the subset of items with a latent fingerprint unseen in train.
+LATENT_SUBSET_SKILLS = ("protocol",)
+
+
+def summarize_with_subsets(records: Sequence[Mapping[str, Any]], skill: str, split: str, data_dir: str | Path = "data/showcase") -> dict[str, Any]:
+    """``summarize`` plus, for ``LATENT_SUBSET_SKILLS``, ``latent_novel``: the same metrics on items whose
+    coarse latent fingerprint matches no train_sft/train_grpo item."""
+    out = summarize(records)
+    if skill in LATENT_SUBSET_SKILLS:
+        from .datasets import latent_novel_ids
+
+        novel = latent_novel_ids(data_dir, skill, split)
+        if novel is not None:
+            sub = [r for r in records if r.get("id") in novel]
+            out["latent_novel"] = summarize(sub)
+            out["latent_novel"]["frac_of_items"] = out["latent_novel"]["n_items"] / max(1, out["n_items"])
+    return out
 
 
 def paired_bootstrap(
@@ -339,5 +359,6 @@ __all__ = [
     "run_python_arm",
     "score_output",
     "summarize",
+    "summarize_with_subsets",
     "token_budget",
 ]

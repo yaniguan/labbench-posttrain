@@ -5,8 +5,9 @@
 #
 # The training scripts label rollout / score / fwd_bwd / opt (GRPO) and fwd (SFT, with --nvtx) with NVTX
 # ranges, so the swimlane timeline in the Nsight Systems GUI shows each phase per step.
-# Without nsys, the command still runs with the torch profiler (--profile) and the script prints how to
-# install Nsight Systems.
+# The torch profiler and nsys both use CUPTI, so the nsys capture runs without --profile; take torch
+# profiler traces in a separate short run. Without nsys, the command runs with the torch profiler
+# (--profile added) and the script prints how to install Nsight Systems.
 set -euo pipefail
 
 if [[ $# -lt 3 || "$2" != "--" ]]; then
@@ -17,10 +18,8 @@ OUT="$1"; shift 2
 mkdir -p "$OUT"
 export PYTHONPATH="${PYTHONPATH:-.:src}"
 
-CMD=("$@")
-has_profile=0
-for a in "${CMD[@]}"; do [[ "$a" == "--profile" ]] && has_profile=1; done
-if [[ $has_profile -eq 0 ]]; then CMD+=("--profile"); fi
+CMD=()
+for a in "$@"; do [[ "$a" == "--profile" ]] || CMD+=("$a"); done
 
 if command -v nsys >/dev/null 2>&1; then
   echo "nsys: $(nsys --version)"
@@ -43,6 +42,6 @@ Install on Ubuntu with the CUDA repository configured:
   sudo apt-get update && sudo apt-get install -y nsight-systems-cli
 or download the CLI from https://developer.nvidia.com/nsight-systems and add its bin/ to PATH.
 MSG
-  "${CMD[@]}"
+  "${CMD[@]}" --profile
   echo "torch profiler trace: see <run out_dir>/profile/trace.json (chrome://tracing or Perfetto)"
 fi

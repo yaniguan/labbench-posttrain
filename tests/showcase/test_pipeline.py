@@ -21,6 +21,8 @@ from labpt.showcase.datasets import (
     split_path,
     write_jsonl,
 )
+from labpt.showcase.prompts import parse_task_text
+from labpt.showcase.skill2_recovery.compact import render_compact
 from labpt.showcase.training import sft_batch_indices
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -121,9 +123,9 @@ def test_leakage_checker_catches_hidden_keys_in_prompt(tiny_data, tmp_path):
     bad = json.loads(json.dumps(dev[0]))
     bad["input"]["hidden"] = {"faults": bad["hidden"]["faults"]}
     msgs = bad["messages"]
-    task = json.loads(msgs[-1]["content"][len("Task input:\n"):])
+    task = parse_task_text("recovery", msgs[-1]["content"])
     task["faults"] = bad["hidden"]["faults"]
-    msgs[-1]["content"] = "Task input:\n" + json.dumps(task, separators=(",", ":"))
+    msgs[-1]["content"] = "Task input:\n" + render_compact(task)
     write_jsonl(split_path(tmp_path, "recovery", "dev"), [bad] + dev[1:])
     res = leak.check_skill(tmp_path, "recovery", None)
     assert not res["prompt_hidden_keys"]["pass"]

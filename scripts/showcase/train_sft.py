@@ -86,6 +86,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--gradient-checkpointing", action="store_true")
     ap.add_argument("--lora", action="store_true", help="LoRA adapters (requires peft)")
     ap.add_argument("--lora-r", type=int, default=None)
+    ap.add_argument("--lora-alpha", type=int, default=None)
     ap.add_argument("--profile", action="store_true", help="torch profiler trace of a few steps (labpt.profiling)")
     ap.add_argument("--nvtx", action="store_true", help="NVTX labels for Nsight Systems (CUDA only)")
     args = ap.parse_args(argv)
@@ -112,7 +113,7 @@ def main(argv: list[str] | None = None) -> int:
         profiler.__enter__()
     meta = {"stage": "sft", "model": args.model or "tiny", "skills": args.skills, "n_examples": len(examples),
             "steps": args.steps, "batch_size": args.batch_size, "micro_batch_size": args.micro_batch_size,
-            "lr": args.lr, "max_length": args.max_length, "lora": args.lora, "seed": args.seed,
+            "lr": args.lr, "max_length": args.max_length, "lora": args.lora, "lora_r": args.lora_r, "lora_alpha": args.lora_alpha, "seed": args.seed,
             "device": str(next(model.parameters()).device)}
     logger = SFTTelemetry(out / "steps.jsonl", examples, tok, batch_size=args.batch_size, seed=args.seed,
                           max_length=args.max_length, lr=args.lr, profiler=profiler, run_meta=meta)
@@ -121,14 +122,14 @@ def main(argv: list[str] | None = None) -> int:
         with nvtx_context(model, args.nvtx):
             res = train_sft(
                 examples, steps=args.steps, batch_size=args.batch_size, micro_batch_size=args.micro_batch_size,
-                lr=args.lr, use_lora=args.lora, lora_r=args.lora_r, seed=args.seed, max_length=args.max_length,
+                lr=args.lr, use_lora=args.lora, lora_r=args.lora_r, lora_alpha=args.lora_alpha, seed=args.seed, max_length=args.max_length,
                 model=model, tokenizer=tok, checkpoint_path=str(out / "trainer.pt"), logger=logger,
             )
     finally:
         if profiler is not None:
             profiler.__exit__(None, None, None)
         logger.out.close()
-    hf_dir = save_hf(res["model"], tok, out / "hf")
+    hf_dir = save_hf(res["model"], tok, out / "hf", adapter_dir=out / "adapter" if args.lora else None)
     summary = {**meta, "final_loss": res["final_loss"], "first_loss": res["losses"][0], "wall_s": round(time.time() - t0, 1),
                "trainable_params": res["trainable"], "n_parameters": res["n_parameters"], "hf_dir": str(hf_dir)}
     (out / "summary.json").write_text(json.dumps(summary, indent=1))

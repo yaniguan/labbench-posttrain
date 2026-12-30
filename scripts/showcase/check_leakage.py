@@ -33,7 +33,17 @@ from typing import Any
 
 import numpy as np
 
-from labpt.showcase.datasets import LEAKAGE_KEYS, SKILLS, SPLITS, leakage_key, load_split, prompt_violations, split_path
+from labpt.showcase.datasets import (
+    LEAKAGE_KEYS,
+    SKILLS,
+    SPLITS,
+    compute_latent_novel,
+    leakage_key,
+    load_split,
+    prompt_violations,
+    split_path,
+)
+from labpt.showcase.evaluation import LATENT_SUBSET_SKILLS
 from labpt.showcase.prompts import select_few_shot
 
 TRAIN_SPLITS = ("train_sft", "train_grpo")
@@ -204,6 +214,12 @@ def check_skill(data_dir: Path, skill: str, limit: int | None) -> dict[str, Any]
     texts = ["\n".join(m["content"] for m in r["messages"]) for rs in rows.values() for r in rs]
     canary = canary_in_texts(texts)
     res["canary_scan"] = {"pass": not canary["triggered"], "rate": canary["value"], "detail": canary["detail"]}
+    if skill in LATENT_SUBSET_SKILLS and not missing and limit is None:
+        novel = compute_latent_novel(data_dir, skill)
+        res["latent_novel_subset"] = {
+            "info": "eval items whose coarse latent fingerprint matches no train_sft/train_grpo item (reported as a subset)",
+            **{s: {"n": v["n"], "n_novel": v["n_novel"]} for s, v in novel["splits"].items()},
+        }
     gated = ["prompt_hash_disjoint", "scenario_signature_disjoint", "ood_axes", "few_shot_train_sft_only", "prompt_hidden_keys", "canary_scan"]
     res["pass"] = not missing and all(res[k]["pass"] for k in gated)
     return res

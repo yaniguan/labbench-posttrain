@@ -29,7 +29,8 @@ from typing import Any
 
 from labpt.showcase.arms import cpu_arms, run_cpu_arm_item, run_llm_arm, skill_token_budget, write_records
 from labpt.showcase.datasets import EVAL_SPLITS, SKILLS, load_split
-from labpt.showcase.evaluation import HFGenerator, load_model, summarize
+from labpt.showcase.evaluation import HFGenerator, load_model, summarize_with_subsets
+from labpt.showcase.gen_engine import CLI_ENGINES, FastGenerator, engine_status, load_for_engine
 
 RESULTS = Path("results/showcase")
 
@@ -61,7 +62,7 @@ def run_cpu(args: argparse.Namespace) -> None:
                     t0 = time.time()
                     recs = pool.map(run_cpu_arm_item, [(skill, arm, r) for r in rows], chunksize=2)
                     write_records(args.out / "baselines" / skill / split / f"{arm}.jsonl", recs)
-                    s = summarize(recs)
+                    s = summarize_with_subsets(recs, skill, split, args.data)
                     s.update({"kind": arms[arm][0], "arm_type": "cpu", "wall_s": round(time.time() - t0, 1)})
                     merge_summary(args.out / "baselines_summary.json", skill, split, arm, s)
                     print(f"{skill}/{split}/{arm} ({arms[arm][0]}): {_fmt(s)} ({s['wall_s']}s)", flush=True)
@@ -84,7 +85,7 @@ def _budgets(args: argparse.Namespace, tokenizer: Any) -> dict[str, dict[str, An
 
 
 def run_llm(args: argparse.Namespace) -> None:
-    model, tok = load_model(args.model, device=args.device, dtype=args.dtype)
+    model, tok = load_for_engine(args.model, args.engine, device=args.device, dtype=args.dtype)
     budgets = _budgets(args, tok)
     tag = args.tag or Path(args.model.rstrip("/")).name
     for skill in args.skills:
@@ -100,11 +101,13 @@ def run_llm(args: argparse.Namespace) -> None:
                     model, tok, rows, arm, max_new,
                     few_shot=args.few_shot, few_shot_mode=args.few_shot_mode, train_pool=pool,
                     temperature=temp, num_samples=k, seed=args.seed, batch_size=args.batch_size,
+                    engine=args.engine, model_path=args.model, max_context=args.max_context,
                 )
                 write_records(args.out / "baselines" / skill / split / f"{arm}.jsonl", recs)
-                s = summarize(recs)
+                s = summarize_with_subsets(recs, skill, split, args.data)
                 s.update({"kind": "base_llm", "arm_type": "llm", "model": args.model, "few_shot": args.few_shot,
-                          "temperature": temp, "k": k, "max_new_tokens": max_new, "wall_s": round(time.time() - t0, 1)})
+                          "temperature": temp, "k": k, "max_new_tokens": max_new, "wall_s": round(time.time() - t0, 1),
+                          "engine": dict(engine_status, fallbacks=list(engine_status["fallbacks"]))})
                 merge_summary(args.out / "baselines_summary.json", skill, split, arm, s)
                 print(f"{skill}/{split}/{arm}: {_fmt(s)} ({s['wall_s']}s)", flush=True)
 
@@ -115,10 +118,15 @@ def run_latency(args: argparse.Namespace) -> None:
 
     from labpt.showcase.arms import build_prompts
 
-    model, tok = load_model(args.model, device=args.device, dtype=args.dtype)
+    if args.engine == "legacy":
+        model, tok = load_model(args.model, device=args.device, dtype=args.dtype)
+        gen: Any = HFGenerator(model, tok)
+    else:
+        model, tok = load_for_engine(args.model, args.engine, device=args.device, dtype=args.dtype)
+        gen = FastGenerator(model, tok, engine=args.engine, model_path=args.model, max_context=args.max_context)
     budgets = _budgets(args, tok)
-    gen = HFGenerator(model, tok)
-    report: dict[str, Any] = {"model": args.model, "device": str(next(model.parameters()).device), "torch": torch.__version__, "skills": {}}
+    device = str(next(model.parameters()).device) if model is not None else "cuda (vllm)"
+    report: dict[str, Any] = {"model": args.model, "device": device, "torch": torch.__version__, "engine": args.engine, "skills": {}}
     for skill in args.skills:
         rows = load_split(args.data, skill, args.splits[0], args.n)
         prompts = build_prompts(tok, rows)
@@ -129,7 +137,7 @@ def run_latency(args: argparse.Namespace) -> None:
         n_tok = sum(o[0]["n_tokens"] for o in outs)
         prompt_tok = sum(len(tok.encode(p, add_special_tokens=False)) for p in prompts)
         report["skills"][skill] = {
-            "n_items": len(rows), "batch_size": args.batch_size, "max_new_tokens": max_new,
+            "n_items": len(rows), "batch_size": args.batch_size, "max_new_tokens": max_new, "engine": dict(engine_status, fallbacks=list(engine_status["fallbacks"])),
             "wall_s": round(dt, 3), "s_per_item": round(dt / max(1, len(rows)), 4),
             "generated_tokens": n_tok, "decode_tokens_per_s": round(n_tok / dt, 2) if dt > 0 else None,
             "prompt_tokens_mean": round(prompt_tok / max(1, len(rows)), 1),
@@ -157,6 +165,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--temperature", type=float, default=0.7)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--batch-size", type=int, default=4)
+    ap.add_argument("--engine", default="auto", choices=CLI_ENGINES,
+                    help="generation engine: auto (vllm if importable with CUDA, else batched HF), vllm, hf, legacy (previous HFGenerator)")
+    ap.add_argument("--max-context", type=int, default=None, help="prompt + completion token cap (default: model limit)")
     ap.add_argument("--device", default=None)
     ap.add_argument("--dtype", default="auto")
     ap.add_argument("--budget-rows", type=int, default=2000, help="train_sft rows used to compute the token budget")

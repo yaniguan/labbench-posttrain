@@ -22,7 +22,7 @@ import numpy as np
 
 from labpt.showcase.arms import run_llm_arm, skill_token_budget
 from labpt.showcase.datasets import SKILLS, load_split
-from labpt.showcase.evaluation import load_model
+from labpt.showcase.gen_engine import CLI_ENGINES, engine_status, load_for_engine
 
 def _load_prompt_keep():
     """``_prompt_keep`` from scripts/posttrain/pass_rate_filter.py (scripts/ is not a package)."""
@@ -42,9 +42,9 @@ KEEP_LOW, KEEP_HIGH, MIN_STD = 0.15, 0.85, 0.05
 
 
 def filter_skill(model: Any, tok: Any, rows: list[dict], group_size: int, max_new: int, temperature: float,
-                 seed: int, batch_size: int) -> tuple[list[dict], dict[str, Any]]:
+                 seed: int, batch_size: int, engine: str = "auto", model_path: str | None = None) -> tuple[list[dict], dict[str, Any]]:
     recs = run_llm_arm(model, tok, rows, "sft_filter", max_new, temperature=temperature, num_samples=group_size,
-                       seed=seed, batch_size=batch_size)
+                       seed=seed, batch_size=batch_size, engine=engine, model_path=model_path)
     by_id: dict[str, list[dict]] = {}
     for r in recs:
         by_id.setdefault(r["id"], []).append(r)
@@ -89,18 +89,20 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--batch-size", type=int, default=8)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--device", default=None)
+    ap.add_argument("--engine", default="auto", choices=CLI_ENGINES, help="generation engine (labpt.showcase.gen_engine)")
     ap.add_argument("--out", default="results/showcase/grpo_filter")
     args = ap.parse_args(argv)
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    model, tok = load_model(args.model, device=args.device)
+    model, tok = load_for_engine(args.model, args.engine, device=args.device)
     kept_all: dict[str, list[str]] = {}
     for skill in args.skills:
         t0 = time.time()
         rows = load_split(args.data, skill, args.split, args.n)
         max_new = args.max_new_tokens or int(skill_token_budget(load_split(args.data, skill, "train_sft", 2000), tok)["budget"])
-        per_prompt, stats = filter_skill(model, tok, rows, args.group_size, max_new, args.temperature, args.seed, args.batch_size)
-        stats.update({"skill": skill, "model": args.model, "max_new_tokens": max_new, "wall_s": round(time.time() - t0, 1)})
+        per_prompt, stats = filter_skill(model, tok, rows, args.group_size, max_new, args.temperature, args.seed, args.batch_size,
+                                         engine=args.engine, model_path=args.model)
+        stats.update({"skill": skill, "model": args.model, "engine": dict(engine_status), "max_new_tokens": max_new, "wall_s": round(time.time() - t0, 1)})
         kept_all[skill] = [p["id"] for p in per_prompt if p["keep"]]
         stats["kept_ids"] = kept_all[skill]
         with (out / f"{skill}_prompts.jsonl").open("w") as fh:

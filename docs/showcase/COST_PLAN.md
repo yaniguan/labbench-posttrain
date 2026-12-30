@@ -1,94 +1,104 @@
-# Showcase GPU cost plan (Lambda on-demand prices)
+# Showcase GPU cost plan
 
-Prices used: RTX 6000 (24 GB) $0.69/h, A6000 (48 GB) $1.09/h, A100 40 GB $1.99/h,
-GH200 (96 GB) $2.59/h, H100 SXM (80 GB) $4.89/h.
+**Every GPU-hour and dollar figure in this file is an estimate.** No GPU run has been made for this
+showcase. The measured inputs (first table) come from this repository on CPU. The throughput assumptions
+are stated so the pilot can replace them with measurements: the pilot writes rollout seconds, tokens/s, and
+peak memory per step to `runs/showcase/pilot/grpo/steps.jsonl`. Re-derive the full-run plan from those numbers
+before spending past the pilot.
 
-**Every GPU-hour figure below is an estimate.** No GPU run has been made for this
-showcase. The measured inputs are the CPU numbers in the first table. The throughput
-assumptions are stated so the pilot can replace them with measurements:
-`run_baselines.py --latency` gives tokens/s and s/item, and `steps.jsonl` gives
-`rollout_s`, `train_s`, and `tokens_per_s` per step. Re-derive the plan after the pilot.
+Hard constraint: **$100 total**, about one day of wall-clock time.
+
+## Recommendation: one H100 SXM 80GB ($4.89/h), Qwen3-1.7B, LoRA first
+
+| | Estimate |
+|---|---|
+| Pilot no-go (setup, data, leakage, controls, CPU baselines, base 1.7B and Qwen3-8B baselines, pilot SFT + eval, variance check, short GRPO, gates) | about 1.5 h, **about $7** (about $11 if vLLM does not install and the batched HF engine is used) |
+| Pilot go, then full run (SFT, filter, GRPO true reward, format control, evals, latency, closed-loop demo, Nsight) | about 6.5 h total, **about $32** with vLLM; about 12-14 h, **about $60-70** with the batched HF engine |
+| Budget guard in `run_lambda.sh` | stops at $90 of estimated spend (`BUDGET_USD`), leaving $10 for provisioning, download, and teardown |
+
+Why this GPU:
+
+- **80 GB removes the memory risks.** If LoRA misses the SFT gate, the pilot falls back to full fine-tuning
+  (`pilot_sft_full`). Full fine-tuning of 1.7B with AdamW (about 20-27 GB), the frozen KL reference (3.4 GB),
+  a colocated vLLM engine (`--vllm-gpu-mem 0.35`, 28 GB), and 8k-token recovery sequences (full-vocabulary
+  fp32 logits about 5 GB) do not fit on a 40 GB A100 or a 48 GB A6000 together.
+- **Decode bandwidth.** GRPO rollouts, the variance filter, and evals are decode-bound. HBM bandwidth is
+  3.35 TB/s (H100 SXM), 2.0 TB/s (H100 PCIe), 1.55 TB/s (A100 40GB), and 0.77 TB/s (A6000). Per dollar the
+  four GPUs are within about 20% of each other on this workload, but only the H100s finish within a day if
+  vLLM fails to install and generation falls back to batched HF `generate`.
+- **The H100 PCIe ($3.79/h)** has the same memory but about 60% of the SXM decode bandwidth. It is a reasonable
+  substitute (estimated total about $30 with vLLM, $65-75 without).
+
+Alternatives (same schedule, estimates):
+
+| GPU | $/h | Relative speed (decode / train, vs A100) | Total h (vLLM / HF engine) | Total $ (vLLM / HF engine) | Risk |
+|---|---|---|---|---|---|
+| A6000 48GB | 1.09 | 0.5 / 0.6 | 26 / 50 | 28 / 55 | does not finish in a day without vLLM; full fine-tune fallback does not fit with colocated vLLM |
+| A100 40GB | 1.99 | 1.0 / 1.0 | 16 / 30 | 32 / 60 | full fine-tune fallback does not fit with colocated vLLM; long without vLLM |
+| H100 PCIe 80GB | 3.79 | 1.3 / 2.0 | 8 / 17 | 30 / 65 | fine |
+| **H100 SXM 80GB** | **4.89** | **2.2 / 2.7** | **6.5 / 13** | **32 / 65** | fine |
 
 ## Measured inputs (CPU, this repository)
 
 | Quantity | protocol | recovery | design |
 |---|---|---|---|
-| Prompt tokens, p50 / p99 (approximate counter) | 983 / 1,068 | 8,870 / 18,439 | 2,378 / 3,139 (OOD p99 3,704) |
-| Reference completion tokens, p50 / p99 | 846 / 1,618 | 916 / 3,016 | 522 / 860 (OOD p99 1,162) |
-| Token budget `ceil(1.3 * p99)` (approximate counter) | about 2,100 | about 3,900 | about 1,120 |
-| Dataset build, 8 CPU workers (train_sft 6,000 rows) | 4.3 s | 28 s | 153 s |
-| Verifier cost (controls audit: 500 dev items x all controls, 6 workers) | 1.1 s | 3.2 s | 3.7 s |
-| Teacher / GP-EI latency per item (1 core) | n/a | teacher 0.06 s | teacher 0.06-0.15 s, GP-EI 1.4-3.2 s |
+| Zero-shot prompt, Qwen3 tokenizer, p50 / p99 / max (dev + test_ood, n=400) | 697 / 758 / 778 | 3,194 / 5,130 / 5,341 | 1,802 / 2,598 / 2,613 |
+| 3-shot (fixed) prompt, Qwen3 tokenizer, p50 / p99 / max | 2,924 / 2,985 / 3,005 | 10,665 / 12,601 / 12,812 | 6,430 / 7,226 / 7,241 |
+| Reference completion p99, Qwen3 tokenizer (train_sft, n=500) | 993 | 1,620 | 590 |
+| Token budget `ceil(1.3 * p99)` (Qwen3 tokenizer) | about 1,300 | about 2,100 | about 770 |
+| Recovery zero-shot prompt before compaction, approximate counter, p50 / p99 | | 9,122 / 18,449 | |
 
-The token counter is `common.budget.approx_token_count`: one token per digit or
-punctuation character, which follows Qwen-style tokenizers that split digits. Recompute
-the budgets with the real tokenizer (`run_baselines.py --model ...` writes
-`token_budgets.json`). Verifier scoring costs milliseconds per completion, so it does not
-matter for GPU cost. Generation and long recovery prompts set the cost.
+The token counts used the Qwen3-1.7B tokenizer files (tokenizer only, about 11 MB) from a local checkpoint;
+`run_baselines.py` recomputes the budgets with the model's tokenizer on the GPU machine
+(`token_budgets.json`). With the compact recovery trace (README, "Recovery prompt"), the longest SFT example is
+about 7k tokens, so `max_length` is 8,192 (it was 24,576), and 3-shot prompts fit a 16k context.
 
-## Throughput assumptions (estimates, Qwen3-1.7B, bf16, A100 40 GB baseline)
+Rollout engine on CPU, tiny LM, 16 prompts x group 8 x 24 new tokens: previous path
+(`posttrain.rl_common.generate_rollouts`, one `generate` call per prompt sample) 33.8 s, batched engine
+(`--engine hf`) 6.3 s. The ratio on a GPU will differ; the pilot measures it.
 
-- **SFT, full fine-tune, gradient checkpointing.** About 8 x 1.7e9 FLOPs per token at
-  about 40% MFU gives roughly 9k tokens/s. The mean mixed-skill example is about 4.9k
-  tokens (protocol 1.9k, recovery 10k, design 2.9k).
-- **Rollouts.** `posttrain.rl_common.generate_rollouts` runs HF `generate` one prompt at a
-  time, with the group of 8 batched by `--batched-group`. For a 1.7B model this is latency
-  bound: about 45 decode steps/s. A group decodes until its longest member stops, about
-  1k steps on average across skills, so **one 8-sample group takes about 22 s**. This
-  number drives most of the cost.
-- **Eval generation.** `HFGenerator`, batch 16-32 (16 for recovery to fit the KV cache):
-  about 34 s per batch, about 3 h for 7.5k greedy items.
-- **Relative speed vs the A100.** H100 and GH200 2.5x, A6000 0.6x.
-- **Memory.** Full fine-tuning with AdamW needs about 20 GB for weights, gradients, and
-  optimizer state. Recovery sequences reach about 23k tokens with the completion, and the
-  full-vocabulary logits of one such sequence take about 14 GB in fp32. Recovery SFT/GRPO
-  at micro-batch 1 therefore needs an 80 GB-class GPU (H100/GH200) or chunked-logit loss.
-  On 40-48 GB GPUs, run protocol + design at full length and recovery with
-  `--max-length 12288` (truncated traces, which must be reported), or LoRA once peft is
-  installed. The RTX 6000 (24 GB) is too small for full fine-tuning of a 1.7B model. Use
-  it only for evals.
-- **Recovery few-shot.** Three demonstrations push recovery prompts to about 36k tokens.
-  `HFGenerator` left-truncates to the context window, which cuts demonstrations. Use
-  retrieval-1 for recovery or report the truncation (`prompt_truncated` per item).
+## Throughput assumptions (estimates, Qwen3-1.7B, bf16, H100 SXM)
 
-## Per-stage estimates (A100 40 GB hours)
+- **Generation with vLLM:** about 6k generated tokens/s for 1.7B at large batch with 2-5k-token prompts and
+  prefix caching; about 2k tokens/s for Qwen3-8B. Batched HF `generate` (`--engine hf`): about 1.5k tokens/s
+  for 1.7B. Mean generated length about 900 tokens across skills (greedy, trained); base models often run to
+  the budget, so baselines assume about 1,500.
+- **Training:** LoRA r=64 with gradient checkpointing, about 20k tokens/s; full fine-tuning about 15k tokens/s.
+  Mean SFT example about 3.2k tokens (protocol 1.7k, recovery 4.8k, design 2.4k).
+- **GRPO step (8 prompts x 8 samples):** rollouts about 12 s (vLLM, including the weight sync), scoring under
+  1 s (the verifiers take milliseconds), policy plus reference forward/backward about 10 s.
 
-| Stage | Work | A100 h (est.) |
+## Per-stage estimates (H100 SXM hours; `EST_H` in run_lambda.sh)
+
+| Stage | Work | h (est.) |
 |---|---|---|
-| Base 1.7B baselines: dev n=200/skill, 0- and 3-shot, greedy + k=4 | 6k generations | 4 |
-| Pilot (configs/showcase/pilot.yaml) | SFT 400 x 16 (31M tokens) 1.0 h; filter 900 groups 5.5 h; GRPO 60 steps x 8 groups + train 3.9 h | 10.4 |
-| Full SFT: 1,500 steps x 16 examples | about 118M tokens | 3.6 |
-| GRPO filter: 1,000 prompts/skill x 8 samples | 3,000 groups | 18.3 |
-| GRPO, 1 seed: 150 steps x 8 prompts x 8 samples (true reward) | rollout about 3 min/step + train about 1 min/step | 10 |
-| GRPO format-reward control arm, 1 seed, same length | same | 10 |
-| Eval of one checkpoint: dev/test_id/test_ood greedy (7.5k items) | batch 16-32 | 3 |
-| Larger baselines: Qwen3-8B and Qwen2.5-7B-Instruct, dev n=200/skill, 0- and 3-shot greedy | 2 models x 2 settings x 600 items | 8 |
-| Nsight profiling: 6 GRPO steps + 10 SFT steps under nsys, plus export | short runs and about 20% tracing overhead | 1 |
+| setup | venv, vLLM, peft, nsys check | 0.25 |
+| data / leakage / controls / cpu_baselines | CPU-bound; skipped if uploaded data matches `manifest.json` | 0.28 |
+| base_baselines | Qwen3-1.7B, dev n=100/skill: 0-shot greedy, 3-shot greedy + k=4 | 0.30 |
+| large_baselines | Qwen3-8B, dev n=50/skill, 0- and 3-shot greedy | 0.30 |
+| large_baselines_optional | Qwen2.5-7B-Instruct, same (budget guarded) | 0.25 |
+| pilot_sft / pilot_sft_eval | LoRA, 120 steps x 16 (about 6M tokens); greedy dev n=100/skill | 0.23 |
+| pilot_sft_full | only if LoRA misses the SFT gate on some skill | (0.25) |
+| pilot_variance / pilot_grpo | 32 prompts/skill x 8 samples; 8 GRPO steps x 6 x 8 | 0.28 |
+| **Pilot total (no-go point)** | | **about 1.5 h, about $7** |
+| full_sft | LoRA, 1,200 steps x 16 (about 61M tokens) | 1.0 |
+| full_sft_eval | dev + test_id + test_ood, all items, greedy (7.5k generations) | 0.4 |
+| full_filter | 400 train_grpo prompts/skill x 8 samples | 0.5 |
+| full_grpo_s0 | 200 steps x 8 prompts x 8 samples, true reward | 1.6 |
+| full_grpo_format | format-only reward control, 100 steps (budget guarded) | 0.8 |
+| full_grpo_s1 | second seed (budget guarded; skipped first) | (1.6) |
+| full_grpo_eval | evals of the GRPO runs plus paired comparisons | 0.8 |
+| export / latency / closed_loop / profile / report | adapter export, tokens/s, closed-loop demo, Nsight + torch profiler on 6 SFT and 4 GRPO steps | 0.6 |
+| **Full total after go** | | **about 5 h, about $25** |
 
-The spec asks for 2,000 filter candidates per skill and 300 GRPO steps x 16 prompts.
-With HF-generate rollouts, that schedule costs about 37 h (filter) and about 40 h per
-seed (GRPO) on an A100, which these budgets cannot cover. The plans use 1,000 candidates
-per skill and 150 x 8 GRPO steps. A 33% keep rate gives about 1,000 kept prompts, close
-to the 1,200 prompt draws of a 150 x 8 run. A faster rollout engine (vLLM, not integrated
-here) would be needed for the full schedule.
+With the batched HF engine instead of vLLM, the generation-heavy stages (baselines, evals, filter, rollouts)
+take about 3-4x longer: total about 13 h, about $65. The budget guard skips the optional stages first.
 
-## Plans
+## What the pilot must measure before the full run
 
-| Plan | GPU | Contents (GPU h, est.) | GPU h | Cost (est.) |
-|---|---|---|---|---|
-| **$100** | A6000 48 GB ($1.09/h) | base baselines 6; pilot 17; full SFT with recovery at 12k context 6; filter 500/skill 15; GRPO 1 seed x 150 steps 17; format control 75 steps 8; eval 3 checkpoints 15. No 8B baselines; torch profiler instead of nsys. | 84 | $92 |
-| **$250** | A100 40 GB ($1.99/h) | base baselines 4; pilot 10.5; full SFT (recovery at 12k) 3.6; filter 1,000/skill 18.3; GRPO 2 seeds 20; format control 10; eval 4 checkpoints 12; Qwen3-8B baselines 4; nsys 1; 15% contingency 12.5 | 96 | $191 |
-| **$500** | H100 SXM 80 GB ($4.89/h) for training, A100 for evals | H100: pilot 4.2, full SFT at full 24k context 1.5, filter 1,000/skill 7.3, GRPO 3 seeds x 150 steps 12, format control 4, nsys 0.5 (29.5 h, $144). A100: base baselines 4, eval 5 checkpoints 15, 8B and 7B baselines 8, contingency 15 (42 h, $84). | 71.5 | $228; the remaining about $270 covers 300 x 16 GRPO seeds (about 16 H100 h, about $78, each) |
-
-GH200 ($2.59/h, 96 GB) is the best value for the long recovery contexts if it is
-available. With the same 2.5x speed assumption, the $500 H100 block costs about $76 on a
-GH200. The GH200 is an ARM host, so check that the torch and transformers wheels install
-before committing to it.
-
-## What the pilot must measure before spending the rest
-
-1. Real token budgets with the Qwen tokenizer (`token_budgets.json`).
-2. Rollout seconds per GRPO step and generated tokens/s (`steps.jsonl`). If rollouts take
-   more than 70% of the step time, prefer fewer steps over a larger group.
-3. Peak memory for recovery SFT at the chosen `--max-length` (`gpu_mem_peak_gb`).
-4. The go/no-go gates in `pilot.py`. A no-go stops spending after about $10-20.
+1. Generated tokens/s and rollout seconds per GRPO step (`steps.jsonl`: `rollout_s`, `tokens_per_s`) and which
+   engine ran (`summary.json`: `engine_status`). If rollouts take more than 70% of the step time, prefer
+   fewer steps over a larger group.
+2. Peak memory for LoRA SFT at `max_length` 8,192 (`gpu_mem_peak_gb`).
+3. Real token budgets (`token_budgets.json`).
+4. The per-skill gates (`results/showcase/pilot/gates.json`). A no-go stops the job at about $7-11.

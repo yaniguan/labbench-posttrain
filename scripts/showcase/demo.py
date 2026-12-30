@@ -20,7 +20,8 @@ from typing import Any
 
 from labpt.showcase.arms import run_llm_arm, skill_token_budget
 from labpt.showcase.datasets import SKILLS, load_split
-from labpt.showcase.evaluation import load_model, score_output
+from labpt.showcase.evaluation import score_output
+from labpt.showcase.gen_engine import CLI_ENGINES, load_for_engine
 
 DEFAULT_INDICES = (0, 1)
 
@@ -61,10 +62,10 @@ def show(label: str, row: dict[str, Any], output: Any) -> None:
     print(f"  [{label}] simulated outcome: {outcome(res)}")
 
 
-def generate(model_path: str, skill: str, rows: list[dict], data: str) -> list[str]:
-    model, tok = load_model(model_path)
+def generate(model_path: str, skill: str, rows: list[dict], data: str, engine: str = "auto") -> list[str]:
+    model, tok = load_for_engine(model_path, engine)
     max_new = int(skill_token_budget(load_split(data, skill, "train_sft", 2000), tok)["budget"])
-    recs = run_llm_arm(model, tok, rows, "demo", max_new)
+    recs = run_llm_arm(model, tok, rows, "demo", max_new, engine=engine, model_path=model_path)
     return [r["output"] for r in recs]
 
 
@@ -77,6 +78,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--base-model")
     ap.add_argument("--trained-model")
     ap.add_argument("--reference", action="store_true", help="show the verified target output")
+    ap.add_argument("--engine", default="auto", choices=CLI_ENGINES)
     args = ap.parse_args(argv)
     if not (args.base_model or args.trained_model or args.reference):
         ap.error("give --base-model / --trained-model and/or --reference")
@@ -84,8 +86,8 @@ def main(argv: list[str] | None = None) -> int:
         for split in args.splits:
             all_rows = load_split(args.data, skill, split, max(args.indices) + 1)
             rows = [all_rows[i] for i in args.indices if i < len(all_rows)]
-            base = generate(args.base_model, skill, rows, args.data) if args.base_model else None
-            trained = generate(args.trained_model, skill, rows, args.data) if args.trained_model else None
+            base = generate(args.base_model, skill, rows, args.data, args.engine) if args.base_model else None
+            trained = generate(args.trained_model, skill, rows, args.data, args.engine) if args.trained_model else None
             for j, row in enumerate(rows):
                 print(f"\n=== {skill} / {split} / {row['id']}")
                 print(f"  task: {task_summary(row)[:600]}")

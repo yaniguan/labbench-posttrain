@@ -22,19 +22,32 @@ from pathlib import Path
 from typing import Any
 
 from labpt.showcase.arms import cpu_arms, run_cpu_arm_item, run_llm_arm, skill_token_budget, write_records
-from labpt.showcase.datasets import EVAL_SPLITS, SKILLS, load_split, read_jsonl
-from labpt.showcase.evaluation import load_model, mcnemar, paired_bootstrap, summarize
+from labpt.showcase.datasets import EVAL_SPLITS, SKILLS, latent_novel_ids, load_split, read_jsonl
+from labpt.showcase.evaluation import LATENT_SUBSET_SKILLS, mcnemar, paired_bootstrap, summarize, summarize_with_subsets
+from labpt.showcase.gen_engine import CLI_ENGINES, engine_status, load_for_engine
 
 
-def compare(a_path: str, b_path: str) -> dict[str, Any]:
+def compare(a_path: str, b_path: str, data_dir: str = "data/showcase") -> dict[str, Any]:
     a, b = read_jsonl(a_path), read_jsonl(b_path)
-    return {
+    res: dict[str, Any] = {
         "a": a_path, "b": b_path,
         "a_summary": summarize(a), "b_summary": summarize(b),
         "mean_reward_diff": paired_bootstrap(a, b, "total"),
         "strict_diff": paired_bootstrap(a, b, "strict_pass"),
         "strict_mcnemar": mcnemar(a, b),
     }
+    skill, split = (a[0].get("skill"), a[0].get("split")) if a else (None, None)
+    if skill in LATENT_SUBSET_SKILLS and split:
+        novel = latent_novel_ids(data_dir, skill, split)
+        an, bn = ([r for r in a if r["id"] in novel], [r for r in b if r["id"] in novel]) if novel else ([], [])
+        if {r["id"] for r in an} & {r["id"] for r in bn}:
+            res["latent_novel"] = {
+                "a_summary": summarize(an), "b_summary": summarize(bn),
+                "mean_reward_diff": paired_bootstrap(an, bn, "total"),
+                "strict_diff": paired_bootstrap(an, bn, "strict_pass"),
+                "strict_mcnemar": mcnemar(an, bn),
+            }
+    return res
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -54,18 +67,23 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--batch-size", type=int, default=8)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--device", default=None)
+    ap.add_argument("--engine", default="auto", choices=CLI_ENGINES, help="generation engine (labpt.showcase.gen_engine)")
     ap.add_argument("--workers", type=int, default=8)
     ap.add_argument("--out", default="results/showcase/eval")
     args = ap.parse_args(argv)
 
     if args.compare:
-        res = compare(*args.compare)
+        res = compare(*args.compare, data_dir=args.data)
         out = Path(args.out) / "compare" / f"{Path(args.compare[0]).parent.parent.name}_vs_{Path(args.compare[1]).parent.parent.name}_{Path(args.compare[0]).stem}.json"
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(json.dumps(res, indent=1, default=str))
         d, s, m = res["mean_reward_diff"], res["strict_diff"], res["strict_mcnemar"]
         print(f"mean reward diff {d['diff']:+.4f} CI {d['ci95']} p={d['p_two_sided']:.4g} (n={d['n_items']})")
         print(f"strict diff {s['diff']:+.4f} CI {s['ci95']} p={s['p_two_sided']:.4g}; McNemar p={m['p_exact']:.4g}")
+        if "latent_novel" in res:
+            ln = res["latent_novel"]
+            print(f"novel-latent subset: mean diff {ln['mean_reward_diff']['diff']:+.4f} strict diff {ln['strict_diff']['diff']:+.4f} "
+                  f"(n={ln['mean_reward_diff']['n_items']})")
         print(f"-> {out}")
         return 0
     if bool(args.model) == bool(args.baseline):
@@ -75,7 +93,7 @@ def main(argv: list[str] | None = None) -> int:
     summaries: dict[str, Any] = {}
     model = tok = None
     if args.model:
-        model, tok = load_model(args.model, device=args.device)
+        model, tok = load_for_engine(args.model, args.engine, device=args.device)
     for skill in args.skills:
         rows = load_split(args.data, skill, args.split, args.n)
         t0 = time.time()
@@ -90,15 +108,22 @@ def main(argv: list[str] | None = None) -> int:
             pool_rows = load_split(args.data, skill, "train_sft", 2000) if args.few_shot else []
             recs = run_llm_arm(model, tok, rows, tag, max_new, few_shot=args.few_shot, few_shot_mode=args.few_shot_mode,
                                train_pool=pool_rows, temperature=args.temperature if args.k > 1 or args.temperature > 0 else 0.0,
-                               num_samples=args.k, seed=args.seed, batch_size=args.batch_size)
+                               num_samples=args.k, seed=args.seed, batch_size=args.batch_size,
+                               engine=args.engine, model_path=args.model)
         path = Path(args.out) / tag / skill / f"{args.split}.jsonl"
         write_records(path, recs)
-        s = summarize(recs)
+        s = summarize_with_subsets(recs, skill, args.split, args.data)
         s["wall_s"] = round(time.time() - t0, 1)
+        if args.model:
+            s["engine"] = dict(engine_status, fallbacks=list(engine_status["fallbacks"]))
         summaries[skill] = s
         lo, hi = s["mean_reward_ci95"]
         print(f"{tag} {skill}/{args.split}: mean={s['mean_reward']:.3f} [{lo:.3f},{hi:.3f}] strict={s['strict']:.3f} "
               f"parse={s['parse_rate']:.3f} trunc={s['truncation_rate']:.3f} -> {path}", flush=True)
+        if "latent_novel" in s:
+            n = s["latent_novel"]
+            print(f"{tag} {skill}/{args.split} novel-latent subset (n={n['n_items']}): mean={n.get('mean_reward', 0):.3f} "
+                  f"strict={n.get('strict', 0):.3f}", flush=True)
     spath = Path(args.out) / tag / f"summary_{args.split}.json"
     spath.parent.mkdir(parents=True, exist_ok=True)
     spath.write_text(json.dumps(summaries, indent=1, default=str))

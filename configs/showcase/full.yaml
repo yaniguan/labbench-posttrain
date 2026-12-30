@@ -1,36 +1,59 @@
-# Full run after a passing pilot: one GPU, 3 GRPO seeds plus the format-reward control arm.
+# Full run after the pilot (scripts/showcase/full_run.py, run by run_lambda.sh). Only skills listed as
+# passing in results/showcase/pilot/gates.json are trained; the SFT mode (lora / full) comes from there too.
+# Optional stages are skipped by run_lambda.sh's budget guard when the estimated spend would pass the cap.
 model: Qwen/Qwen3-1.7B
-skills: [protocol, recovery, design]
 data: data/showcase
 out: runs/showcase/full
 results: results/showcase/full
-seeds: [0, 1, 2]
+pilot_gates: results/showcase/pilot/gates.json
+engine: auto
+seed: 0
 
 sft:
-  steps: 1500
+  lora_r: 64
+  lora_alpha: 128
+  lr_lora: 2.0e-4
+  lr_full: 1.0e-5
+  n_per_skill: null                         # all train_sft rows of the passing skills
+  steps: 1200                               # 19,200 examples (about one epoch of 3 x 6,000)
   batch_size: 16
-  micro_batch_size: 1
-  lr: 1.0e-5
-  max_length: 24576     # recovery prompts reach ~19k tokens (approx count, p99 18.4k) plus a ~3.9k completion
+  micro_batch_size: 2
+  max_length: 8192
   gradient_checkpointing: true
 
 grpo_filter:
-  n_per_skill: 1000    # 2000 per spec costs about 37 A100 h with HF-generate rollouts; see docs/showcase/COST_PLAN.md
+  n_per_skill: 400
   group_size: 8
   temperature: 1.0
 
 grpo:
-  steps: 150          # 300 x 16 per spec is about 40 A100 h per seed with HF-generate rollouts
+  steps: 200
   prompts_per_step: 8
   group_size: 8
-  lr: 1.0e-6
+  lr_lora: 1.0e-5
+  lr_full: 1.0e-6
   kl_coef: 0.01
   temperature: 1.0
-  micro_batch_size: 1
+  micro_batch_size: 2
   resample_rounds: 3
-  format_control_seeds: [0]
+  seeds: [0]
+  optional_seeds: [1]                       # stage full_grpo_s1, budget guarded
+
+format_control:                             # stage full_grpo_format, budget guarded: same run with the format-only reward
+  steps: 100
 
 eval:
   splits: [dev, test_id, test_ood]
-  k: 4
-  temperature: 0.7
+  n: null                                   # all items
+
+latency:
+  n: 32
+
+profile:                                    # stage profile: Nsight Systems + torch profiler on short runs
+  sft_steps: 6
+  grpo_steps: 4
+  grpo_prompts_per_step: 4
+
+closed_loop:
+  n_scenarios: 5
+  split: test_id

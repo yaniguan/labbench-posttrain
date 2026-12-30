@@ -117,9 +117,17 @@ def run_llm_arm(
     seed: int = 0,
     batch_size: int = 4,
     max_context: int | None = None,
+    engine: str = "auto",
+    model_path: str | None = None,
 ) -> list[dict[str, Any]]:
+    """Generate and score; ``engine`` is ``auto``/``vllm``/``hf`` (see ``gen_engine``) or ``legacy`` (HFGenerator)."""
     prompts = build_prompts(tokenizer, rows, few_shot, few_shot_mode, train_pool)
-    gen = HFGenerator(model, tokenizer, max_context=max_context)
+    if engine == "legacy":
+        gen = HFGenerator(model, tokenizer, max_context=max_context)
+    else:
+        from .gen_engine import FastGenerator
+
+        gen = FastGenerator(model, tokenizer, engine=engine, model_path=model_path, max_context=max_context)
     outs = gen.generate(prompts, max_new_tokens, temperature=temperature, top_p=top_p, num_samples=num_samples, seed=seed, batch_size=batch_size)
     records = []
     for row, samples in zip(rows, outs):

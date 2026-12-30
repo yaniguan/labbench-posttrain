@@ -1,16 +1,24 @@
-"""Cheap pilot with explicit go/no-go gates (configs/showcase/pilot.yaml).
+"""Pilot with per-skill go/no-go gates (configs/showcase/pilot.yaml).
 
-Stages and gates (per skill, on dev):
-1. base few-shot eval of ``model``                      -> reference strict rate
-2. small SFT, then eval of the SFT checkpoint           -> gate: strict >= base + 0.15 and parse rate >= 0.95
-3. GRPO prompt filter from the SFT checkpoint           -> gate: kept fraction >= 0.33 and zero-variance <= 0.50
-4. short GRPO (true reward), then eval                  -> gate: dev strict not below SFT, train reward mean up
-Abort rules: the first failed gate stops the pilot (``--continue-on-fail`` overrides);
-GRPO itself aborts when the zero-variance fraction exceeds 0.30 for 20 consecutive steps.
+Stages (``--stage NAME``; ``--stage all`` runs them in order; run_lambda.sh wraps each in a
+results/showcase/stages/<stage>.done / .failed marker):
 
-Writes <results>/pilot_report.json. ``--dry-run`` prints the commands without running them.
+- ``base_baselines``: base model on the first ``n_dev`` dev items, 0- and 3-shot greedy, plus k samples (3-shot);
+- ``large_baselines`` / ``large_baselines_optional``: larger models, greedy, on a smaller dev subset;
+- ``pilot_sft``: short SFT (LoRA by default) on all configured skills;
+- ``pilot_sft_eval``: zero-shot greedy eval of the pilot SFT on the same dev items; writes ``sft_gate.json``;
+- ``pilot_sft_full``: only when LoRA misses the SFT gate on some skill: the same pilot with full fine-tuning;
+  the mode with more passing skills is kept (ties keep LoRA) in ``sft_choice.json``;
+- ``pilot_variance``: GRPO variance-filter check on a small train_grpo sample for SFT-passing skills;
+- ``pilot_grpo``: a few GRPO steps on skills passing both gates (throughput and stability, not a quality gate);
+- ``pilot_gates``: writes ``gates.json`` (per-skill pass, passing skills, SFT mode, GRPO pilot status);
+  exits 3 on a no-go (no skill passes).
 
-    PYTHONPATH=.:src python scripts/showcase/pilot.py --config configs/showcase/pilot.yaml
+Gates per skill: pilot SFT strict >= best base few-shot strict + 0.15 and parse rate >= 0.95 (dev);
+at most half of the GRPO groups have zero reward variance.
+
+    PYTHONPATH=.:src python scripts/showcase/pilot.py --config configs/showcase/pilot.yaml --stage all
+    PYTHONPATH=.:src python scripts/showcase/pilot.py --stage pilot_sft --dry-run
 """
 
 from __future__ import annotations
@@ -28,125 +36,240 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 S = "scripts/showcase"
+STAGES = ("base_baselines", "large_baselines", "large_baselines_optional", "pilot_sft", "pilot_sft_eval", "pilot_sft_full",
+          "pilot_variance", "pilot_grpo", "pilot_gates")
+NO_GO_EXIT = 3
 
 
-def commands(cfg: dict[str, Any]) -> dict[str, list[str]]:
-    py = sys.executable
-    sk, data, out, res = cfg["skills"], cfg["data"], cfg["out"], cfg["results"]
-    b, sft, flt, g = cfg["base_eval"], cfg["sft"], cfg["grpo_filter"], cfg["grpo"]
-    seed = str(cfg.get("seed", 0))
-    base_tag = "base_fs" + str(b["few_shot"])
-    cmds = {
-        "base_eval": [py, f"{S}/eval.py", "--model", cfg["model"], "--tag", base_tag, "--data", data, "--skills", *sk, "--split", "dev",
-                      "--n", str(b["n_dev"]), "--few-shot", str(b["few_shot"]), "--few-shot-mode", b["few_shot_mode"],
-                      "--batch-size", str(b["batch_size"]), "--out", f"{res}/eval"],
-        "sft": [py, f"{S}/train_sft.py", "--model", cfg["model"], "--data", data, "--skills", *sk, "--out", f"{out}/sft",
-                "--n-per-skill", str(sft["n_per_skill"]), "--steps", str(sft["steps"]), "--batch-size", str(sft["batch_size"]),
-                "--micro-batch-size", str(sft["micro_batch_size"]), "--lr", str(sft["lr"]), "--max-length", str(sft["max_length"]),
-                "--seed", seed] + (["--gradient-checkpointing"] if sft.get("gradient_checkpointing") else []),
-        "sft_eval": [py, f"{S}/eval.py", "--model", f"{out}/sft/hf", "--tag", "sft", "--data", data, "--skills", *sk, "--split", "dev",
-                     "--n", str(b["n_dev"]), "--batch-size", str(b["batch_size"]), "--out", f"{res}/eval"],
-        "grpo_filter": [py, f"{S}/filter_grpo_prompts.py", "--model", f"{out}/sft/hf", "--data", data, "--skills", *sk,
-                        "--n", str(flt["n_per_skill"]), "--group-size", str(flt["group_size"]), "--temperature", str(flt["temperature"]),
-                        "--batch-size", str(flt["batch_size"]), "--out", f"{res}/grpo_filter"],
-        "grpo": [py, f"{S}/train_grpo.py", "--sft", f"{out}/sft/hf", "--data", data, "--skills", *sk, "--out", f"{out}/grpo",
-                 "--keep-ids", f"{res}/grpo_filter/kept_ids.json", "--steps", str(g["steps"]), "--prompts-per-step", str(g["prompts_per_step"]),
-                 "--group-size", str(g["group_size"]), "--lr", str(g["lr"]), "--kl-coef", str(g["kl_coef"]), "--temperature", str(g["temperature"]),
-                 "--micro-batch-size", str(g["micro_batch_size"]), "--resample-rounds", str(g["resample_rounds"]), "--batched-group", "--seed", seed],
-        "grpo_eval": [py, f"{S}/eval.py", "--model", f"{out}/grpo/hf", "--tag", "grpo", "--data", data, "--skills", *sk, "--split", "dev",
-                      "--n", str(b["n_dev"]), "--batch-size", str(b["batch_size"]), "--out", f"{res}/eval"],
-    }
-    return cmds
+def _read(path: Path) -> dict[str, Any]:
+    return json.loads(path.read_text()) if path.exists() else {}
 
 
-def _summary(res: str, tag: str) -> dict[str, Any]:
-    p = Path(res) / "eval" / tag / "summary_dev.json"
-    return json.loads(p.read_text()) if p.exists() else {}
+def _write(path: Path, obj: Any) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(obj, indent=1, default=str) + "\n")
 
 
-def gate_sft(cfg: dict[str, Any], base_tag: str) -> dict[str, Any]:
-    base, sft, g = _summary(cfg["results"], base_tag), _summary(cfg["results"], "sft"), cfg["gates"]
-    out = {}
-    for skill in cfg["skills"]:
-        b, s = base.get(skill, {}), sft.get(skill, {})
-        ok = bool(b and s) and s["strict"] >= b["strict"] + g["sft_strict_margin_over_base"] and s["parse_rate"] >= g["sft_parse_rate_min"]
-        out[skill] = {"pass": ok, "base_strict": b.get("strict"), "sft_strict": s.get("strict"), "sft_parse_rate": s.get("parse_rate")}
-    return out
+class Pilot:
+    def __init__(self, cfg: dict[str, Any], dry_run: bool = False) -> None:
+        self.cfg, self.dry = cfg, dry_run
+        self.py = sys.executable
+        self.res, self.out = Path(cfg["results"]), Path(cfg["out"])
+        self.engine = str(cfg.get("engine", "auto"))
+        self.env = dict(os.environ, PYTHONPATH=f"{ROOT}:{ROOT / 'src'}")
 
+    # ------------------------------------------------------------------ helpers
+    def run(self, cmd: list[str]) -> int:
+        print("+ " + " ".join(cmd), flush=True)
+        if self.dry:
+            return 0
+        return subprocess.run(cmd, cwd=ROOT, env=self.env).returncode
 
-def gate_filter(cfg: dict[str, Any]) -> dict[str, Any]:
-    g, out = cfg["gates"], {}
-    for skill in cfg["skills"]:
-        p = Path(cfg["results"]) / "grpo_filter" / f"{skill}.json"
-        st = json.loads(p.read_text()) if p.exists() else {}
-        ok = bool(st) and st["kept_fraction"] >= g["filter_kept_min"] and st["zero_variance_fraction"] <= g["filter_zero_variance_max"]
-        out[skill] = {"pass": ok, "kept_fraction": st.get("kept_fraction"), "zero_variance_fraction": st.get("zero_variance_fraction")}
-    return out
+    def run_all(self, cmds: list[list[str]]) -> int:
+        for c in cmds:
+            rc = self.run(c)
+            if rc:
+                return rc
+        return 0
 
+    def sft_dir(self, mode: str) -> Path:
+        return self.out / ("sft" if mode == "lora" else "sft_full")
 
-def gate_grpo(cfg: dict[str, Any]) -> dict[str, Any]:
-    sft, grpo = _summary(cfg["results"], "sft"), _summary(cfg["results"], "grpo")
-    steps_path = Path(cfg["out"]) / "grpo" / "steps.jsonl"
-    rows = [json.loads(line) for line in steps_path.read_text().splitlines()] if steps_path.exists() else []
-    rewards = [r["reward_mean"] for r in rows if r.get("type") != "run_meta" and r.get("reward_mean") is not None]
-    q = max(1, len(rewards) // 4)
-    first, last = (sum(rewards[:q]) / q, sum(rewards[-q:]) / q) if rewards else (None, None)
-    out: dict[str, Any] = {"train_reward_first_quarter": first, "train_reward_last_quarter": last,
-                           "reward_mean_up": bool(rewards) and last > first}
-    for skill in cfg["skills"]:
-        s, g = sft.get(skill, {}), grpo.get(skill, {})
-        ok = bool(s and g) and g["strict"] >= s["strict"]
-        out[skill] = {"pass": ok and out["reward_mean_up"], "sft_strict": s.get("strict"), "grpo_strict": g.get("strict"),
-                      "sft_mean": s.get("mean_reward"), "grpo_mean": g.get("mean_reward")}
-    return out
+    def choice(self) -> dict[str, Any]:
+        c = _read(self.res / "sft_choice.json")
+        mode = c.get("mode", self.cfg["sft"]["mode"])
+        return {"mode": mode, "dir": str(self.sft_dir(mode)), **c}
+
+    def base_strict(self, skill: str) -> tuple[str | None, float | None]:
+        """Best base-model few-shot greedy-or-sampled strict rate on dev from baselines_summary.json."""
+        summ = _read(Path(self.cfg["baseline_results"]) / "baselines_summary.json")
+        arms = summ.get(skill, {}).get("dev", {})
+        cands = [(a, s["strict"]) for a, s in arms.items()
+                 if s.get("model") == self.cfg["model"] and (s.get("few_shot") or 0) > 0 and s.get("n_items") == self.cfg["base_eval"]["n_dev"]]
+        return max(cands, key=lambda t: t[1]) if cands else (None, None)
+
+    def sft_gate(self, tag: str) -> dict[str, Any]:
+        g = self.cfg["gates"]
+        summ = _read(self.res / "eval" / tag / "summary_dev.json")
+        out: dict[str, Any] = {}
+        for skill in self.cfg["skills"]:
+            arm, b = self.base_strict(skill)
+            s = summ.get(skill, {})
+            ok = b is not None and bool(s) and s["strict"] >= b + g["sft_strict_margin_over_base"] and s["parse_rate"] >= g["sft_parse_rate_min"]
+            out[skill] = {"pass": bool(ok), "base_arm": arm, "base_fewshot_strict": b, "sft_strict": s.get("strict"),
+                          "sft_parse_rate": s.get("parse_rate"), "sft_mean": s.get("mean_reward"),
+                          "rule": f"strict >= base + {g['sft_strict_margin_over_base']} and parse >= {g['sft_parse_rate_min']}"}
+        return out
+
+    def sft_cmd(self, mode: str) -> list[str]:
+        c = self.cfg["sft"]
+        cmd = [self.py, f"{S}/train_sft.py", "--model", self.cfg["model"], "--data", self.cfg["data"], "--skills", *self.cfg["skills"],
+               "--out", str(self.sft_dir(mode)), "--n-per-skill", str(c["n_per_skill"]), "--steps", str(c["steps"]),
+               "--batch-size", str(c["batch_size"]), "--micro-batch-size", str(c["micro_batch_size"]),
+               "--max-length", str(c["max_length"]), "--seed", str(self.cfg.get("seed", 0)), "--nvtx",
+               "--lr", str(c["lr_lora"] if mode == "lora" else c["lr_full"])]
+        if c.get("gradient_checkpointing"):
+            cmd.append("--gradient-checkpointing")
+        if mode == "lora":
+            cmd += ["--lora", "--lora-r", str(c["lora_r"]), "--lora-alpha", str(c["lora_alpha"])]
+        return cmd
+
+    def eval_cmd(self, ckpt: str, tag: str, skills: list[str]) -> list[str]:
+        return [self.py, f"{S}/eval.py", "--model", ckpt, "--tag", tag, "--data", self.cfg["data"], "--skills", *skills,
+                "--split", "dev", "--n", str(self.cfg["sft_eval"]["n_dev"]), "--out", str(self.res / "eval"), "--engine", self.engine]
+
+    # ------------------------------------------------------------------ stages
+    def base_baselines(self) -> int:
+        b = self.cfg["base_eval"]
+        cmds = []
+        for fs in b["few_shot"]:
+            cmd = [self.py, f"{S}/run_baselines.py", "--model", self.cfg["model"], "--tag", "base", "--data", self.cfg["data"],
+                   "--skills", *self.cfg["skills"], "--splits", "dev", "--n", str(b["n_dev"]), "--few-shot", str(fs),
+                   "--few-shot-mode", b["few_shot_mode"], "--engine", self.engine, "--max-context", str(b["max_context"]),
+                   "--out", self.cfg["baseline_results"]]
+            if fs > 0 and b.get("k"):
+                cmd += ["--k", str(b["k"]), "--temperature", str(b["temperature"])]
+            cmds.append(cmd)
+        return self.run_all(cmds)
+
+    def _large(self, models: list[str]) -> int:
+        lb = self.cfg["larger_baselines"]
+        cmds = [[self.py, f"{S}/run_baselines.py", "--model", m, "--data", self.cfg["data"], "--skills", *self.cfg["skills"],
+                 "--splits", "dev", "--n", str(lb["n_dev"]), "--few-shot", str(fs), "--engine", self.engine,
+                 "--max-context", str(lb["max_context"]), "--out", self.cfg["baseline_results"]]
+                for m in models for fs in lb["few_shot"]]
+        return self.run_all(cmds)
+
+    def large_baselines(self) -> int:
+        return self._large(self.cfg["larger_baselines"]["models"])
+
+    def large_baselines_optional(self) -> int:
+        return self._large(self.cfg["larger_baselines"].get("optional_models", []))
+
+    def pilot_sft(self) -> int:
+        return self.run(self.sft_cmd(self.cfg["sft"]["mode"]))
+
+    def pilot_sft_eval(self) -> int:
+        mode = self.cfg["sft"]["mode"]
+        rc = self.run(self.eval_cmd(str(self.sft_dir(mode) / "hf"), f"sft_{mode}", self.cfg["skills"]))
+        if rc or self.dry:
+            return rc
+        gate = self.sft_gate(f"sft_{mode}")
+        _write(self.res / "sft_gate.json", {"mode": mode, "skills": gate})
+        _write(self.res / "sft_choice.json", {"mode": mode, "gate": gate})
+        print(f"SFT gate ({mode}): " + ", ".join(f"{k}={'pass' if v['pass'] else 'FAIL'}" for k, v in gate.items()), flush=True)
+        return 0
+
+    def pilot_sft_full(self) -> int:
+        """Full fine-tuning fallback, only when the LoRA pilot misses the SFT gate on some skill."""
+        first = _read(self.res / "sft_gate.json")
+        if self.cfg["sft"]["mode"] != "lora" or (first and all(v["pass"] for v in first["skills"].values())):
+            print("pilot_sft_full: not needed", flush=True)
+            return 0
+        rc = self.run(self.sft_cmd("full")) or self.run(self.eval_cmd(str(self.sft_dir("full") / "hf"), "sft_full", self.cfg["skills"]))
+        if rc or self.dry:
+            return rc
+        full = self.sft_gate("sft_full")
+        n_lora = sum(v["pass"] for v in first.get("skills", {}).values())
+        n_full = sum(v["pass"] for v in full.values())
+        mode, gate = ("full", full) if n_full > n_lora else ("lora", first.get("skills", {}))
+        _write(self.res / "sft_choice.json", {"mode": mode, "gate": gate, "lora_passing": n_lora, "full_passing": n_full})
+        print(f"SFT mode: {mode} (LoRA passes {n_lora}, full passes {n_full})", flush=True)
+        return 0
+
+    def _sft_passing(self) -> list[str]:
+        gate = self.choice().get("gate", {})
+        return [s for s in self.cfg["skills"] if gate.get(s, {}).get("pass")]
+
+    def pilot_variance(self) -> int:
+        skills = self._sft_passing() if not self.dry else self.cfg["skills"]
+        if not skills:
+            print("pilot_variance: no skill passed the SFT gate", flush=True)
+            return 0
+        v, ch = self.cfg["variance_check"], self.choice()
+        return self.run([self.py, f"{S}/filter_grpo_prompts.py", "--model", f"{ch['dir']}/hf", "--data", self.cfg["data"],
+                         "--skills", *skills, "--n", str(v["n_per_skill"]), "--group-size", str(v["group_size"]),
+                         "--temperature", str(v["temperature"]), "--engine", self.engine, "--out", str(self.res / "variance")])
+
+    def variance_gate(self) -> dict[str, Any]:
+        g, out = self.cfg["gates"], {}
+        for skill in self.cfg["skills"]:
+            st = _read(self.res / "variance" / f"{skill}.json")
+            ok = bool(st) and st["zero_variance_fraction"] <= g["variance_zero_frac_max"]
+            out[skill] = {"pass": bool(ok), "zero_variance_fraction": st.get("zero_variance_fraction"),
+                          "kept_fraction": st.get("kept_fraction"), "mean_reward": st.get("mean_reward"),
+                          "rule": f"zero-variance fraction <= {g['variance_zero_frac_max']}"}
+        return out
+
+    def pilot_grpo(self) -> int:
+        vg = self.variance_gate()
+        skills = [s for s in self._sft_passing() if vg[s]["pass"]] if not self.dry else self.cfg["skills"]
+        if not skills:
+            print("pilot_grpo: no skill passed both gates", flush=True)
+            return 0
+        g, ch = self.cfg["grpo"], self.choice()
+        cmd = [self.py, f"{S}/train_grpo.py", "--sft", f"{ch['dir']}/hf", "--data", self.cfg["data"], "--skills", *skills,
+               "--out", str(self.out / "grpo"), "--keep-ids", str(self.res / "variance" / "kept_ids.json"),
+               "--steps", str(g["steps"]), "--prompts-per-step", str(g["prompts_per_step"]), "--group-size", str(g["group_size"]),
+               "--kl-coef", str(g["kl_coef"]), "--temperature", str(g["temperature"]), "--micro-batch-size", str(g["micro_batch_size"]),
+               "--resample-rounds", str(g["resample_rounds"]), "--seed", str(self.cfg.get("seed", 0)), "--engine", self.engine,
+               "--lr", str(g["lr_lora"] if ch["mode"] == "lora" else g["lr_full"])]
+        if ch["mode"] == "lora":
+            cmd += ["--lora", "--init-adapter", f"{ch['dir']}/adapter"]
+        rc = self.run(cmd)
+        if rc == 3:  # zero-variance abort: recorded by pilot_gates, not a crash
+            return 0
+        return rc
+
+    def pilot_gates(self) -> int:
+        if self.dry:
+            print("pilot_gates: would write gates.json from sft_choice.json, variance/*.json, and grpo/summary.json", flush=True)
+            return 0
+        ch = self.choice()
+        sg, vg = ch.get("gate", {}), self.variance_gate()
+        summ = _read(self.out / "grpo" / "summary.json")
+        steps = [json.loads(x) for x in (self.out / "grpo" / "steps.jsonl").read_text().splitlines()] if (self.out / "grpo" / "steps.jsonl").exists() else []
+        steps = [s for s in steps if s.get("type") != "run_meta"]
+
+        def mean(key: str) -> float | None:
+            vals = [s[key] for s in steps if isinstance(s.get(key), (int, float))]
+            return sum(vals) / len(vals) if vals else None
+
+        grpo = {"status": summ.get("status", "not run"), "steps": len(steps), "reward_mean_first": summ.get("reward_mean_first"),
+                "reward_mean_last": summ.get("reward_mean_last"), "rollout_s_mean": mean("rollout_s"), "train_s_mean": mean("train_s"),
+                "tokens_per_s_mean": mean("tokens_per_s"), "gpu_mem_peak_gb_max": max((s.get("gpu_mem_peak_gb") or 0) for s in steps) if steps else None,
+                "engine": summ.get("engine_status")}
+        grpo["ok"] = grpo["status"] == "completed"
+        skills = {}
+        for s in self.cfg["skills"]:
+            a, b = sg.get(s, {"pass": False}), vg[s]
+            skills[s] = {"pass": bool(a.get("pass") and b["pass"]), "sft_gate": a, "variance_gate": b}
+        passing = [s for s, v in skills.items() if v["pass"]]
+        report = {"sft_mode": ch["mode"], "sft_dir": ch["dir"], "skills": skills, "passing_skills": passing,
+                  "grpo_pilot": grpo, "run_grpo_in_full": bool(passing) and grpo["ok"], "go": bool(passing),
+                  "time": time.strftime("%Y-%m-%dT%H:%M:%S")}
+        _write(self.res / "gates.json", report)
+        print(f"pilot gates: go={report['go']} passing={passing} sft_mode={ch['mode']} grpo_pilot={grpo['status']}", flush=True)
+        return 0 if report["go"] else NO_GO_EXIT
 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--config", default="configs/showcase/pilot.yaml")
-    ap.add_argument("--dry-run", action="store_true")
-    ap.add_argument("--continue-on-fail", action="store_true")
+    ap.add_argument("--stage", default="all", choices=("all", *STAGES))
+    ap.add_argument("--dry-run", action="store_true", help="print the commands without running them")
     args = ap.parse_args(argv)
     cfg = yaml.safe_load(Path(args.config).read_text())
-    cmds = commands(cfg)
-    base_tag = "base_fs" + str(cfg["base_eval"]["few_shot"])
-    if args.dry_run:
-        for name, c in cmds.items():
-            print(f"[{name}] " + " ".join(c))
-        return 0
-    res = Path(cfg["results"])
-    res.mkdir(parents=True, exist_ok=True)
-    report: dict[str, Any] = {"config": cfg, "stages": {}, "gates": {}}
-    env = dict(os.environ, PYTHONPATH=f"{ROOT}:{ROOT / 'src'}")
-
-    def stage(name: str) -> bool:
+    p = Pilot(cfg, dry_run=args.dry_run)
+    for name in STAGES if args.stage == "all" else (args.stage,):
+        if args.stage == "all" and name == "large_baselines_optional":
+            continue
         t0 = time.time()
-        rc = subprocess.run(cmds[name], cwd=ROOT, env=env).returncode
-        report["stages"][name] = {"returncode": rc, "wall_s": round(time.time() - t0, 1)}
-        (res / "pilot_report.json").write_text(json.dumps(report, indent=1, default=str))
-        return rc == 0
-
-    plan = [("base_eval", None), ("sft", None), ("sft_eval", ("sft", lambda: gate_sft(cfg, base_tag))),
-            ("grpo_filter", ("filter", lambda: gate_filter(cfg))), ("grpo", None), ("grpo_eval", ("grpo", lambda: gate_grpo(cfg)))]
-    status = "go"
-    for name, gate in plan:
-        if not stage(name):
-            status = f"abort: stage {name} failed (exit {report['stages'][name]['returncode']})"
-            break
-        if gate:
-            gname, fn = gate
-            result = fn()
-            report["gates"][gname] = result
-            ok = all(v["pass"] for k, v in result.items() if isinstance(v, dict))
-            print(f"gate {gname}: {'pass' if ok else 'FAIL'} {json.dumps(result, default=str)}", flush=True)
-            if not ok:
-                status = f"no-go: gate {gname} failed"
-                if not args.continue_on_fail:
-                    break
-    report["status"] = status
-    (res / "pilot_report.json").write_text(json.dumps(report, indent=1, default=str))
-    print(f"pilot: {status}", flush=True)
-    return 0 if status == "go" else 1
+        rc = getattr(p, name)()
+        print(f"[pilot] {name}: exit {rc} ({time.time() - t0:.0f}s)", flush=True)
+        if rc:
+            return rc
+    return 0
 
 
 if __name__ == "__main__":

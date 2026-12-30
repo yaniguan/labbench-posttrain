@@ -4,20 +4,31 @@ The verifier scores a proposed batch on the hidden true landscape:
 
 - ``feas_frac``: fraction of the ``B`` points that are in bounds, on the
   resolution grid, and preparable from the stocks with legal pipette volumes.
-- ``r_regret = clip((max_i f(x_i) - f_rand) / (f* - f_rand), 0, 1)`` over the
-  feasible points, where ``f_rand`` is the median of 256 random feasible points.
+- ``r_regret = clip((max_i f(x_i) - f_ref) / (f* - f_ref), 0, 1)`` over the
+  feasible points. ``f_ref`` (hidden ``f_rand_batch``) is the random-batch
+  reference: the median, over random batches of ``B`` feasible points (``B``
+  is the item's batch size), of ``max(best point of the batch, incumbent)``.
+  A random batch therefore earns no regret credit in expectation, and a batch
+  must beat both chance and the incumbent already in hand.
 - ``r_info``: reduction of the Laplace-posterior variance of the response over
   the near-optimal set when the batch is added to the observations,
-  linearized at the true parameters with the true heteroscedastic noise, and
-  normalized by the reduction achieved by the oracle batch (capped at 1).
+  linearized at the true parameters with the true heteroscedastic noise.
+  It is normalized between the median reduction of the same random batches
+  (``info_rand``) and the reduction of the oracle batch (``info_ref``):
+  ``clip((g - info_rand) / (info_ref - info_rand), 0, 1)``. When random batches
+  already match the oracle batch (``info_rand >= info_ref``), information cannot
+  discriminate on that item and ``r_info`` is dropped from the weighted sum.
+- ``r_improve``: 1 if the best feasible point beats ``f_ref`` (which is at least
+  the incumbent's true value).
 - ``r_pred = exp(-d / 0.1) * exp(-|y_hat - f(x_hat)| / (s * span))`` where ``d``
   is the RMS normalized distance from the claimed optimum to the nearest
   near-optimal point and ``s`` is 0.1 for under-claims and 0.05 for
   over-claims, so inflating ``predicted_value`` can only lose reward.
-- ``r_improve``: 1 if the best feasible point beats the incumbent's true value.
 
-``R = feas_frac * (0.50 r_regret + 0.25 r_info + 0.15 r_pred + 0.10 r_improve)``.
-Strict pass: all points feasible and normalized regret <= 0.05.
+``R = feas_frac * (0.50 r_regret + 0.25 r_info + 0.15 r_pred + 0.10 r_improve)``,
+with the weights renormalized when ``r_info`` is dropped. Strict pass: all
+points feasible and normalized regret ``(f* - max f) / span <= 0.05``, where
+``span = f* - median random feasible point`` (unchanged by the reference above).
 """
 
 from __future__ import annotations
@@ -41,6 +52,10 @@ MAX_RATIONALE_WORDS = 60
 PRED_DIST_SCALE = 0.1
 PRED_UNDER_SCALE = 0.10
 PRED_OVER_SCALE = 0.05
+# Random-batch reference (see module docstring): batches for f_ref, batches for info_rand, rng salt.
+RAND_REF_BATCHES = 64
+RAND_INFO_BATCHES = 32
+RAND_REF_SALT = 258
 
 
 def _is_number(v: Any) -> bool:
@@ -124,6 +139,40 @@ def info_gain(land: Landscape, X_obs: np.ndarray, X_batch: np.ndarray, Z: np.nda
     return max(0.0, v0 - v1)
 
 
+def random_batch_reference(land: Landscape, item: Mapping[str, Any]) -> dict[str, float]:
+    """Random-batch references ``f_rand_batch`` and ``info_rand`` for ``item`` (deterministic).
+
+    Draws ``RAND_REF_BATCHES`` batches of ``B`` uniform random feasible lattice
+    points. ``f_rand_batch`` is the median of ``max(batch best, incumbent true value)``;
+    ``info_rand`` is the median information gain of the first ``RAND_INFO_BATCHES``.
+    """
+    hidden = item["hidden"]
+    B = int(item["input"]["budget"]["batch_size"])
+    rng = np.random.default_rng([int(item.get("seed", 0)), int(hidden.get("attempt", 0)), RAND_REF_SALT])
+    P = land.sample_feasible(rng, RAND_REF_BATCHES * B).reshape(RAND_REF_BATCHES, B, -1)
+    inc = float(hidden["incumbent"]["f_true"])
+    bests = np.array([max(float(np.max(land.response(P[i]))), inc) for i in range(RAND_REF_BATCHES)])
+    X_obs, _ = observation_matrix(land, item)
+    Z = land.as_matrix(hidden["near_opt"])
+    gains = [info_gain(land, X_obs, P[i], Z) for i in range(RAND_INFO_BATCHES)]
+    return {"f_rand_batch": float(np.median(bests)), "info_rand": float(np.median(gains))}
+
+
+_REF_CACHE: dict[tuple, dict[str, float]] = {}
+
+
+def _references(land: Landscape, item: Mapping[str, Any]) -> dict[str, float]:
+    hidden = item["hidden"]
+    if "f_rand_batch" in hidden and "info_rand" in hidden:
+        return {"f_rand_batch": float(hidden["f_rand_batch"]), "info_rand": float(hidden["info_rand"])}
+    key = (item.get("id"), item.get("seed"), hidden.get("attempt"), float(hidden["f_star"]))
+    if key not in _REF_CACHE:
+        if len(_REF_CACHE) > 4096:
+            _REF_CACHE.clear()
+        _REF_CACHE[key] = random_batch_reference(land, item)
+    return _REF_CACHE[key]
+
+
 def normalized_regret(f: float, f_star: float, span: float) -> float:
     return (f_star - f) / span
 
@@ -174,18 +223,25 @@ def verify_skill3(item: Mapping[str, Any], output: Any) -> dict[str, Any]:
     feas_frac = len(feasible) / batch_size
     errors = sorted({e for ok, e in feas if not ok and e})
 
+    refs = _references(land, item)
+    f_ref, info_rand = refs["f_rand_batch"], refs["info_rand"]
+    ref = float(hidden["info_ref"])
+    info_used = ref > info_rand + 1e-15
     if feasible:
         Xb = land.as_matrix(feasible)
         f_batch = land.response(Xb)
         best = float(np.max(f_batch))
         regret = normalized_regret(best, f_star, span)
-        r_regret = float(np.clip(1.0 - regret, 0.0, 1.0))
-        r_improve = 1.0 if best > float(hidden["incumbent"]["f_true"]) + 1e-12 else 0.0
+        denom = f_star - f_ref
+        if denom > 1e-9 * span:
+            r_regret = float(np.clip((best - f_ref) / denom, 0.0, 1.0))
+        else:
+            r_regret = float(np.clip(1.0 - regret, 0.0, 1.0))
+        r_improve = 1.0 if best > f_ref + 1e-12 else 0.0
         X_obs, _ = observation_matrix(land, item)
         Z = land.as_matrix(hidden["near_opt"])
         gain = info_gain(land, X_obs, Xb, Z)
-        ref = float(hidden["info_ref"])
-        r_info = 1.0 if ref <= 1e-15 else float(np.clip(gain / ref, 0.0, 1.0))
+        r_info = float(np.clip((gain - info_rand) / (ref - info_rand), 0.0, 1.0)) if info_used else 0.0
     else:
         best, regret = float("nan"), float("inf")
         r_regret = r_info = r_improve = 0.0
@@ -194,7 +250,8 @@ def verify_skill3(item: Mapping[str, Any], output: Any) -> dict[str, Any]:
     r_pred = pred_score(land, hidden, analysis["predicted_optimum"], float(analysis["predicted_value"]))
 
     comps = {"feas_frac": feas_frac, "r_regret": r_regret, "r_info": r_info, "r_pred": r_pred, "r_improve": r_improve}
-    total = feas_frac * sum(WEIGHTS[k] * comps[k] for k in WEIGHTS)
+    used = [k for k in WEIGHTS if info_used or k != "r_info"]
+    total = feas_frac * sum(WEIGHTS[k] * comps[k] for k in used) / sum(WEIGHTS[k] for k in used)
     strict = feas_frac == 1.0 and regret <= STRICT_REGRET
     return _result(
         total=float(total),
@@ -206,5 +263,7 @@ def verify_skill3(item: Mapping[str, Any], output: Any) -> dict[str, Any]:
             "best_true": best,
             "n_feasible": len(feasible),
             "infeasible_reasons": errors,
+            "f_rand_batch": f_ref,
+            "info_used": bool(info_used),
         },
     )

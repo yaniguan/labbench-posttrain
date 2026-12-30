@@ -1,0 +1,116 @@
+{
+  "counter": "approx_token_count",
+  "n_per_split": 500,
+  "splits": {
+    "dev": {
+      "n": 500,
+      "prompt_tokens": {
+        "legacy_0shot": {
+          "p50": 9122.0,
+          "p90": 15396.4,
+          "p99": 18449.47,
+          "max": 18860.0
+        },
+        "compact_0shot": {
+          "p50": 3755.5,
+          "p90": 4878.2,
+          "p99": 5539.0,
+          "max": 5735.0
+        },
+        "legacy_3shot_fixed": {
+          "p50": 31641.0,
+          "p90": 37915.4,
+          "p99": 40968.47,
+          "max": 41379.0
+        },
+        "compact_3shot_fixed": {
+          "p50": 13329.5,
+          "p90": 14452.2,
+          "p99": 15113.0,
+          "max": 15309.0
+        },
+        "compact_3shot_retrieval": {
+          "p50": 14339.5,
+          "p90": 18354.0,
+          "p99": 21985.809999999998,
+          "max": 26204.0
+        }
+      },
+      "roundtrip_exact": 1.0,
+      "teacher": {
+        "raw_mean": 0.8469199597398815,
+        "compact_mean": 0.8490069222732977,
+        "raw_strict": 0.646,
+        "compact_strict": 0.648,
+        "mean_drop": -0.0020869625334161146,
+        "identical_score_frac": 0.85,
+        "errors": 0
+      },
+      "heuristic": {
+        "raw_mean": 0.275106594042515,
+        "compact_mean": 0.27167275317286776,
+        "raw_strict": 0.066,
+        "compact_strict": 0.064,
+        "mean_drop": 0.003433840869647209,
+        "identical_score_frac": 0.954,
+        "errors": 0
+      }
+    },
+    "test_ood": {
+      "n": 500,
+      "prompt_tokens": {
+        "legacy_0shot": {
+          "p50": 8842.5,
+          "p90": 15472.000000000002,
+          "p99": 18473.37,
+          "max": 18668.0
+        },
+        "compact_0shot": {
+          "p50": 3695.0,
+          "p90": 4872.3,
+          "p99": 5495.03,
+          "max": 5711.0
+        },
+        "legacy_3shot_fixed": {
+          "p50": 31361.5,
+          "p90": 37991.0,
+          "p99": 40992.37,
+          "max": 41187.0
+        },
+        "compact_3shot_fixed": {
+          "p50": 13269.0,
+          "p90": 14446.3,
+          "p99": 15069.03,
+          "max": 15285.0
+        },
+        "compact_3shot_retrieval": {
+          "p50": 14798.5,
+          "p90": 18930.000000000004,
+          "p99": 23038.219999999998,
+          "max": 26178.0
+        }
+      },
+      "roundtrip_exact": 1.0,
+      "teacher": {
+        "raw_mean": 0.7683222356314272,
+        "compact_mean": 0.7661725943066304,
+        "raw_strict": 0.45,
+        "compact_strict": 0.448,
+        "mean_drop": 0.0021496413247967805,
+        "identical_score_frac": 0.854,
+        "errors": 0
+      },
+      "heuristic": {
+        "raw_mean": 0.2500908251528782,
+        "compact_mean": 0.2503258509686267,
+        "raw_strict": 0.02,
+        "compact_strict": 0.02,
+        "mean_drop": -0.0002350258157484686,
+        "identical_score_frac": 0.928,
+        "errors": 0
+      }
+    }
+  },
+  "elapsed_s": 70.4,
+  "pass": true
+}

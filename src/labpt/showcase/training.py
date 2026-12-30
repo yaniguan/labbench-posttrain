@@ -344,11 +344,19 @@ class GRPOTelemetry(StepLogger):
             )
 
 
-def save_hf(model: Any, tokenizer: Any, out_dir: str | Path) -> Path:
-    """Save an HF-format checkpoint (merging LoRA adapters when present) plus the tokenizer."""
+def save_hf(model: Any, tokenizer: Any, out_dir: str | Path, adapter_dir: str | Path | None = None) -> Path:
+    """Save an HF-format checkpoint (merging LoRA adapters when present) plus the tokenizer.
+
+    With a peft model and ``adapter_dir``, the adapter alone (a few tens of MB) is
+    saved there first; it is the artifact to keep, the merged copy serves evals.
+    """
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     m = model
+    if adapter_dir is not None and hasattr(m, "peft_config"):
+        Path(adapter_dir).mkdir(parents=True, exist_ok=True)
+        m.save_pretrained(adapter_dir, safe_serialization=True)
+        tokenizer.save_pretrained(adapter_dir)
     if hasattr(m, "merge_and_unload"):
         m = m.merge_and_unload()
     m.save_pretrained(out, safe_serialization=True)

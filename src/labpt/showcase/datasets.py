@@ -22,7 +22,7 @@ from collections.abc import Iterable, Iterator, Mapping
 from pathlib import Path
 from typing import Any
 
-from .prompts import PRIVATE_KEYS, format_prompt, prompt_hash, public_input, render_task
+from .prompts import PRIVATE_KEYS, format_prompt, parse_task_text, prompt_hash, render_task, task_view
 
 SKILLS = ("protocol", "recovery", "design")
 SPLITS = ("train_sft", "train_grpo", "dev", "test_id", "test_ood")
@@ -44,6 +44,8 @@ FORBIDDEN_PROMPT_KEYS = frozenset(PRIVATE_KEYS) | frozenset(
         "x_star",
         "f_star",
         "f_rand",
+        "f_rand_batch",
+        "info_rand",
         "near_opt",
         "incumbent",
         "info_ref",
@@ -186,13 +188,6 @@ def _walk_keys(value: Any) -> Iterator[str]:
             yield from _walk_keys(v)
 
 
-def _task_json(content: str) -> Any:
-    prefix = "Task input:\n"
-    if not content.startswith(prefix):
-        raise ValueError("user turn does not start with the task-input prefix")
-    return json.loads(content[len(prefix):])
-
-
 def prompt_violations(row: Mapping[str, Any]) -> list[str]:
     """Reasons the row's prompt exposes hidden or gold information (empty list means clean)."""
     problems: list[str] = []
@@ -202,11 +197,11 @@ def prompt_violations(row: Mapping[str, Any]) -> list[str]:
         return ["no user turn"]
     task_text = user_turns[-1]
     try:
-        task = _task_json(task_text)
-    except (ValueError, json.JSONDecodeError) as exc:
+        task = parse_task_text(str(row.get("skill")), task_text)
+    except (ValueError, KeyError, json.JSONDecodeError) as exc:
         return [f"task turn is not parseable: {exc}"]
-    if task != json.loads(json.dumps(public_input(row))):
-        problems.append("task turn differs from public_input(item)")
+    if task != json.loads(json.dumps(task_view(row))):
+        problems.append("task turn differs from the public task view of the item")
     bad = sorted({k for k in _walk_keys(task) if k in FORBIDDEN_PROMPT_KEYS})
     if bad:
         problems.append(f"forbidden keys in prompt: {bad}")
@@ -273,8 +268,60 @@ def sha256_file(path: str | Path) -> str:
     return h.hexdigest()
 
 
+# --------------------------------------------------------------------------- latent novelty
+
+LATENT_NOVEL_FILE = "latent_novel.json"
+TRAIN_SPLITS = ("train_sft", "train_grpo")
+
+
+def latent_fingerprint(row: Mapping[str, Any]) -> str:
+    """Coarse latent fingerprint: the row's ``latent_tuple`` (exact values) as canonical JSON."""
+    return json.dumps(row.get("latent_tuple"), sort_keys=True, separators=(",", ":"))
+
+
+def compute_latent_novel(data_dir: str | Path, skill: str) -> dict[str, Any]:
+    """Eval ids whose latent fingerprint matches no train_sft/train_grpo row; written next to the splits."""
+    train: set[str] = set()
+    for split in TRAIN_SPLITS:
+        path = split_path(data_dir, skill, split)
+        if path.exists():
+            train |= {latent_fingerprint(r) for r in read_jsonl(path)}
+    out: dict[str, Any] = {"skill": skill, "train_splits": list(TRAIN_SPLITS), "n_train_fingerprints": len(train), "splits": {}}
+    for split in EVAL_SPLITS:
+        path = split_path(data_dir, skill, split)
+        if not path.exists():
+            continue
+        rows = read_jsonl(path)
+        novel = [r["id"] for r in rows if latent_fingerprint(r) not in train]
+        out["splits"][split] = {"n": len(rows), "n_novel": len(novel), "novel_ids": novel}
+    path = Path(data_dir) / skill / LATENT_NOVEL_FILE
+    path.write_text(json.dumps(out) + "\n")
+    return out
+
+
+_NOVEL_CACHE: dict[tuple[str, str], dict[str, Any]] = {}
+
+
+def latent_novel_ids(data_dir: str | Path, skill: str, split: str) -> set[str] | None:
+    """Novel-latent eval ids for ``split`` (reads, or builds, ``<data>/<skill>/latent_novel.json``)."""
+    key = (str(data_dir), skill)
+    if key not in _NOVEL_CACHE:
+        path = Path(data_dir) / skill / LATENT_NOVEL_FILE
+        if path.exists():
+            _NOVEL_CACHE[key] = json.loads(path.read_text())
+        elif split_path(data_dir, skill, "train_sft").exists():
+            _NOVEL_CACHE[key] = compute_latent_novel(data_dir, skill)
+        else:
+            return None
+    entry = _NOVEL_CACHE[key]["splits"].get(split)
+    return set(entry["novel_ids"]) if entry else None
+
+
 __all__ = [
     "DEFAULT_SIZES",
+    "compute_latent_novel",
+    "latent_fingerprint",
+    "latent_novel_ids",
     "EVAL_SPLITS",
     "LEAKAGE_KEYS",
     "exact_prompt_hash",
