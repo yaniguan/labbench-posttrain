@@ -7,6 +7,7 @@ docs/posttrain/losses_and_gradients.md.
 from __future__ import annotations
 
 import argparse
+import math
 import random
 
 import torch
@@ -24,6 +25,20 @@ TOY_SFT = [
 ]
 
 
+def _scheduled_lr(step: int, steps: int, lr: float, schedule: str, warmup_ratio: float, min_lr_ratio: float) -> float:
+    if schedule == "constant" and warmup_ratio <= 0.0:
+        return lr
+    warmup_steps = max(0, int(round(steps * warmup_ratio)))
+    if warmup_steps > 0 and step < warmup_steps:
+        return lr * (0.1 + 0.9 * (step + 1) / warmup_steps)
+    if schedule != "cosine":
+        return lr
+    denom = max(1, steps - warmup_steps)
+    progress = min(1.0, max(0.0, (step - warmup_steps) / denom))
+    cosine = 0.5 * (1.0 + math.cos(math.pi * progress))
+    return lr * (min_lr_ratio + (1.0 - min_lr_ratio) * cosine)
+
+
 def train_sft(
     examples: list[dict],
     *,
@@ -31,6 +46,11 @@ def train_sft(
     batch_size: int = 2,
     micro_batch_size: int | None = None,
     lr: float = 1e-3,
+    warmup_ratio: float = 0.0,
+    lr_schedule: str = "constant",
+    min_lr_ratio: float = 0.1,
+    max_grad_norm: float | None = None,
+    sort_batch_by_length: bool = False,
     token_level: bool = True,
     use_lora: bool = False,
     lora_r: int | None = None,
@@ -50,7 +70,8 @@ def train_sft(
         model, tokenizer = build_tiny_lm(seed=seed)
     model = maybe_lora(model, use_lora, r=lora_r, lora_alpha=lora_alpha)
     model.train()
-    opt = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], lr=lr)
+    trainable_params = [p for p in model.parameters() if p.requires_grad]
+    opt = torch.optim.AdamW(trainable_params, lr=lr)
     logger = logger or StepLogger()
     losses = []
     bs = max(1, min(int(batch_size), len(examples)))
@@ -67,8 +88,13 @@ def train_sft(
         return epoch_orders[epoch][rem]
 
     for step in range(steps):
+        step_lr = _scheduled_lr(step, steps, lr, lr_schedule, warmup_ratio, min_lr_ratio)
+        for pg in opt.param_groups:
+            pg["lr"] = step_lr
         batch_rows = [examples[_idx_at(step * bs + i)] for i in range(bs)]
         pairs = [encode_example(tokenizer, r["prompt"], r["completion"], max_length) for r in batch_rows]
+        if sort_batch_by_length and mbs < bs:
+            pairs.sort(key=lambda p: len(p[0]), reverse=True)
         opt.zero_grad(set_to_none=True)
         if mbs >= bs:
             batch = collate(tokenizer, pairs, device=model_device(model))
@@ -100,6 +126,8 @@ def train_sft(
                 step_loss += float(mb_loss.detach()) * scale
         g = grad_norm(model.parameters())
         groups = grad_norms_by_group(model)
+        if max_grad_norm is not None and max_grad_norm > 0:
+            torch.nn.utils.clip_grad_norm_(trainable_params, max_grad_norm)
         opt.step()
         losses.append(step_loss)
         logger.add(StepRecord(

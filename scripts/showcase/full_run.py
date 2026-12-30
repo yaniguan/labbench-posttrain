@@ -111,7 +111,10 @@ class Full:
         cmd = [self.py, f"{S}/train_sft.py", "--model", self.cfg["model"], "--data", self.cfg["data"], "--skills", *self.skills,
                "--out", str(self.out / "sft"), "--steps", str(c["steps"]), "--batch-size", str(c["batch_size"]),
                "--micro-batch-size", str(c["micro_batch_size"]), "--max-length", str(c["max_length"]),
-               "--seed", str(self.cfg.get("seed", 0)), "--nvtx", "--lr", str(c["lr_lora"] if self.mode == "lora" else c["lr_full"])]
+               "--seed", str(self.cfg.get("seed", 0)), "--nvtx", "--lr", str(c["lr_lora"] if self.mode == "lora" else c["lr_full"]),
+               "--warmup-ratio", str(c.get("warmup_ratio", 0.05)),
+               "--lr-schedule", str(c.get("lr_schedule", "cosine")),
+               "--max-grad-norm", str(c.get("max_grad_norm", 1.0))]
         if c.get("n_per_skill"):
             cmd += ["--n-per-skill", str(c["n_per_skill"])]
         if c.get("gradient_checkpointing"):

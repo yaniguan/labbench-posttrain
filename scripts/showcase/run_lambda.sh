@@ -75,8 +75,8 @@ rm -f "$STAGES_DIR/JOB_DONE" "$STAGES_DIR/JOB_STOPPED" "$STAGES_DIR/JOB_SMOKE_FA
 declare -A EST_H=(
   [setup]=0.25 [data]=0.10 [gpu_smoke]=0.15 [leakage]=0.05 [controls]=0.03 [cpu_baselines]=0.10 [headroom_gate]=0.01
   [base_baselines]=0.30 [large_baselines]=0.30 [large_baselines_optional]=0.25
-  [pilot_sft]=0.15 [pilot_sft_eval]=0.08 [pilot_sft_full]=0.25 [pilot_variance]=0.08 [pilot_grpo]=0.20 [pilot_gates]=0.01
-  [full_sft]=1.00 [full_sft_eval]=0.40 [full_filter]=0.50 [full_grpo_s0]=1.60 [full_grpo_s1]=1.60 [full_grpo_format]=0.80
+  [pilot_sft]=0.85 [pilot_sft_eval]=0.10 [pilot_sft_full]=1.00 [pilot_variance]=0.10 [pilot_grpo]=0.25 [pilot_gates]=0.01
+  [full_sft]=2.20 [full_sft_eval]=0.40 [full_filter]=0.50 [full_grpo_s0]=1.60 [full_grpo_s1]=1.60 [full_grpo_format]=0.80
   [full_grpo_eval]=0.80 [final_select]=0.01 [export]=0.05 [latency]=0.10 [closed_loop]=0.10 [profile]=0.35 [report]=0.02
 )
 # Optional stages: skipped by the budget guard, and a failure does not stop the job. headroom_gate is the

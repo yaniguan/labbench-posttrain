@@ -2,7 +2,7 @@
 # Sized so that a no-go, including the base and larger-model baselines, costs well under $15 on an
 # H100 SXM 80GB ($4.89/h); see docs/showcase/COST_PLAN.md for the estimate (labeled as such).
 # Every stage writes results/showcase/stages/<stage>.done or .failed (run_lambda.sh).
-model: Qwen/Qwen3-1.7B
+model: Qwen/Qwen3-4B
 skills: [protocol, recovery, design]
 data: data/showcase
 out: runs/showcase/pilot
@@ -31,9 +31,12 @@ sft:                                        # stage pilot_sft (LoRA first; pilot
   lora_r: 64
   lora_alpha: 128
   lr_lora: 2.0e-4
-  lr_full: 1.0e-5
-  n_per_skill: 800
-  steps: 120                                # 1,920 examples, about 6M tokens
+  lr_full: 2.0e-5
+  warmup_ratio: 0.05
+  lr_schedule: cosine
+  max_grad_norm: 1.0
+  n_per_skill: 4000
+  steps: 450                                # 7,200 examples (2,400/skill) with cosine LR and length-sorted micro-batches
   batch_size: 16
   micro_batch_size: 2
   max_length: 8192                          # recovery: prompt p99 5.1k + reference p99 1.6k Qwen tokens

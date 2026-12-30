@@ -1,7 +1,7 @@
 # Full run after the pilot (scripts/showcase/full_run.py, run by run_lambda.sh). Only skills listed as
 # passing in results/showcase/pilot/gates.json are trained; the SFT mode (lora / full) comes from there too.
 # Optional stages are skipped by run_lambda.sh's budget guard when the estimated spend would pass the cap.
-model: Qwen/Qwen3-1.7B
+model: Qwen/Qwen3-4B
 data: data/showcase
 out: runs/showcase/full
 results: results/showcase/full
@@ -13,9 +13,12 @@ sft:
   lora_r: 64
   lora_alpha: 128
   lr_lora: 2.0e-4
-  lr_full: 1.0e-5
+  lr_full: 2.0e-5
+  warmup_ratio: 0.05
+  lr_schedule: cosine
+  max_grad_norm: 1.0
   n_per_skill: null                         # all train_sft rows of the passing skills
-  steps: 1200                               # 19,200 examples (about one epoch of 3 x 6,000)
+  steps: 1500                               # 24,000 examples (~1.33 epochs of 3 x 6,000)
   batch_size: 16
   micro_batch_size: 2
   max_length: 8192

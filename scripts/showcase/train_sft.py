@@ -96,6 +96,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--batch-size", type=int, default=8)
     ap.add_argument("--micro-batch-size", type=int, default=None)
     ap.add_argument("--lr", type=float, default=1e-5)
+    ap.add_argument("--warmup-ratio", type=float, default=0.05)
+    ap.add_argument("--lr-schedule", default="cosine", choices=("cosine", "constant"))
+    ap.add_argument("--max-grad-norm", type=float, default=1.0)
+    ap.add_argument("--no-sort-batch-by-length", action="store_true")
     ap.add_argument("--max-length", type=int, default=4096)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--dtype", default="auto")
@@ -129,7 +133,9 @@ def main(argv: list[str] | None = None) -> int:
         profiler.__enter__()
     meta = {"stage": "sft", "model": args.model or "tiny", "skills": args.skills, "n_examples": len(examples),
             "steps": args.steps, "batch_size": args.batch_size, "micro_batch_size": args.micro_batch_size,
-            "lr": args.lr, "max_length": args.max_length, "lora": args.lora, "lora_r": args.lora_r, "lora_alpha": args.lora_alpha, "seed": args.seed,
+            "lr": args.lr, "warmup_ratio": args.warmup_ratio, "lr_schedule": args.lr_schedule,
+            "max_grad_norm": args.max_grad_norm, "sort_batch_by_length": not args.no_sort_batch_by_length,
+            "max_length": args.max_length, "lora": args.lora, "lora_r": args.lora_r, "lora_alpha": args.lora_alpha, "seed": args.seed,
             "device": str(next(model.parameters()).device)}
     logger = SFTTelemetry(out / "steps.jsonl", examples, tok, batch_size=args.batch_size, seed=args.seed,
                           max_length=args.max_length, lr=args.lr, profiler=profiler, run_meta=meta)
@@ -138,7 +144,9 @@ def main(argv: list[str] | None = None) -> int:
         with nvtx_context(model, args.nvtx):
             res = train_sft(
                 examples, steps=args.steps, batch_size=args.batch_size, micro_batch_size=args.micro_batch_size,
-                lr=args.lr, use_lora=args.lora, lora_r=args.lora_r, lora_alpha=args.lora_alpha, seed=args.seed, max_length=args.max_length,
+                lr=args.lr, warmup_ratio=args.warmup_ratio, lr_schedule=args.lr_schedule,
+                max_grad_norm=args.max_grad_norm, sort_batch_by_length=not args.no_sort_batch_by_length,
+                use_lora=args.lora, lora_r=args.lora_r, lora_alpha=args.lora_alpha, seed=args.seed, max_length=args.max_length,
                 model=model, tokenizer=tok, checkpoint_path=str(out / "trainer.pt"), logger=logger,
             )
     finally:
