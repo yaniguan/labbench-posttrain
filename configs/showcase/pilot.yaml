@@ -28,6 +28,7 @@ larger_baselines:                           # stage large_baselines (greedy, sub
 
 sft:                                        # stage pilot_sft (LoRA first; pilot_sft_full only if LoRA misses the gate)
   mode: lora
+  full_fallback: false                    # Qwen3-4B full fine-tuning exceeds H100 memory; keep the LoRA result
   lora_r: 64
   lora_alpha: 128
   lr_lora: 2.0e-4
@@ -58,7 +59,11 @@ grpo:                                       # stage pilot_grpo: throughput and s
   lr_full: 1.0e-6
   kl_coef: 0.01
   temperature: 1.0
-  micro_batch_size: 2
+  micro_batch_size: 1
+  gradient_checkpointing: true
+  vllm_gpu_mem: 0.28                      # 80 GB H100: 4B weights plus KV cache, shared with policy and reference
+  rollout_max_context: 8192               # longest train_grpo prompt 5,396 + completion budget 2,208
+  rollout_batch_tokens: 16384
   resample_rounds: 2
 
 gates:                                      # per skill; only passing skills go to the full run

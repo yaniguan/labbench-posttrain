@@ -37,7 +37,11 @@ grpo:
   lr_full: 1.0e-6
   kl_coef: 0.01
   temperature: 1.0
-  micro_batch_size: 2
+  micro_batch_size: 1
+  gradient_checkpointing: true
+  vllm_gpu_mem: 0.28                      # 80 GB H100: 4B weights plus KV cache, shared with policy and reference
+  rollout_max_context: 8192               # longest train_grpo prompt 5,396 + completion budget 2,208
+  rollout_batch_tokens: 16384
   resample_rounds: 3
   seeds: [0]
   optional_seeds: [1]                       # stage full_grpo_s1, budget guarded

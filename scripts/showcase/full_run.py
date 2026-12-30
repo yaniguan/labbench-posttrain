@@ -96,6 +96,14 @@ class Full:
                "--kl-coef", str(g["kl_coef"]), "--temperature", str(g["temperature"]), "--micro-batch-size", str(g["micro_batch_size"]),
                "--resample-rounds", str(g["resample_rounds"]), "--seed", str(seed), "--engine", self.engine,
                "--lr", str(g["lr_lora"] if self.mode == "lora" else g["lr_full"])]
+        if "vllm_gpu_mem" in g:
+            cmd += ["--vllm-gpu-mem", str(g["vllm_gpu_mem"])]
+        if "rollout_max_context" in g:
+            cmd += ["--rollout-max-context", str(g["rollout_max_context"])]
+        if "rollout_batch_tokens" in g:
+            cmd += ["--rollout-batch-tokens", str(g["rollout_batch_tokens"])]
+        if g.get("gradient_checkpointing"):
+            cmd.append("--gradient-checkpointing")
         if self.mode == "lora":
             cmd += ["--lora", "--init-adapter", str(self.out / "sft" / "adapter")]
         return cmd + (extra or [])

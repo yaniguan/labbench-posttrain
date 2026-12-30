@@ -143,6 +143,12 @@ class Smoke:
                "--kl-coef", str(g["kl_coef"]), "--temperature", str(g["temperature"]), "--micro-batch-size", str(g["micro_batch_size"]),
                "--resample-rounds", "0", "--seed", str(self.cfg.get("seed", 0)), "--engine", self.engine, "--lr", str(g["lr_lora"]),
                "--lora", "--init-adapter", str(sft / "adapter")]
+        for key, flag in (("vllm_gpu_mem", "--vllm-gpu-mem"), ("rollout_max_context", "--rollout-max-context"),
+                          ("rollout_batch_tokens", "--rollout-batch-tokens")):
+            if key in g:
+                cmd += [flag, str(g[key])]
+        if g.get("gradient_checkpointing"):
+            cmd.append("--gradient-checkpointing")
         rec = self.run("grpo", cmd, timeout=1500)
         problems: list[str] = []
         if not self.args.dry_run and rec["returncode"] == 0:

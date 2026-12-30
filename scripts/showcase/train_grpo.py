@@ -122,6 +122,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--zero-var-patience", type=int, default=20)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--dtype", default="auto")
+    ap.add_argument("--gradient-checkpointing", action="store_true", help="recompute policy activations to save GPU memory")
     ap.add_argument("--profile", action="store_true", help="torch profiler trace of a few steps")
     args = ap.parse_args(argv)
     if not args.tiny and not args.sft:
@@ -151,6 +152,11 @@ def main(argv: list[str] | None = None) -> int:
 
             # Zero-initialized LoRA B: the policy starts exactly at the SFT checkpoint, which the KL reference clones.
             model = maybe_lora(model, True, r=args.lora_r, lora_alpha=args.lora_alpha)
+    if args.gradient_checkpointing:
+        model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
+        model.config.use_cache = False
+        if hasattr(model, "enable_input_require_grads"):
+            model.enable_input_require_grads()
     max_new = args.max_new_tokens
     if max_new is None:
         bpath = Path("results/showcase/token_budgets.json")
@@ -177,6 +183,8 @@ def main(argv: list[str] | None = None) -> int:
     meta = {"stage": "grpo", "sft": args.sft or "tiny", "reward": args.reward, "skills": args.skills, "n_prompts": len(prompts),
             "steps": args.steps, "prompts_per_step": args.prompts_per_step, "group_size": args.group_size,
             "max_new_tokens": max_new, "rollout_max_context": args.rollout_max_context, "temperature": args.temperature, "lr": args.lr, "kl_coef": args.kl_coef, "lora": args.lora, "init_adapter": args.init_adapter,
+            "micro_batch_size": args.micro_batch_size, "gradient_checkpointing": args.gradient_checkpointing,
+            "vllm_gpu_mem": args.vllm_gpu_mem,
             "dynamic_sampling": not args.no_dynamic_sampling, "seed": args.seed, "device": str(next(model.parameters()).device),
             "engine": engine.engine if engine is not None else "legacy"}
     monitor = ZeroVarianceMonitor(args.zero_var_threshold, args.zero_var_patience)

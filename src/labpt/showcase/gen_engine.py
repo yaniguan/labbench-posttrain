@@ -271,6 +271,10 @@ def hf_batched_generate(
     batches = _split_to_fit(model, _pack(lengths, max_new, max_batch_rows, max_batch_tokens), lengths, max_new, budget)
     was_training = model.training
     model.eval()
+    # Checkpointing disables the KV cache during generation; suspend it only while generating.
+    checkpointed = [m for m in model.modules() if getattr(m, "gradient_checkpointing", False) is True]
+    for m in checkpointed:
+        m.gradient_checkpointing = False
 
     def run_batch(b_i: int, idx: list[int]) -> None:
         rows = [list(prompt_ids[i]) for i in idx]
@@ -291,7 +295,7 @@ def hf_batched_generate(
             torch.cuda.synchronize()
         t0 = time.perf_counter()
         with torch.no_grad():
-            seqs = model.generate(input_ids=input_ids, attention_mask=attn, max_new_tokens=int(max_new),
+            seqs = model.generate(input_ids=input_ids, attention_mask=attn, max_new_tokens=int(max_new), use_cache=True,
                                   pad_token_id=pad, eos_token_id=eos, **kw)
         if hasattr(seqs, "sequences"):
             seqs = seqs.sequences
@@ -332,6 +336,8 @@ def hf_batched_generate(
                 stack += [(n_split + 1, idx[half:]), (n_split, idx[:half])]
                 n_split += 2
     finally:
+        for m in checkpointed:
+            m.gradient_checkpointing = True
         if was_training:
             model.train()
     return [o for o in out if o is not None]
@@ -428,8 +434,23 @@ class VLLMCore:
         release_cuda_memory()
 
     def sync_weights(self, model: Any) -> None:
-        """Copy the policy weights into the vLLM model (single-GPU, same process); LoRA is merged temporarily."""
-        params = merged_named_weights(model)
+        """Copy the policy weights into the vLLM model (single-GPU, same process); LoRA is merged temporarily.
+
+        Pass the merged weights directly: vLLM copies them, and cloning the whole model here would
+        need another full copy of the policy on the GPU (about 8 GB for Qwen3-4B).
+        """
+        if not hasattr(model, "peft_config"):
+            self._load_weights(merged_named_weights(model))
+            return
+        model.merge_adapter()
+        try:
+            params = [(n.replace(".base_layer.", "."), p.detach())
+                      for n, p in model.get_base_model().named_parameters() if "lora_" not in n]
+            self._load_weights(params)
+        finally:
+            model.unmerge_adapter()
+
+    def _load_weights(self, params: Any) -> None:
         engine = self.llm.llm_engine
         for path in (
             lambda: engine.model_executor.driver_worker.model_runner.model,
@@ -678,6 +699,7 @@ class RolloutEngine:
         try:
             if self.engine == "vllm":
                 if self.core is None:
+                    release_cuda_memory()
                     self.core = VLLMCore(str(self.model_path), max_model_len=self.max_model_len or max_ctx,
                                          gpu_memory_utilization=self.gpu_mem, seed=int(seed), in_process=True)
                 self.core.sync_weights(model)

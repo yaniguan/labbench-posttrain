@@ -166,6 +166,13 @@ class Pilot:
     def pilot_sft_full(self) -> int:
         """Full fine-tuning fallback, only when the LoRA pilot misses the SFT gate on some skill."""
         first = _read(self.res / "sft_gate.json")
+        if self.cfg["sft"]["mode"] == "lora" and not self.cfg["sft"].get("full_fallback", True):
+            gate = first.get("skills", {})
+            if not self.dry:
+                _write(self.res / "sft_choice.json", {"mode": "lora", "gate": gate,
+                       "lora_passing": sum(v["pass"] for v in gate.values()), "full_fallback": "disabled"})
+            print("pilot_sft_full: disabled in config; keeping the LoRA checkpoint", flush=True)
+            return 0
         if self.cfg["sft"]["mode"] != "lora" or (first and all(v["pass"] for v in first["skills"].values())):
             print("pilot_sft_full: not needed", flush=True)
             return 0
@@ -217,6 +224,14 @@ class Pilot:
                "--kl-coef", str(g["kl_coef"]), "--temperature", str(g["temperature"]), "--micro-batch-size", str(g["micro_batch_size"]),
                "--resample-rounds", str(g["resample_rounds"]), "--seed", str(self.cfg.get("seed", 0)), "--engine", self.engine,
                "--lr", str(g["lr_lora"] if ch["mode"] == "lora" else g["lr_full"])]
+        if "vllm_gpu_mem" in g:
+            cmd += ["--vllm-gpu-mem", str(g["vllm_gpu_mem"])]
+        if "rollout_max_context" in g:
+            cmd += ["--rollout-max-context", str(g["rollout_max_context"])]
+        if "rollout_batch_tokens" in g:
+            cmd += ["--rollout-batch-tokens", str(g["rollout_batch_tokens"])]
+        if g.get("gradient_checkpointing"):
+            cmd.append("--gradient-checkpointing")
         if ch["mode"] == "lora":
             cmd += ["--lora", "--init-adapter", f"{ch['dir']}/adapter"]
         rc = self.run(cmd)

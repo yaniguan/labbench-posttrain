@@ -335,7 +335,7 @@ def test_gpu_smoke_dry_run_mirrors_the_pilot_flags(capsys):
     assert smoke.main(["--dry-run", "--allow-no-nsys"]) == 0
     out = capsys.readouterr().out
     sft = next(line for line in out.splitlines() if "[sft]" in line)
-    for flag in ("--lora", "--gradient-checkpointing", "--nvtx", "--micro-batch-size 2", "--max-length 8192", "Qwen/Qwen3-1.7B"):
+    for flag in ("--lora", "--gradient-checkpointing", "--nvtx", "--micro-batch-size 2", "--max-length 8192", "Qwen/Qwen3-4B"):
         assert flag in sft
     grpo = next(line for line in out.splitlines() if "[grpo]" in line)
     assert "--init-adapter" in grpo and "--engine auto" in grpo
