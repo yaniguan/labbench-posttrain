@@ -1,0 +1,17 @@
+Loading weights:   0%|          | 0/311 [00:00<?, ?it/s]Loading weights:  43%|████▎     | 134/311 [00:00<00:00, 1303.10it/s]Loading weights: 100%|██████████| 311/311 [00:00<00:00, 1751.88it/s]
+Traceback (most recent call last):
+  File "/home/ubuntu/lambda-p1/scripts/reeval_b11_sft_1792.py", line 152, in <module>
+    main()
+  File "/home/ubuntu/lambda-p1/scripts/reeval_b11_sft_1792.py", line 62, in main
+    splits = b.load_interleaved_operator_splits(tok, smoke=False)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ubuntu/lambda-p1/labbench-posttrain-pr98-fixed/scripts/posttrain/run_interleaved_varlen_operator_gpu.py", line 294, in load_interleaved_operator_splits
+    for line in (REPO_ROOT / "data" / "v0" / "tasks" / "sft_train.jsonl").read_text(encoding="utf-8").splitlines():
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/pathlib.py", line 1027, in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/pathlib.py", line 1013, in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: '/home/ubuntu/lambda-p1/labbench-posttrain-pr98-fixed/data/v0/tasks/sft_train.jsonl'
