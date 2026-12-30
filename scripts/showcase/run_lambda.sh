@@ -61,11 +61,15 @@ REUSE_FROM="${REUSE_FROM:-}"
 REUSE_STAGES="${REUSE_STAGES:-cpu_baselines}"
 SMOKE_ARGS="${SMOKE_ARGS:-}"
 SMOKE_EXIT=5
+HOLD_EXIT=6
+FAILED_STAGE=""
+# Required stages whose failure keeps the instance for an SSH fix instead of writing JOB_STOPPED.
+HOLD_STAGES=" setup data gpu_smoke leakage controls cpu_baselines base_baselines large_baselines pilot_sft pilot_sft_eval pilot_sft_full pilot_variance pilot_grpo pilot_gates "
 mkdir -p "$STAGES_DIR" "$LOGS" "$PROF"
 [[ -f $STAGES_DIR/JOB_START ]] || echo "${JOB_START_EPOCH:-$(date +%s)}" > "$STAGES_DIR/JOB_START"
 JOB_START_EPOCH="${JOB_START_EPOCH:-$(cat "$STAGES_DIR/JOB_START")}"
 export JOB_START_EPOCH PRICE_PER_HOUR
-rm -f "$STAGES_DIR/JOB_DONE" "$STAGES_DIR/JOB_STOPPED" "$STAGES_DIR/JOB_SMOKE_FAILED"
+rm -f "$STAGES_DIR/JOB_DONE" "$STAGES_DIR/JOB_STOPPED" "$STAGES_DIR/JOB_SMOKE_FAILED" "$STAGES_DIR/JOB_HOLD_FAILED"
 
 # Estimated H100 SXM hours per stage (docs/showcase/COST_PLAN.md; estimates, used only by the guard).
 declare -A EST_H=(
@@ -158,6 +162,11 @@ stage() {  # stage <name> <command...>
     log "FAILED $name ($reason); see $LOGS/$name.log"
     if [[ "$OPTIONAL" == *" $name "* ]]; then return 0; fi
     if [[ $name == gpu_smoke ]]; then STOP=$SMOKE_EXIT; return 0; fi
+    if [[ " $HOLD_STAGES " == *" $name "* ]]; then
+      FAILED_STAGE=$name
+      STOP=$HOLD_EXIT
+      return 0
+    fi
     STOP=$([[ $rc -eq 3 ]] && echo 3 || echo 1)
   fi
 }
@@ -181,17 +190,55 @@ install_nsys() {  # best effort: an existing install, the configured apt reposit
     sudo apt-get install -y -q nsight-systems-cli >/dev/null 2>&1
 }
 
+
+ensure_python312() {  # always build the venv with Python 3.12, independent of the image python
+  local ver=""
+  if [[ -x "$PY" ]]; then
+    ver=$("$PY" -c 'import sys; print("%d.%d" % sys.version_info[:2])' || true)
+  fi
+  if [[ $ver == 3.12 ]]; then return 0; fi
+  if [[ -e "$VENV" ]]; then
+    echo "existing venv python is ${ver:-missing}; recreating it with Python 3.12"
+    rm -rf "$VENV"
+  fi
+  if ! command -v uv >/dev/null 2>&1; then
+    curl -LsSf https://astral.sh/uv/install.sh | sh
+    export PATH="$HOME/.local/bin:$PATH"
+  fi
+  command -v uv >/dev/null 2>&1 || { echo "uv is required to install Python 3.12"; return 1; }
+  uv python install 3.12
+  uv venv --python 3.12 --seed "$VENV"
+  ver=$("$PY" -c 'import sys; print("%d.%d" % sys.version_info[:2])')
+  echo "venv python $ver ($PY)"
+  [[ $ver == 3.12 ]]
+}
+
 do_setup() (  # subshell: set -e stays local to this stage
   set -e
   nvidia-smi || true
-  if [[ ! -x "$PY" ]]; then "${PYTHON_BIN:-python3}" -m venv "$VENV"; fi
+  ensure_python312
   "$PY" -m pip install -q -U pip wheel
   # Pinned versions (scripts/showcase/requirements-gpu.txt); the lock is the full resolved set for Python 3.12.
-  local cons=() pyver
+  local cons=() pyver driver major
   pyver=$("$PY" -c 'import sys; print("%d.%d" % sys.version_info[:2])')
-  if [[ $pyver == 3.12 ]]; then cons=(-c scripts/showcase/requirements-gpu.lock.txt)
-  else echo "python $pyver: requirements-gpu.lock.txt was resolved for 3.12; installing the top-level pins only"; fi
-  "$PY" -m pip install -q -r scripts/showcase/requirements-gpu.txt "${cons[@]}"
+  if [[ $pyver != 3.12 ]]; then echo "venv python is $pyver, expected 3.12"; exit 1; fi
+  cons=(-c scripts/showcase/requirements-gpu.lock.txt)
+  driver=$(nvidia-smi --query-gpu=driver_version --format=csv,noheader | head -n 1 | tr -d ' ')
+  major=${driver%%.*}
+  echo "nvidia driver $driver"
+  if [[ -z $major || ! $major =~ ^[0-9]+$ ]]; then echo "could not read NVIDIA driver version"; exit 1; fi
+  if (( major >= 580 )); then
+    echo "driver $driver supports CUDA 13; installing pinned torch 2.14.0 (CUDA 13 build)"
+    "$PY" -m pip install -q -r scripts/showcase/requirements-gpu.txt "${cons[@]}"
+  elif (( major >= 525 )); then
+    echo "driver $driver is below 580; installing torch 2.14.0+cu126"
+    "$PY" -m pip install -q 'torch==2.14.0+cu126' --index-url https://download.pytorch.org/whl/cu126
+    "$PY" -m pip install -q -r scripts/showcase/requirements-gpu.txt "${cons[@]}"
+    "$PY" -m pip install -q --force-reinstall --no-deps 'torch==2.14.0+cu126' --index-url https://download.pytorch.org/whl/cu126
+    "$PY" -c 'import torch; print("torch", torch.__version__, "cuda", torch.version.cuda, "available", torch.cuda.is_available()); raise SystemExit(0 if str(torch.version.cuda or "").startswith("12") and torch.cuda.is_available() else "torch CUDA 12.x is not usable")'
+  else
+    echo "driver $driver is too old for CUDA 12.6 torch builds"; exit 1
+  fi
   "$PY" -m pip install -q -r requirements.txt "${cons[@]}" || echo "some optional requirements failed to install (not needed by the showcase)"
   install_nsys || echo "nsys unavailable: gpu_smoke fails unless SMOKE_ARGS=--allow-no-nsys; the profile stage uses the torch profiler"
   command -v nsys && nsys --version || true
@@ -269,6 +316,12 @@ if [[ "$STOP" == "$SMOKE_EXIT" ]]; then
     > "$STAGES_DIR/JOB_SMOKE_FAILED"
   log "GPU smoke failed (exit $SMOKE_EXIT); job not finished, waiting for a fix; est. spend \$$(spend)"
   exit "$SMOKE_EXIT"
+fi
+if [[ "$STOP" == "$HOLD_EXIT" ]]; then
+  echo "{\"exit\": $HOLD_EXIT, \"stage\": \"$FAILED_STAGE\", \"spend_usd\": $(spend), \"rerun\": \"bash scripts/showcase/run_lambda.sh\"}" \
+    > "$STAGES_DIR/JOB_HOLD_FAILED"
+  log "$FAILED_STAGE failed (exit $HOLD_EXIT); job not finished, waiting for a fix; est. spend \$$(spend)"
+  exit "$HOLD_EXIT"
 fi
 if [[ -n "$STOP" ]]; then
   echo "{\"exit\": $STOP, \"spend_usd\": $(spend)}" > "$STAGES_DIR/JOB_STOPPED"
