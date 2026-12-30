@@ -1,0 +1,131 @@
+{
+ "pass": true,
+ "wall_s": 108.3,
+ "steps": {
+  "build_datasets": {
+   "cmd": "/workspace/showcase-ckpt/labbench-posttrain/scripts/showcase/build_datasets.py --out /tmp/smoke_mine/data --sizes train_sft=8 train_grpo=6 dev=4 test_id=3 test_ood=3 --workers 4",
+   "returncode": 0,
+   "wall_s": 8.0,
+   "log": "/tmp/smoke_mine/logs/build_datasets.log"
+  },
+  "baselines_cpu": {
+   "cmd": "/workspace/showcase-ckpt/labbench-posttrain/scripts/showcase/run_baselines.py --data /tmp/smoke_mine/data --out /tmp/smoke_mine/results --splits dev --workers 2 --arms oracle heuristic_regex heuristic_threshold teacher_search naive_grid repeat_incumbent",
+   "returncode": 0,
+   "wall_s": 1.8,
+   "log": "/tmp/smoke_mine/logs/baselines_cpu.log"
+  },
+  "sft": {
+   "cmd": "/workspace/showcase-ckpt/labbench-posttrain/scripts/showcase/train_sft.py --tiny --data /tmp/smoke_mine/data --out /tmp/smoke_mine/sft --steps 4 --batch-size 4 --max-length 4096 --lr 1e-3 --profile",
+   "returncode": 0,
+   "wall_s": 8.9,
+   "log": "/tmp/smoke_mine/logs/sft.log"
+  },
+  "grpo_true_reward": {
+   "cmd": "/workspace/showcase-ckpt/labbench-posttrain/scripts/showcase/train_grpo.py --tiny --sft /tmp/smoke_mine/sft/hf --data /tmp/smoke_mine/data --out /tmp/smoke_mine/grpo --steps 2 --prompts-per-step 2 --group-size 4 --max-new-tokens 32 --micro-batch-size 4",
+   "returncode": 0,
+   "wall_s": 14.2,
+   "log": "/tmp/smoke_mine/logs/grpo_true_reward.log"
+  },
+  "sft_format_fit": {
+   "cmd": "/workspace/showcase-ckpt/labbench-posttrain/scripts/showcase/train_sft.py --tiny --data /tmp/smoke_mine/data_format --skills protocol --out /tmp/smoke_mine/sft_format --steps 60 --batch-size 4 --max-length 4096 --lr 3e-3",
+   "returncode": 0,
+   "wall_s": 27.5,
+   "log": "/tmp/smoke_mine/logs/sft_format_fit.log"
+  },
+  "grpo_update_path": {
+   "cmd": "/workspace/showcase-ckpt/labbench-posttrain/scripts/showcase/train_grpo.py --tiny --sft /tmp/smoke_mine/sft_format/hf --data /tmp/smoke_mine/data_format --skills protocol --reward format --out /tmp/smoke_mine/grpo_format --steps 3 --prompts-per-step 2 --group-size 4 --max-new-tokens 24 --lr 1e-4 --micro-batch-size 4",
+   "returncode": 0,
+   "wall_s": 10.8,
+   "log": "/tmp/smoke_mine/logs/grpo_update_path.log"
+  },
+  "filter_grpo_prompts": {
+   "cmd": "/workspace/showcase-ckpt/labbench-posttrain/scripts/showcase/filter_grpo_prompts.py --model /tmp/smoke_mine/grpo/hf --data /tmp/smoke_mine/data --n 2 --group-size 2 --max-new-tokens 16 --out /tmp/smoke_mine/grpo_filter",
+   "returncode": 0,
+   "wall_s": 6.2,
+   "log": "/tmp/smoke_mine/logs/filter_grpo_prompts.log"
+  },
+  "eval_checkpoint": {
+   "cmd": "/workspace/showcase-ckpt/labbench-posttrain/scripts/showcase/eval.py --model /tmp/smoke_mine/grpo/hf --tag smoke_grpo --data /tmp/smoke_mine/data --split dev --n 2 --out /tmp/smoke_mine/eval",
+   "returncode": 0,
+   "wall_s": 14.2,
+   "log": "/tmp/smoke_mine/logs/eval_checkpoint.log"
+  },
+  "eval_compare": {
+   "cmd": "/workspace/showcase-ckpt/labbench-posttrain/scripts/showcase/eval.py --compare /tmp/smoke_mine/eval/smoke_grpo/protocol/dev.jsonl /tmp/smoke_mine/results/baselines/protocol/dev/oracle.jsonl --out /tmp/smoke_mine/eval",
+   "returncode": 0,
+   "wall_s": 0.8,
+   "log": "/tmp/smoke_mine/logs/eval_compare.log"
+  },
+  "export_checkpoint": {
+   "cmd": "/workspace/showcase-ckpt/labbench-posttrain/scripts/showcase/export_checkpoint.py --trainer-ckpt /tmp/smoke_mine/grpo/trainer.pt --tiny --tiny-context 4096 --out /tmp/smoke_mine/export",
+   "returncode": 0,
+   "wall_s": 4.2,
+   "log": "/tmp/smoke_mine/logs/export_checkpoint.log"
+  },
+  "demo_reference": {
+   "cmd": "/workspace/showcase-ckpt/labbench-posttrain/scripts/showcase/demo.py --data /tmp/smoke_mine/data --reference --indices 0 --splits test_ood",
+   "returncode": 0,
+   "wall_s": 0.8,
+   "log": "/tmp/smoke_mine/logs/demo_reference.log"
+  },
+  "demo_models": {
+   "cmd": "/workspace/showcase-ckpt/labbench-posttrain/scripts/showcase/demo.py --data /tmp/smoke_mine/data --base-model /tmp/smoke_mine/sft/hf --trained-model /tmp/smoke_mine/export --indices 0 --splits test_id --skills protocol",
+   "returncode": 0,
+   "wall_s": 10.9,
+   "log": "/tmp/smoke_mine/logs/demo_models.log"
+  }
+ },
+ "checks": {
+  "sft_fields": {
+   "rows": 4,
+   "missing": [],
+   "pass": true
+  },
+  "grpo_fields": {
+   "rows": 2,
+   "missing": [],
+   "pass": true
+  },
+  "grpo_update_fields": {
+   "rows": 3,
+   "missing": [],
+   "pass": true
+  },
+  "grpo_optimizer_step": {
+   "steps_with_update": 3,
+   "pass": true,
+   "reward_mean": [
+    0.1,
+    0.14375,
+    0.1875
+   ],
+   "kl_to_sft": [
+    0.0,
+    0.007827824912965298,
+    0.015230401419103146
+   ],
+   "grad_norm": [
+    2.0633793563224923,
+    1.3269360586865642,
+    1.300375284326619
+   ],
+   "opt_s": [
+    0.2613,
+    0.0058,
+    0.0053
+   ]
+  },
+  "grpo_true_reward_scored": {
+   "pass": true,
+   "reward_mean": [
+    0.0,
+    0.0
+   ]
+  },
+  "sft_profile_trace": {
+   "pass": true
+  }
+ },
+ "work": "/tmp/smoke_mine",
+ "note": "tiny random LM on CPU; validates code paths only, not model quality"
+}

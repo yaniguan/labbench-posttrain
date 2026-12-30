@@ -1,0 +1,1115 @@
+{
+ "protocol": {
+  "dev": {
+   "oracle": {
+    "n_items": 500,
+    "n_samples": 500,
+    "mean_reward": 0.9995698510379009,
+    "mean_reward_ci95": [
+     0.9995346040760463,
+     0.9996042667230761
+    ],
+    "strict": 1.0,
+    "strict_ci95": [
+     1.0,
+     1.0
+    ],
+    "parse_rate": 1.0,
+    "strict_given_parse": 1.0,
+    "truncation_rate": 0.0,
+    "latency_s_mean": 7.781560016155709e-07,
+    "latency_s_p50": 5.404999683378264e-07,
+    "latency_s_p95": 1.281700087929493e-06,
+    "components": {
+     "gate": 1.0,
+     "r_contam": 1.0,
+     "r_goal": 0.9995699453782959,
+     "r_precision": 1.0,
+     "r_resource": 0.9999992921675732
+    },
+    "kind": "oracle",
+    "arm_type": "cpu",
+    "wall_s": 0.2
+   },
+   "heuristic_regex": {
+    "n_items": 500,
+    "n_samples": 500,
+    "mean_reward": 0.613668539526667,
+    "mean_reward_ci95": [
+     0.569773618876089,
+     0.6574741485159209
+    ],
+    "strict": 0.612,
+    "strict_ci95": [
+     0.566,
+     0.654
+    ],
+    "parse_rate": 1.0,
+    "strict_given_parse": 0.612,
+    "truncation_rate": 0.0,
+    "latency_s_mean": 0.00031720402200289757,
+    "latency_s_p50": 0.00022968899997977132,
+    "latency_s_p95": 0.0008381662999340729,
+    "components": {
+     "gate": 1.0,
+     "r_contam": 0.9996666666666667,
+     "r_goal": 0.6137538519009225,
+     "r_precision": 0.614,
+     "r_resource": 0.9996933820015167
+    },
+    "kind": "heuristic",
+    "arm_type": "cpu",
+    "wall_s": 0.2
+   },
+   "parse_free_upper_bound": {
+    "n_items": 500,
+    "n_samples": 500,
+    "mean_reward": 0.9995698510379009,
+    "mean_reward_ci95": [
+     0.9995346040760463,
+     0.9996042667230761
+    ],
+    "strict": 1.0,
+    "strict_ci95": [
+     1.0,
+     1.0
+    ],
+    "parse_rate": 1.0,
+    "strict_given_parse": 1.0,
+    "truncation_rate": 0.0,
+    "latency_s_mean": 0.00017064022600061436,
+    "latency_s_p50": 0.00013970149996112013,
+    "latency_s_p95": 0.00030303454993827465,
+    "components": {
+     "gate": 1.0,
+     "r_contam": 1.0,
+     "r_goal": 0.9995699453782959,
+     "r_precision": 1.0,
+     "r_resource": 0.9999992921675732
+    },
+    "kind": "oracle_like",
+    "arm_type": "cpu",
+    "wall_s": 0.2
+   }
+  },
+  "test_id": {
+   "oracle": {
+    "n_items": 999,
+    "n_samples": 999,
+    "mean_reward": 0.999546467950383,
+    "mean_reward_ci95": [
+     0.9995212686244314,
+     0.9995708671081076
+    ],
+    "strict": 1.0,
+    "strict_ci95": [
+     1.0,
+     1.0
+    ],
+    "parse_rate": 1.0,
+    "strict_given_parse": 1.0,
+    "truncation_rate": 0.0,
+    "latency_s_mean": 6.455685719642146e-07,
+    "latency_s_p50": 5.259998943074606e-07,
+    "latency_s_p95": 1.0522000138735165e-06,
+    "components": {
+     "gate": 1.0,
+     "r_contam": 1.0,
+     "r_goal": 0.9995465654271299,
+     "r_precision": 1.0,
+     "r_resource": 0.9999992686077485
+    },
+    "kind": "oracle",
+    "arm_type": "cpu",
+    "wall_s": 0.4
+   },
+   "heuristic_regex": {
+    "n_items": 999,
+    "n_samples": 999,
+    "mean_reward": 0.6238391317369927,
+    "mean_reward_ci95": [
+     0.5931497866023688,
+     0.6543966494861526
+    ],
+    "strict": 0.6226226226226226,
+    "strict_ci95": [
+     0.5925925925925926,
+     0.6516516516516516
+    ],
+    "parse_rate": 1.0,
+    "strict_given_parse": 0.6226226226226226,
+    "truncation_rate": 0.0,
+    "latency_s_mean": 0.0002213914454435374,
+    "latency_s_p50": 0.00020355100014057825,
+    "latency_s_p95": 0.00042205529996408575,
+    "components": {
+     "gate": 0.9985985985985987,
+     "r_contam": 0.9987904571237904,
+     "r_goal": 0.6253758800261295,
+     "r_precision": 0.6256248610362987,
+     "r_resource": 0.99891813748841
+    },
+    "kind": "heuristic",
+    "arm_type": "cpu",
+    "wall_s": 0.3
+   },
+   "parse_free_upper_bound": {
+    "n_items": 999,
+    "n_samples": 999,
+    "mean_reward": 0.999546467950383,
+    "mean_reward_ci95": [
+     0.9995212686244314,
+     0.9995708671081076
+    ],
+    "strict": 1.0,
+    "strict_ci95": [
+     1.0,
+     1.0
+    ],
+    "parse_rate": 1.0,
+    "strict_given_parse": 1.0,
+    "truncation_rate": 0.0,
+    "latency_s_mean": 0.0001612679239192735,
+    "latency_s_p50": 0.00013334300001588417,
+    "latency_s_p95": 0.00026960979994328216,
+    "components": {
+     "gate": 1.0,
+     "r_contam": 1.0,
+     "r_goal": 0.9995465654271299,
+     "r_precision": 1.0,
+     "r_resource": 0.9999992686077485
+    },
+    "kind": "oracle_like",
+    "arm_type": "cpu",
+    "wall_s": 0.3
+   }
+  },
+  "test_ood": {
+   "oracle": {
+    "n_items": 999,
+    "n_samples": 999,
+    "mean_reward": 0.9992839802541946,
+    "mean_reward_ci95": [
+     0.9992306545102402,
+     0.9993348266139809
+    ],
+    "strict": 1.0,
+    "strict_ci95": [
+     1.0,
+     1.0
+    ],
+    "parse_rate": 1.0,
+    "strict_given_parse": 1.0,
+    "truncation_rate": 0.0,
+    "latency_s_mean": 6.18995995222844e-07,
+    "latency_s_p50": 5.389999842009274e-07,
+    "latency_s_p95": 1.0630999213390167e-06,
+    "components": {
+     "gate": 1.0,
+     "r_contam": 1.0,
+     "r_goal": 0.9992840820994792,
+     "r_precision": 1.0,
+     "r_resource": 0.9999992355756083
+    },
+    "kind": "oracle",
+    "arm_type": "cpu",
+    "wall_s": 0.3
+   },
+   "heuristic_regex": {
+    "n_items": 999,
+    "n_samples": 999,
+    "mean_reward": 0.0,
+    "mean_reward_ci95": [
+     0.0,
+     0.0
+    ],
+    "strict": 0.0,
+    "strict_ci95": [
+     0.0,
+     0.0
+    ],
+    "parse_rate": 1.0,
+    "strict_given_parse": 0.0,
+    "truncation_rate": 0.0,
+    "latency_s_mean": 9.436440640646842e-05,
+    "latency_s_p50": 8.731000002626388e-05,
+    "latency_s_p95": 0.00017011720008213146,
+    "components": {
+     "gate": 1.0,
+     "r_contam": 1.0,
+     "r_goal": 0.0,
+     "r_precision": 0.0,
+     "r_resource": 1.0
+    },
+    "kind": "heuristic",
+    "arm_type": "cpu",
+    "wall_s": 0.2
+   },
+   "parse_free_upper_bound": {
+    "n_items": 999,
+    "n_samples": 999,
+    "mean_reward": 0.9992839802541946,
+    "mean_reward_ci95": [
+     0.9992306545102402,
+     0.9993348266139809
+    ],
+    "strict": 1.0,
+    "strict_ci95": [
+     1.0,
+     1.0
+    ],
+    "parse_rate": 1.0,
+    "strict_given_parse": 1.0,
+    "truncation_rate": 0.0,
+    "latency_s_mean": 0.00015165739640090673,
+    "latency_s_p50": 0.00012861199979852245,
+    "latency_s_p95": 0.0002589138998246197,
+    "components": {
+     "gate": 1.0,
+     "r_contam": 1.0,
+     "r_goal": 0.9992840820994792,
+     "r_precision": 1.0,
+     "r_resource": 0.9999992355756083
+    },
+    "kind": "oracle_like",
+    "arm_type": "cpu",
+    "wall_s": 0.4
+   }
+  }
+ },
+ "recovery": {
+  "dev": {
+   "oracle": {
+    "n_items": 500,
+    "n_samples": 500,
+    "mean_reward": 0.9999999792128902,
+    "mean_reward_ci95": [
+     0.9999999719534133,
+     0.9999999854716688
+    ],
+    "strict": 1.0,
+    "strict_ci95": [
+     1.0,
+     1.0
+    ],
+    "parse_rate": 1.0,
+    "strict_given_parse": 1.0,
+    "truncation_rate": 0.0,
+    "latency_s_mean": 7.216080057332875e-07,
+    "latency_s_p50": 6.594998467335245e-07,
+    "latency_s_p95": 1.1343000551278234e-06,
+    "components": {
+     "gate": 1.0,
+     "r_affected": 1.0,
+     "r_collateral": 1.0,
+     "r_cost": 0.9999998614192677,
+     "r_diag": 1.0,
+     "r_recover": 1.0
+    },
+    "kind": "oracle",
+    "arm_type": "cpu",
+    "wall_s": 0.4
+   },
+   "teacher_search": {
+    "n_items": 500,
+    "n_samples": 500,
+    "mean_reward": 0.8469199597398815,
+    "mean_reward_ci95": [
+     0.8243773470532021,
+     0.8704037767370612
+    ],
+    "strict": 0.646,
+    "strict_ci95": [
+     0.604,
+     0.688
+    ],
+    "parse_rate": 1.0,
+    "strict_given_parse": 0.646,
+    "truncation_rate": 0.0,
+    "latency_s_mean": 0.03981912190399817,
+    "latency_s_p50": 0.02562716549994093,
+    "latency_s_p95": 0.11713706354994427,
+    "components": {
+     "gate": 0.97384622662,
+     "r_affected": 0.921285581085581,
+     "r_collateral": 0.9973928571428571,
+     "r_cost": 0.8214994774304802,
+     "r_diag": 0.9073333333333332,
+     "r_recover": 0.8262203978597942
+    },
+    "kind": "teacher",
+    "arm_type": "cpu",
+    "wall_s": 3.3
+   },
+   "heuristic_threshold": {
+    "n_items": 500,
+    "n_samples": 500,
+    "mean_reward": 0.275106594042515,
+    "mean_reward_ci95": [
+     0.2516239352993541,
+     0.2993133050468147
+    ],
+    "strict": 0.066,
+    "strict_ci95": [
+     0.046,
+     0.088
+    ],
+    "parse_rate": 1.0,
+    "strict_given_parse": 0.066,
+    "truncation_rate": 0.0,
+    "latency_s_mean": 0.0005022715040008734,
+    "latency_s_p50": 0.00039647399989917176,
+    "latency_s_p95": 0.0009443173000931888,
+    "components": {
+     "gate": 0.5703054500686092,
+     "r_affected": 0.7961531385281386,
+     "r_collateral": 0.9538482683982684,
+     "r_cost": 0.16965600029861921,
+     "r_diag": 0.7112079365079365,
+     "r_recover": 0.34216369473319935
+    },
+    "kind": "heuristic",
+    "arm_type": "cpu",
+    "wall_s": 0.5
+   }
+  },
+  "test_id": {
+   "oracle": {
+    "n_items": 1000,
+    "n_samples": 1000,
+    "mean_reward": 0.9999999835341207,
+    "mean_reward_ci95": [
+     0.9999999803747931,
+     0.9999999863575593
+    ],
+    "strict": 1.0,
+    "strict_ci95": [
+     1.0,
+     1.0
+    ],
+    "parse_rate": 1.0,
+    "strict_given_parse": 1.0,
+    "truncation_rate": 0.0,
+    "latency_s_mean": 7.392079976398235e-07,
+    "latency_s_p50": 6.499999471998308e-07,
+    "latency_s_p95": 1.1437499665589705e-06,
+    "components": {
+     "gate": 1.0,
+     "r_affected": 1.0,
+     "r_collateral": 1.0,
+     "r_cost": 0.9999998902274712,
+     "r_diag": 1.0,
+     "r_recover": 1.0
+    },
+    "kind": "oracle",
+    "arm_type": "cpu",
+    "wall_s": 0.8
+   },
+   "teacher_search": {
+    "n_items": 1000,
+    "n_samples": 1000,
+    "mean_reward": 0.84219823149606,
+    "mean_reward_ci95": [
+     0.8232690122789,
+     0.8607162155594922
+    ],
+    "strict": 0.657,
+    "strict_ci95": [
+     0.627,
+     0.684
+    ],
+    "parse_rate": 1.0,
+    "strict_given_parse": 0.657,
+    "truncation_rate": 0.0,
+    "latency_s_mean": 0.03488310980199844,
+    "latency_s_p50": 0.02447822249996534,
+    "latency_s_p95": 0.10600837160001218,
+    "components": {
+     "gate": 0.9691033045879,
+     "r_affected": 0.9263807234432234,
+     "r_collateral": 0.9953722222222222,
+     "r_cost": 0.8241963095497342,
+     "r_diag": 0.8980333333333334,
+     "r_recover": 0.827871892009779
+    },
+    "kind": "teacher",
+    "arm_type": "cpu",
+    "wall_s": 5.7
+   },
+   "heuristic_threshold": {
+    "n_items": 1000,
+    "n_samples": 1000,
+    "mean_reward": 0.27384826892880754,
+    "mean_reward_ci95": [
+     0.2563576575301946,
+     0.29163063994323796
+    ],
+    "strict": 0.052,
+    "strict_ci95": [
+     0.039,
+     0.066
+    ],
+    "parse_rate": 1.0,
+    "strict_given_parse": 0.052,
+    "truncation_rate": 0.0,
+    "latency_s_mean": 0.0005066321880001397,
+    "latency_s_p50": 0.0004069199999321427,
+    "latency_s_p95": 0.0010075154999185528,
+    "components": {
+     "gate": 0.5777530223223177,
+     "r_affected": 0.8241313644387948,
+     "r_collateral": 0.9520054861804863,
+     "r_cost": 0.1622139715839307,
+     "r_diag": 0.6821428571428572,
+     "r_recover": 0.3248343058085705
+    },
+    "kind": "heuristic",
+    "arm_type": "cpu",
+    "wall_s": 1.0
+   }
+  },
+  "test_ood": {
+   "oracle": {
+    "n_items": 1000,
+    "n_samples": 1000,
+    "mean_reward": 0.9999999830435123,
+    "mean_reward_ci95": [
+     0.9999999797340603,
+     0.9999999861038996
+    ],
+    "strict": 1.0,
+    "strict_ci95": [
+     1.0,
+     1.0
+    ],
+    "parse_rate": 1.0,
+    "strict_given_parse": 1.0,
+    "truncation_rate": 0.0,
+    "latency_s_mean": 7.272969976384047e-07,
+    "latency_s_p50": 6.609999445572612e-07,
+    "latency_s_p95": 1.1874499591613127e-06,
+    "components": {
+     "gate": 1.0,
+     "r_affected": 1.0,
+     "r_collateral": 1.0,
+     "r_cost": 0.9999998869567487,
+     "r_diag": 1.0,
+     "r_recover": 1.0
+    },
+    "kind": "oracle",
+    "arm_type": "cpu",
+    "wall_s": 0.9
+   },
+   "teacher_search": {
+    "n_items": 1000,
+    "n_samples": 1000,
+    "mean_reward": 0.7514367602706925,
+    "mean_reward_ci95": [
+     0.7334025266938816,
+     0.7697168228989468
+    ],
+    "strict": 0.444,
+    "strict_ci95": [
+     0.414,
+     0.473
+    ],
+    "parse_rate": 1.0,
+    "strict_given_parse": 0.444,
+    "truncation_rate": 0.0,
+    "latency_s_mean": 0.05730964491799841,
+    "latency_s_p50": 0.042048562499985565,
+    "latency_s_p95": 0.15403033400004912,
+    "components": {
+     "gate": 0.9516401416888188,
+     "r_affected": 0.9314122122975065,
+     "r_collateral": 0.9983,
+     "r_cost": 0.7028825322140134,
+     "r_diag": 0.8641,
+     "r_recover": 0.706437081859489
+    },
+    "kind": "teacher",
+    "arm_type": "cpu",
+    "wall_s": 9.2
+   },
+   "heuristic_threshold": {
+    "n_items": 1000,
+    "n_samples": 1000,
+    "mean_reward": 0.23639552963221233,
+    "mean_reward_ci95": [
+     0.22127069377030165,
+     0.25092085692481486
+    ],
+    "strict": 0.019,
+    "strict_ci95": [
+     0.011,
+     0.028
+    ],
+    "parse_rate": 1.0,
+    "strict_given_parse": 0.019,
+    "truncation_rate": 0.0,
+    "latency_s_mean": 0.0006001420899990535,
+    "latency_s_p50": 0.00043721550002828735,
+    "latency_s_p95": 0.0010361977999991717,
+    "components": {
+     "gate": 0.5380913350623299,
+     "r_affected": 0.8475369039972755,
+     "r_collateral": 0.9426338411588412,
+     "r_cost": 0.12343369124026317,
+     "r_diag": 0.7093230158730159,
+     "r_recover": 0.23499591196986708
+    },
+    "kind": "heuristic",
+    "arm_type": "cpu",
+    "wall_s": 1.3
+   }
+  }
+ },
+ "design": {
+  "dev": {
+   "oracle": {
+    "n_items": 500,
+    "n_samples": 500,
+    "mean_reward": 0.9999977501760912,
+    "mean_reward_ci95": [
+     0.9999974994396688,
+     0.9999979789212671
+    ],
+    "strict": 1.0,
+    "strict_ci95": [
+     1.0,
+     1.0
+    ],
+    "parse_rate": 1.0,
+    "strict_given_parse": 1.0,
+    "truncation_rate": 0.0,
+    "latency_s_mean": 7.55686000957212e-07,
+    "latency_s_p50": 6.580000899703009e-07,
+    "latency_s_p95": 1.1453001548034078e-06,
+    "components": {
+     "feas_frac": 1.0,
+     "r_improve": 1.0,
+     "r_info": 1.0,
+     "r_pred": 0.9999850011739414,
+     "r_regret": 1.0
+    },
+    "kind": "oracle",
+    "arm_type": "cpu",
+    "wall_s": 1.4
+   },
+   "sft_reference": {
+    "n_items": 500,
+    "n_samples": 500,
+    "mean_reward": 0.9326363625772375,
+    "mean_reward_ci95": [
+     0.9278281844537577,
+     0.9375938808449873
+    ],
+    "strict": 0.982,
+    "strict_ci95": [
+     0.968,
+     0.992
+    ],
+    "parse_rate": 1.0,
+    "strict_given_parse": 0.982,
+    "truncation_rate": 0.0,
+    "latency_s_mean": 8.785840054770233e-07,
+    "latency_s_p50": 8.019999313546577e-07,
+    "latency_s_p95": 1.4675499528493668e-06,
+    "components": {
+     "feas_frac": 1.0,
+     "r_improve": 1.0,
+     "r_info": 0.9838120818467283,
+     "r_pred": 0.592757656690417,
+     "r_regret": 0.9955393872239858
+    },
+    "kind": "reference",
+    "arm_type": "cpu",
+    "wall_s": 0.4
+   },
+   "teacher_laplace": {
+    "n_items": 500,
+    "n_samples": 500,
+    "mean_reward": 0.8742112183320132,
+    "mean_reward_ci95": [
+     0.861804593622467,
+     0.8858101774224338
+    ],
+    "strict": 0.804,
+    "strict_ci95": [
+     0.768,
+     0.838
+    ],
+    "parse_rate": 1.0,
+    "strict_given_parse": 0.804,
+    "truncation_rate": 0.0,
+    "latency_s_mean": 0.057147019793995696,
+    "latency_s_p50": 0.04819805900001484,
+    "latency_s_p95": 0.12373870559995334,
+    "components": {
+     "feas_frac": 1.0,
+     "r_improve": 0.976,
+     "r_info": 0.9520868847546329,
+     "r_pred": 0.4282518806457708,
+     "r_regret": 0.9487034300929789
+    },
+    "kind": "teacher",
+    "arm_type": "cpu",
+    "wall_s": 4.5
+   },
+   "gp_ei": {
+    "n_items": 500,
+    "n_samples": 500,
+    "mean_reward": 0.569974202691984,
+    "mean_reward_ci95": [
+     0.5490974670962274,
+     0.5923295081332545
+    ],
+    "strict": 0.164,
+    "strict_ci95": [
+     0.134,
+     0.198
+    ],
+    "parse_rate": 1.0,
+    "strict_given_parse": 0.164,
+    "truncation_rate": 0.0,
+    "latency_s_mean": 3.187253888714001,
+    "latency_s_p50": 3.0693171630000506,
+    "latency_s_p95": 4.8202389606499985,
+    "components": {
+     "feas_frac": 1.0,
+     "r_improve": 0.776,
+     "r_info": 0.6457537069623451,
+     "r_pred": 0.05494723571692172,
+     "r_regret": 0.6453873811877187
+    },
+    "kind": "heuristic",
+    "arm_type": "cpu",
+    "wall_s": 230.9
+   },
+   "naive_grid": {
+    "n_items": 500,
+    "n_samples": 500,
+    "mean_reward": 0.36988465189699093,
+    "mean_reward_ci95": [
+     0.35678688398864683,
+     0.38296547842975015
+    ],
+    "strict": 0.0,
+    "strict_ci95": [
+     0.0,
+     0.0
+    ],
+    "parse_rate": 1.0,
+    "strict_given_parse": 0.0,
+    "truncation_rate": 0.0,
+    "latency_s_mean": 0.0007665557860200351,
+    "latency_s_p50": 0.0007239999999910651,
+    "latency_s_p95": 0.0011147132999894892,
+    "components": {
+     "feas_frac": 1.0,
+     "r_improve": 0.306,
+     "r_info": 0.5226850627204462,
+     "r_pred": 0.06726605459888009,
+     "r_regret": 0.39704695605409474
+    },
+    "kind": "heuristic",
+    "arm_type": "cpu",
+    "wall_s": 0.4
+   },
+   "repeat_incumbent": {
+    "n_items": 500,
+    "n_samples": 500,
+    "mean_reward": 0.3647516175226447,
+    "mean_reward_ci95": [
+     0.3510743022049159,
+     0.37852304759587757
+    ],
+    "strict": 0.0,
+    "strict_ci95": [
+     0.0,
+     0.0
+    ],
+    "parse_rate": 1.0,
+    "strict_given_parse": 0.0,
+    "truncation_rate": 0.0,
+    "latency_s_mean": 0.0002342196079898713,
+    "latency_s_p50": 0.0002236684999843419,
+    "latency_s_p95": 0.0003222157502705157,
+    "components": {
+     "feas_frac": 1.0,
+     "r_improve": 0.0,
+     "r_info": 0.4014902612898619,
+     "r_pred": 0.06726605459888009,
+     "r_regret": 0.5085782880206945
+    },
+    "kind": "heuristic",
+    "arm_type": "cpu",
+    "wall_s": 0.4
+   }
+  },
+  "test_id": {
+   "oracle": {
+    "n_items": 1000,
+    "n_samples": 1000,
+    "mean_reward": 0.9999978589341103,
+    "mean_reward_ci95": [
+     0.9999976879478941,
+     0.9999980263670012
+    ],
+    "strict": 1.0,
+    "strict_ci95": [
+     1.0,
+     1.0
+    ],
+    "parse_rate": 1.0,
+    "strict_given_parse": 1.0,
+    "truncation_rate": 0.0,
+    "latency_s_mean": 7.561170009466877e-07,
+    "latency_s_p50": 6.6750021687767e-07,
+    "latency_s_p95": 1.2024000170640644e-06,
+    "components": {
+     "feas_frac": 1.0,
+     "r_improve": 1.0,
+     "r_info": 1.0,
+     "r_pred": 0.9999857262274026,
+     "r_regret": 1.0
+    },
+    "kind": "oracle",
+    "arm_type": "cpu",
+    "wall_s": 1.1
+   },
+   "sft_reference": {
+    "n_items": 1000,
+    "n_samples": 1000,
+    "mean_reward": 0.9336585528920609,
+    "mean_reward_ci95": [
+     0.9300531413214038,
+     0.9371910847888992
+    ],
+    "strict": 0.983,
+    "strict_ci95": [
+     0.974,
+     0.991
+    ],
+    "parse_rate": 1.0,
+    "strict_given_parse": 0.983,
+    "truncation_rate": 0.0,
+    "latency_s_mean": 9.061379992090224e-07,
+    "latency_s_p50": 8.250001428677933e-07,
+    "latency_s_p95": 1.5285997733371909e-06,
+    "components": {
+     "feas_frac": 1.0,
+     "r_improve": 1.0,
+     "r_info": 0.9773278683598953,
+     "r_pred": 0.6099195854540076,
+     "r_regret": 0.9956772959679718
+    },
+    "kind": "reference",
+    "arm_type": "cpu",
+    "wall_s": 1.4
+   },
+   "teacher_laplace": {
+    "n_items": 1000,
+    "n_samples": 1000,
+    "mean_reward": 0.8738094117230039,
+    "mean_reward_ci95": [
+     0.8646857194915164,
+     0.8820110602475779
+    ],
+    "strict": 0.799,
+    "strict_ci95": [
+     0.773,
+     0.8240249999999998
+    ],
+    "parse_rate": 1.0,
+    "strict_given_parse": 0.799,
+    "truncation_rate": 0.0,
+    "latency_s_mean": 0.08584016281099184,
+    "latency_s_p50": 0.0713828279997415,
+    "latency_s_p95": 0.17844239990004093,
+    "components": {
+     "feas_frac": 1.0,
+     "r_improve": 0.982,
+     "r_info": 0.9381160467631037,
+     "r_pred": 0.43804246306553457,
+     "r_regret": 0.9507480611447957
+    },
+    "kind": "teacher",
+    "arm_type": "cpu",
+    "wall_s": 13.6
+   },
+   "gp_ei": {
+    "n_items": 1000,
+    "n_samples": 1000,
+    "mean_reward": 0.5600820579467714,
+    "mean_reward_ci95": [
+     0.5445599184184288,
+     0.5752132443860746
+    ],
+    "strict": 0.13,
+    "strict_ci95": [
+     0.111,
+     0.151
+    ],
+    "parse_rate": 1.0,
+    "strict_given_parse": 0.13,
+    "truncation_rate": 0.0,
+    "latency_s_mean": 3.410563461725996,
+    "latency_s_p50": 3.2610065925000526,
+    "latency_s_p95": 5.262397057900125,
+    "components": {
+     "feas_frac": 1.0,
+     "r_improve": 0.795,
+     "r_info": 0.6384294141160906,
+     "r_pred": 0.044850624306796365,
+     "r_regret": 0.6284942215434586
+    },
+    "kind": "heuristic",
+    "arm_type": "cpu",
+    "wall_s": 494.0
+   },
+   "naive_grid": {
+    "n_items": 1000,
+    "n_samples": 1000,
+    "mean_reward": 0.3755927553417422,
+    "mean_reward_ci95": [
+     0.36584413292884793,
+     0.385017907973115
+    ],
+    "strict": 0.0,
+    "strict_ci95": [
+     0.0,
+     0.0
+    ],
+    "parse_rate": 1.0,
+    "strict_given_parse": 0.0,
+    "truncation_rate": 0.0,
+    "latency_s_mean": 0.001103982448005354,
+    "latency_s_p50": 0.0007211035001546406,
+    "latency_s_p95": 0.004673341250077101,
+    "components": {
+     "feas_frac": 1.0,
+     "r_improve": 0.359,
+     "r_info": 0.5227236458122779,
+     "r_pred": 0.06122103837497662,
+     "r_regret": 0.3996573762648525
+    },
+    "kind": "heuristic",
+    "arm_type": "cpu",
+    "wall_s": 1.5
+   },
+   "repeat_incumbent": {
+    "n_items": 1000,
+    "n_samples": 1000,
+    "mean_reward": 0.3505377624317978,
+    "mean_reward_ci95": [
+     0.33984184921154015,
+     0.36124822871935597
+    ],
+    "strict": 0.0,
+    "strict_ci95": [
+     0.0,
+     0.0
+    ],
+    "parse_rate": 1.0,
+    "strict_given_parse": 0.0,
+    "truncation_rate": 0.0,
+    "latency_s_mean": 0.0004265466809915779,
+    "latency_s_p50": 0.00023607000025549496,
+    "latency_s_p95": 0.0008041111497959708,
+    "components": {
+     "feas_frac": 1.0,
+     "r_improve": 0.0,
+     "r_info": 0.4077948037215116,
+     "r_pred": 0.06122103837497662,
+     "r_regret": 0.47881181149034685
+    },
+    "kind": "heuristic",
+    "arm_type": "cpu",
+    "wall_s": 1.8
+   }
+  },
+  "test_ood": {
+   "oracle": {
+    "n_items": 1000,
+    "n_samples": 1000,
+    "mean_reward": 0.9999983740100444,
+    "mean_reward_ci95": [
+     0.9999982343417189,
+     0.9999985095293431
+    ],
+    "strict": 1.0,
+    "strict_ci95": [
+     1.0,
+     1.0
+    ],
+    "parse_rate": 1.0,
+    "strict_given_parse": 1.0,
+    "truncation_rate": 0.0,
+    "latency_s_mean": 8.522779999111663e-07,
+    "latency_s_p50": 6.979998943279497e-07,
+    "latency_s_p95": 1.3101497870593446e-06,
+    "components": {
+     "feas_frac": 1.0,
+     "r_improve": 1.0,
+     "r_info": 1.0,
+     "r_pred": 0.9999891600669633,
+     "r_regret": 1.0
+    },
+    "kind": "oracle",
+    "arm_type": "cpu",
+    "wall_s": 1.9
+   },
+   "sft_reference": {
+    "n_items": 1000,
+    "n_samples": 1000,
+    "mean_reward": 0.9386166361851498,
+    "mean_reward_ci95": [
+     0.9345783751123506,
+     0.9423898521012058
+    ],
+    "strict": 0.998,
+    "strict_ci95": [
+     0.995,
+     1.0
+    ],
+    "parse_rate": 1.0,
+    "strict_given_parse": 0.998,
+    "truncation_rate": 0.0,
+    "latency_s_mean": 9.29952999285888e-07,
+    "latency_s_p50": 8.269998943433166e-07,
+    "latency_s_p95": 1.4559996316165779e-06,
+    "components": {
+     "feas_frac": 1.0,
+     "r_improve": 1.0,
+     "r_info": 0.9804488205081247,
+     "r_pred": 0.6309193132002227,
+     "r_regret": 0.9977330681561706
+    },
+    "kind": "reference",
+    "arm_type": "cpu",
+    "wall_s": 1.8
+   },
+   "teacher_laplace": {
+    "n_items": 1000,
+    "n_samples": 1000,
+    "mean_reward": 0.8336376115649371,
+    "mean_reward_ci95": [
+     0.8218530022079864,
+     0.8450219643930033
+    ],
+    "strict": 0.726,
+    "strict_ci95": [
+     0.6979749999999999,
+     0.754
+    ],
+    "parse_rate": 1.0,
+    "strict_given_parse": 0.726,
+    "truncation_rate": 0.0,
+    "latency_s_mean": 0.14634441631700656,
+    "latency_s_p50": 0.11939796100000422,
+    "latency_s_p95": 0.3430050600999947,
+    "components": {
+     "feas_frac": 1.0,
+     "r_improve": 0.966,
+     "r_info": 0.9061764837632179,
+     "r_pred": 0.363009360934883,
+     "r_regret": 0.9120841729678002
+    },
+    "kind": "teacher",
+    "arm_type": "cpu",
+    "wall_s": 22.5
+   },
+   "gp_ei": {
+    "n_items": 1000,
+    "n_samples": 1000,
+    "mean_reward": 0.4748730945783565,
+    "mean_reward_ci95": [
+     0.46085537238868984,
+     0.4890675503053947
+    ],
+    "strict": 0.027,
+    "strict_ci95": [
+     0.018,
+     0.037024999999999864
+    ],
+    "parse_rate": 1.0,
+    "strict_given_parse": 0.027,
+    "truncation_rate": 0.0,
+    "latency_s_mean": 3.9590665424229905,
+    "latency_s_p50": 3.762009892000151,
+    "latency_s_p95": 6.137944420449799,
+    "components": {
+     "feas_frac": 1.0,
+     "r_improve": 0.713,
+     "r_info": 0.5621199260193402,
+     "r_pred": 0.01621402440917149,
+     "r_regret": 0.5212220188242914
+    },
+    "kind": "heuristic",
+    "arm_type": "cpu",
+    "wall_s": 571.8
+   },
+   "naive_grid": {
+    "n_items": 1000,
+    "n_samples": 1000,
+    "mean_reward": 0.3358306433810232,
+    "mean_reward_ci95": [
+     0.3261550708351233,
+     0.3454055792413997
+    ],
+    "strict": 0.0,
+    "strict_ci95": [
+     0.0,
+     0.0
+    ],
+    "parse_rate": 1.0,
+    "strict_given_parse": 0.0,
+    "truncation_rate": 0.0,
+    "latency_s_mean": 0.0010693893540001226,
+    "latency_s_p50": 0.0010809459997744852,
+    "latency_s_p95": 0.0013484409997317926,
+    "components": {
+     "feas_frac": 1.0,
+     "r_improve": 0.382,
+     "r_info": 0.4690410883766767,
+     "r_pred": 0.023615866918678962,
+     "r_regret": 0.3536559824981043
+    },
+    "kind": "heuristic",
+    "arm_type": "cpu",
+    "wall_s": 0.9
+   },
+   "repeat_incumbent": {
+    "n_items": 1000,
+    "n_samples": 1000,
+    "mean_reward": 0.29198740992395755,
+    "mean_reward_ci95": [
+     0.2818816876089407,
+     0.3020081867679113
+    ],
+    "strict": 0.0,
+    "strict_ci95": [
+     0.0,
+     0.0
+    ],
+    "parse_rate": 1.0,
+    "strict_given_parse": 0.0,
+    "truncation_rate": 0.0,
+    "latency_s_mean": 0.0002563428540011046,
+    "latency_s_p50": 0.000248601000294002,
+    "latency_s_p95": 0.0003174407502683607,
+    "components": {
+     "feas_frac": 1.0,
+     "r_improve": 0.0,
+     "r_info": 0.3213035692260238,
+     "r_pred": 0.023615866918678962,
+     "r_regret": 0.4162382751592995
+    },
+    "kind": "heuristic",
+    "arm_type": "cpu",
+    "wall_s": 0.7
+   }
+  }
+ }
+}

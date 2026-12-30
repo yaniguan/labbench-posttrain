@@ -28,6 +28,11 @@ from posttrain.losses import clip_binds, compute_is_weights, entropy_from_logits
 from posttrain.reward_baselines import score_baseline
 
 
+# Upper bound on prompt + completion tokens during rollouts. Long-context callers (for example the
+# showcase recovery skill, whose prompts exceed 4k tokens) may raise it before calling train_grpo.
+ROLLOUT_MAX_CONTEXT = 4096
+
+
 @dataclass
 class Rollout:
     prompt: str
@@ -71,7 +76,7 @@ def generate_rollouts(
         model.config.use_cache = True
     torch.manual_seed(seed)
     dev = model_device(model)
-    max_ctx = min(model_max_length(model, tokenizer), 4096)
+    max_ctx = min(model_max_length(model, tokenizer), ROLLOUT_MAX_CONTEXT)
     max_prompt = max_ctx - max_new
     if max_prompt < 2:
         raise ValueError("context window is too small for the requested completion length")

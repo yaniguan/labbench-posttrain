@@ -1,0 +1,47 @@
+# Cheap pilot for one GPU (a few hours on an A100 40GB / A6000 for a 1.7B model).
+# Gates are pre-registered; pilot.py stops at the first failed gate unless --continue-on-fail.
+model: Qwen/Qwen3-1.7B
+skills: [protocol, recovery, design]
+data: data/showcase
+out: runs/showcase/pilot
+results: results/showcase/pilot
+seed: 0
+
+base_eval:
+  n_dev: 200            # dev items per skill
+  few_shot: 3
+  few_shot_mode: fixed
+  batch_size: 8
+
+sft:
+  n_per_skill: 2000
+  steps: 400
+  batch_size: 16
+  micro_batch_size: 1
+  lr: 1.0e-5
+  max_length: 24576     # recovery prompts reach ~19k tokens (approx count, p99 18.4k) plus a ~3.9k completion
+  gradient_checkpointing: true
+
+grpo_filter:
+  n_per_skill: 300      # candidate prompts per skill
+  group_size: 8
+  temperature: 1.0
+  batch_size: 8
+
+grpo:
+  steps: 60
+  prompts_per_step: 8
+  group_size: 8
+  lr: 1.0e-6
+  kl_coef: 0.01
+  temperature: 1.0
+  micro_batch_size: 1
+  resample_rounds: 3
+
+gates:
+  sft_strict_margin_over_base: 0.15   # SFT dev strict >= best base few-shot strict + 0.15
+  sft_parse_rate_min: 0.95
+  filter_kept_min: 0.33
+  filter_zero_variance_max: 0.50
+  grpo_strict_not_below_sft: true     # GRPO dev strict >= SFT dev strict
+  grpo_reward_mean_up: true           # last-quarter train reward mean > first-quarter mean

@@ -1,0 +1,131 @@
+{
+ "skills": {
+  "protocol": {
+   "oracle_mean": {
+    "status": "pass",
+    "value": 0.9995698510379009,
+    "rule": ">= 0.99"
+   },
+   "heuristic_strict_id": {
+    "status": "pass",
+    "value": 0.612,
+    "rule": "<= 0.7",
+    "arm": "heuristic_regex",
+    "split": "dev"
+   },
+   "heuristic_strict_ood": {
+    "status": "pass",
+    "value": 0.0,
+    "rule": "<= 0.5",
+    "arm": "heuristic_regex",
+    "split": "test_ood"
+   },
+   "base_fewshot_strict": {
+    "status": "pending",
+    "value": null,
+    "rule": "in [0.03, 0.5]",
+    "note": "no base few-shot LLM result on dev"
+   },
+   "oracle_gap": {
+    "status": "pass",
+    "value": 0.38590131151123386,
+    "rule": ">= 0.25",
+    "best_arm": "heuristic_regex",
+    "best_mean": 0.613668539526667,
+    "note": "base LLM arms not yet included"
+   },
+   "grpo_filter_kept": {
+    "status": "pending",
+    "value": null,
+    "rule": ">= 0.33",
+    "note": "no GRPO filter report yet"
+   },
+   "status": "pending"
+  },
+  "recovery": {
+   "oracle_mean": {
+    "status": "pass",
+    "value": 0.9999999792128902,
+    "rule": ">= 0.99"
+   },
+   "heuristic_strict_id": {
+    "status": "pass",
+    "value": 0.066,
+    "rule": "<= 0.7",
+    "arm": "heuristic_threshold",
+    "split": "dev"
+   },
+   "heuristic_strict_ood": {
+    "status": "pass",
+    "value": 0.019,
+    "rule": "<= 0.5",
+    "arm": "heuristic_threshold",
+    "split": "test_ood"
+   },
+   "base_fewshot_strict": {
+    "status": "pending",
+    "value": null,
+    "rule": "in [0.03, 0.5]",
+    "note": "no base few-shot LLM result on dev"
+   },
+   "oracle_gap": {
+    "status": "pass",
+    "value": 0.7248933851703752,
+    "rule": ">= 0.25",
+    "best_arm": "heuristic_threshold",
+    "best_mean": 0.275106594042515,
+    "note": "base LLM arms not yet included"
+   },
+   "grpo_filter_kept": {
+    "status": "pending",
+    "value": null,
+    "rule": ">= 0.33",
+    "note": "no GRPO filter report yet"
+   },
+   "status": "pending"
+  },
+  "design": {
+   "oracle_mean": {
+    "status": "pass",
+    "value": 0.9999977501760912,
+    "rule": ">= 0.99"
+   },
+   "heuristic_strict_id": {
+    "status": "pass",
+    "value": 0.164,
+    "rule": "<= 0.7",
+    "arm": "gp_ei",
+    "split": "dev"
+   },
+   "heuristic_strict_ood": {
+    "status": "pass",
+    "value": 0.027,
+    "rule": "<= 0.5",
+    "arm": "gp_ei",
+    "split": "test_ood"
+   },
+   "base_fewshot_strict": {
+    "status": "pending",
+    "value": null,
+    "rule": "in [0.03, 0.5]",
+    "note": "no base few-shot LLM result on dev"
+   },
+   "oracle_gap": {
+    "status": "pass",
+    "value": 0.4300235474841072,
+    "rule": ">= 0.25",
+    "best_arm": "gp_ei",
+    "best_mean": 0.569974202691984,
+    "note": "base LLM arms not yet included"
+   },
+   "grpo_filter_kept": {
+    "status": "pending",
+    "value": null,
+    "rule": ">= 0.33",
+    "note": "no GRPO filter report yet"
+   },
+   "status": "pending"
+  }
+ },
+ "status": "pending"
+}
