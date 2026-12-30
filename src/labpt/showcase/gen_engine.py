@@ -13,7 +13,19 @@ Engines (``--engine``):
 
 Any engine error falls back to the existing path (``evaluation.HFGenerator`` for
 evals, ``posttrain.rl_common.generate_rollouts`` for GRPO) and is reported in
-``engine_status``.
+``engine_status``; ``engine_status["used"]`` is the engine that produced the most
+recent outputs and ``engine_status["calls"]`` counts generate calls per engine.
+
+vLLM start-up and memory: vLLM must not fork its engine process after CUDA is
+initialized in the parent ("Cannot re-initialize CUDA in forked subprocess"), so
+``VLLMCore`` sets ``VLLM_WORKER_MULTIPROC_METHOD=spawn`` before vLLM is imported.
+Eval engines are cached per (checkpoint, context, memory fraction) and reused across
+arms; ``close_engines()`` shuts them down and empties the CUDA cache. A failed or
+replaced vLLM engine is shut down before an HF model is loaded, and an HF model
+loaded by the fallback is released before a vLLM engine starts, so the two are never
+resident together. HF batches are bounded by an estimate of KV-cache, activation,
+and attention memory against free GPU memory, and a batch that still runs out of
+memory is split in half and retried.
 
 GRPO rollouts return ``posttrain.rl_common.Rollout`` objects exactly like the
 existing path: prompt ids (head-truncated to ``ROLLOUT_MAX_CONTEXT - max_new``),
@@ -27,7 +39,9 @@ processor, so memory stays at one step of logits instead of
 
 from __future__ import annotations
 
+import gc
 import importlib.util
+import os
 import sys
 import time
 from collections.abc import Mapping, Sequence
@@ -38,7 +52,11 @@ CLI_ENGINES = (*ENGINES, "legacy")
 DEFAULT_MAX_BATCH_TOKENS = 262_144
 DEFAULT_MAX_BATCH_ROWS = 64
 
-engine_status: dict[str, Any] = {"requested": None, "active": None, "fallbacks": []}
+engine_status: dict[str, Any] = {"requested": None, "active": None, "used": None, "calls": {}, "fallbacks": []}
+# Eval engines, reused across arms in one process (see FastGenerator); closed by close_engines().
+_VLLM_CORES: dict[tuple[Any, ...], VLLMCore] = {}
+_HF_MODELS: dict[str, tuple[Any, Any]] = {}
+_VLLM_BROKEN: dict[str, str] = {}  # checkpoint -> start-up error; do not retry a failed start in the same process
 
 
 def vllm_available() -> bool:
@@ -62,6 +80,44 @@ def resolve_engine(name: str) -> str:
         _note_fallback("vllm", "hf", "vllm not importable or no CUDA device")
         return "hf"
     return name
+
+
+def _note_used(engine: str) -> None:
+    engine_status["used"] = engine
+    engine_status["calls"][engine] = engine_status["calls"].get(engine, 0) + 1
+
+
+def engine_report() -> dict[str, Any]:
+    """Copy of ``engine_status`` for summaries (``used`` = engine that produced the last outputs)."""
+    return dict(engine_status, calls=dict(engine_status["calls"]), fallbacks=list(engine_status["fallbacks"]))
+
+
+def _torch_cuda_ready() -> Any:
+    """``torch`` if CUDA is already initialized in this process, else None (never initializes CUDA)."""
+    torch = sys.modules.get("torch")
+    if torch is None:
+        return None
+    try:
+        return torch if torch.cuda.is_available() and torch.cuda.is_initialized() else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def release_cuda_memory() -> None:
+    gc.collect()
+    torch = _torch_cuda_ready()
+    if torch is not None:
+        torch.cuda.synchronize()
+        torch.cuda.empty_cache()
+
+
+def close_engines() -> None:
+    """Shut down cached vLLM engines and drop cached HF models, then empty the CUDA cache."""
+    for core in list(_VLLM_CORES.values()):
+        core.close()
+    _VLLM_CORES.clear()
+    _HF_MODELS.clear()
+    release_cuda_memory()
 
 
 def _note_fallback(src: str, dst: str, reason: str) -> None:
@@ -124,6 +180,61 @@ class _SampledLogprobs:
         return torch.stack(self.steps, dim=1).cpu()
 
 
+def _is_oom(exc: BaseException) -> bool:
+    torch = sys.modules.get("torch")
+    oom_type = getattr(getattr(torch, "cuda", None), "OutOfMemoryError", None) if torch is not None else None
+    return (oom_type is not None and isinstance(exc, oom_type)) or "out of memory" in str(exc).lower()
+
+
+def batch_memory_bytes(model: Any, rows: int, width: int, max_new: int) -> int:
+    """Rough upper estimate of the extra GPU memory one ``generate`` call needs (KV cache, prefill
+    activations, and an attention-score matrix in case the attention kernel materializes it)."""
+    cfg = getattr(model, "config", None)
+    get = lambda *names, default=0: next((int(getattr(cfg, n)) for n in names if getattr(cfg, n, None)), default)  # noqa: E731
+    hidden = get("hidden_size", "n_embd", default=1024)
+    layers = get("num_hidden_layers", "n_layer", default=24)
+    heads = get("num_attention_heads", "n_head", default=16)
+    kv_heads = get("num_key_value_heads", default=heads)
+    head_dim = get("head_dim", default=max(1, hidden // max(1, heads)))
+    inter = get("intermediate_size", "n_inner", default=4 * hidden)
+    vocab = get("vocab_size", default=32000)
+    try:
+        elt = next(model.parameters()).element_size()
+    except (StopIteration, AttributeError):
+        elt = 2
+    total = width + int(max_new)
+    kv = rows * total * 2 * layers * kv_heads * head_dim * elt
+    act = rows * width * (4 * hidden + 3 * inter) * elt
+    attn = rows * heads * width * width * elt  # one layer's scores during prefill
+    logits = rows * vocab * 4 * 3  # fp32 logits, processed copy, and log-softmax for one step
+    return int(kv + act + attn + logits)
+
+
+def _free_gpu_bytes(device: Any) -> int | None:
+    if getattr(device, "type", None) != "cuda":
+        return None
+    import torch
+
+    free, _ = torch.cuda.mem_get_info(device)
+    return int(free + torch.cuda.memory_reserved(device) - torch.cuda.memory_allocated(device))
+
+
+def _split_to_fit(model: Any, batches: list[list[int]], lengths: Sequence[int], max_new: int, budget: int | None) -> list[list[int]]:
+    if budget is None:
+        return batches
+    out: list[list[int]] = []
+    stack = list(reversed(batches))
+    while stack:
+        idx = stack.pop()
+        width = max(lengths[i] for i in idx)
+        if len(idx) > 1 and batch_memory_bytes(model, len(idx), width, max_new) > budget:
+            half = len(idx) // 2
+            stack += [idx[half:], idx[:half]]
+        else:
+            out.append(idx)
+    return out
+
+
 def hf_batched_generate(
     model: Any,
     tokenizer: Any,
@@ -136,11 +247,15 @@ def hf_batched_generate(
     want_logprobs: bool = False,
     max_batch_rows: int = DEFAULT_MAX_BATCH_ROWS,
     max_batch_tokens: int = DEFAULT_MAX_BATCH_TOKENS,
+    mem_fraction: float = 0.6,
 ) -> list[dict[str, Any]]:
     """Generate one completion per row of ``prompt_ids``.
 
     Returns per row ``{"ids", "logprobs", "hit_eos", "latency_s"}``; ``ids`` stop
-    after the first eos (kept) and contain no padding.
+    after the first eos (kept) and contain no padding. On CUDA, batches are split
+    until ``batch_memory_bytes`` fits in ``mem_fraction`` of the free memory, and a
+    batch that still runs out of memory is split in half and retried (a single row
+    that runs out of memory raises).
     """
     import torch
     from transformers import LogitsProcessorList
@@ -150,10 +265,14 @@ def hf_batched_generate(
     pad = tokenizer.pad_token_id if tokenizer.pad_token_id is not None else eos
     greedy = not temperature or temperature <= 0.0
     out: list[dict[str, Any] | None] = [None] * len(prompt_ids)
-    batches = _pack([len(p) for p in prompt_ids], max_new, max_batch_rows, max_batch_tokens)
+    lengths = [len(p) for p in prompt_ids]
+    free = _free_gpu_bytes(device)
+    budget = int(free * mem_fraction) if free is not None else None
+    batches = _split_to_fit(model, _pack(lengths, max_new, max_batch_rows, max_batch_tokens), lengths, max_new, budget)
     was_training = model.training
     model.eval()
-    for b_i, idx in enumerate(batches):
+
+    def run_batch(b_i: int, idx: list[int]) -> None:
         rows = [list(prompt_ids[i]) for i in idx]
         width = max(len(r) for r in rows)
         input_ids = torch.tensor([[pad] * (width - len(r)) + r for r in rows], dtype=torch.long, device=device)
@@ -192,8 +311,29 @@ def hf_batched_generate(
                 ids = ids[:cut]
                 lp = lp[:cut] if lp is not None else None
             out[i] = {"ids": ids, "logprobs": lp, "hit_eos": hit, "latency_s": dt}
-    if was_training:
-        model.train()
+
+    try:
+        stack = [(b_i, idx) for b_i, idx in reversed(list(enumerate(batches)))]
+        n_split = len(batches)
+        while stack:
+            b_i, idx = stack.pop()
+            oom = False
+            try:
+                run_batch(b_i, idx)
+            except Exception as exc:  # noqa: BLE001 - only CUDA OOM is retried
+                if not _is_oom(exc) or len(idx) == 1:
+                    raise
+                oom = True
+            if oom:  # outside the except block, so the failed batch's tensors are no longer referenced
+                release_cuda_memory()
+                half = len(idx) // 2
+                print(f"[gen_engine] hf batch of {len(idx)} rows ran out of memory; retrying as {half} + {len(idx) - half}",
+                      file=sys.stderr, flush=True)
+                stack += [(n_split + 1, idx[half:]), (n_split, idx[:half])]
+                n_split += 2
+    finally:
+        if was_training:
+            model.train()
     return [o for o in out if o is not None]
 
 
@@ -216,23 +356,76 @@ def merged_named_weights(model: Any) -> list[tuple[str, Any]]:
         model.unmerge_adapter()
 
 
+def prepare_vllm_env(*, in_process: bool = False) -> None:
+    """Environment for vLLM, set before vLLM is imported or started.
+
+    ``VLLM_WORKER_MULTIPROC_METHOD=spawn``: never fork the engine core / workers. A forked child of a
+    process that has touched CUDA fails with "Cannot re-initialize CUDA in forked subprocess" (the
+    first engine start of the H100 run, where vLLM still picked fork). ``in_process`` (GRPO weight
+    sync) also keeps the V1 engine core in this process, so nothing is forked at all.
+    """
+    os.environ.setdefault("VLLM_WORKER_MULTIPROC_METHOD", "spawn")
+    if in_process:
+        os.environ["VLLM_ENABLE_V1_MULTIPROCESSING"] = "0"
+
+
+def fit_gpu_memory_utilization(requested: float, margin: float = 0.03) -> float:
+    """``requested``, lowered to the free fraction minus ``margin`` when this process already holds GPU memory.
+
+    vLLM refuses to start when ``gpu_memory_utilization * total`` exceeds the free memory.
+    """
+    torch = _torch_cuda_ready()
+    if torch is None:
+        return float(requested)
+    free, total = torch.cuda.mem_get_info()
+    fitted = min(float(requested), free / total - margin)
+    if fitted < requested:
+        print(f"[gen_engine] gpu_memory_utilization {requested} -> {fitted:.3f} ({free / 2**30:.1f} GiB free)",
+              file=sys.stderr, flush=True)
+    return max(0.05, fitted)
+
+
 class VLLMCore:
     """Thin wrapper over ``vllm.LLM`` taking token-id prompts; optional weight sync from a torch model."""
 
     def __init__(self, model_path: str, *, max_model_len: int | None = None, gpu_memory_utilization: float = 0.35,
                  dtype: str = "bfloat16", seed: int = 0, in_process: bool = False) -> None:
-        if in_process:
-            # Weight sync needs the model in this process (vLLM V1 otherwise runs the engine core in a subprocess).
-            import os
-
-            os.environ.setdefault("VLLM_ENABLE_V1_MULTIPROCESSING", "0")
+        prepare_vllm_env(in_process=in_process)
         from vllm import LLM
 
-        kw: dict[str, Any] = {"model": model_path, "gpu_memory_utilization": gpu_memory_utilization, "dtype": dtype,
-                              "seed": seed, "enable_prefix_caching": True}
+        kw: dict[str, Any] = {"model": model_path, "gpu_memory_utilization": fit_gpu_memory_utilization(gpu_memory_utilization),
+                              "dtype": dtype, "seed": seed, "enable_prefix_caching": True}
         if max_model_len:
             kw["max_model_len"] = int(max_model_len)
-        self.llm = LLM(**kw)
+        self.in_process = in_process
+        self.llm: Any = LLM(**kw)
+
+    def close(self) -> None:
+        """Shut the engine down and release its GPU memory (the engine process exits, or in-process state is freed)."""
+        llm, self.llm = self.llm, None
+        if llm is None:
+            return
+        engine = getattr(llm, "llm_engine", None)
+        for path in (lambda: engine.engine_core.shutdown, lambda: engine.shutdown, lambda: llm.shutdown):
+            try:
+                fn = path()
+            except AttributeError:
+                continue
+            try:
+                fn()
+            except Exception as exc:  # noqa: BLE001 - teardown is best effort
+                print(f"[gen_engine] vllm shutdown: {exc!r}", file=sys.stderr, flush=True)
+            break
+        del engine, llm
+        if self.in_process:
+            try:
+                from vllm.distributed.parallel_state import destroy_distributed_environment, destroy_model_parallel
+
+                destroy_model_parallel()
+                destroy_distributed_environment()
+            except Exception:  # noqa: BLE001
+                pass
+        release_cuda_memory()
 
     def sync_weights(self, model: Any) -> None:
         """Copy the policy weights into the vLLM model (single-GPU, same process); LoRA is merged temporarily."""
@@ -310,7 +503,14 @@ def load_for_engine(model_path: str, engine: str, *, device: str | None = None, 
 
 
 class FastGenerator:
-    """Drop-in for ``evaluation.HFGenerator.generate`` with engine selection and fallback."""
+    """Drop-in for ``evaluation.HFGenerator.generate`` with engine selection and fallback.
+
+    Engine order on failure: ``vllm`` -> ``hf`` (batched) -> ``legacy_hf`` (``evaluation.HFGenerator``).
+    The vLLM engine is cached and reused by later generators with the same settings in this process;
+    a failed engine is shut down before the HF model is loaded, and a vLLM start that failed is not
+    retried for the same checkpoint in this process. ``engine_status["used"]`` names the engine
+    that produced the last ``generate`` outputs.
+    """
 
     def __init__(self, model: Any, tokenizer: Any, *, engine: str = "auto", model_path: str | None = None,
                  max_context: int | None = None, max_batch_rows: int = DEFAULT_MAX_BATCH_ROWS,
@@ -325,21 +525,51 @@ class FastGenerator:
         if self.engine == "vllm" and not model_path:
             _note_fallback("vllm", "hf", "no checkpoint path for vllm")
             self.engine = "hf"
+        if self.engine == "vllm" and str(model_path) in _VLLM_BROKEN:
+            _note_fallback("vllm", "hf", f"vllm failed earlier in this process: {_VLLM_BROKEN[str(model_path)]}")
+            self.engine = "hf"
         engine_status.update(requested=engine, active=self.engine)
         self.core: VLLMCore | None = None
         if self.engine == "vllm":
-            try:
-                self.core = VLLMCore(str(model_path), max_model_len=max_context, gpu_memory_utilization=gpu_memory_utilization)
-            except Exception as exc:  # noqa: BLE001 - any vLLM start-up failure falls back
-                _note_fallback("vllm", "hf", repr(exc))
-                self.engine = "hf"
-                engine_status["active"] = "hf"
+            key = (str(model_path), max_context, float(gpu_memory_utilization))
+            self.core = _VLLM_CORES.get(key)
+            if self.core is None:
+                for other in list(_VLLM_CORES):  # one engine at a time
+                    _VLLM_CORES.pop(other).close()
+                _HF_MODELS.clear()  # an HF fallback model of an earlier generator must not share the GPU
+                release_cuda_memory()
+                try:
+                    self.core = VLLMCore(str(model_path), max_model_len=max_context, gpu_memory_utilization=gpu_memory_utilization)
+                    _VLLM_CORES[key] = self.core
+                except Exception as exc:  # noqa: BLE001 - any vLLM start-up failure falls back
+                    self._drop_vllm(repr(exc))
+
+    def _drop_vllm(self, reason: str) -> None:
+        """Record a vLLM failure, shut the engine down, and switch to batched HF."""
+        _note_fallback("vllm", "hf", reason)
+        _VLLM_BROKEN[str(self.model_path)] = reason[:300]
+        if self.core is not None:
+            for key in [k for k, v in _VLLM_CORES.items() if v is self.core]:
+                del _VLLM_CORES[key]
+            self.core.close()
+            self.core = None
+        release_cuda_memory()
+        self.engine = "hf"
+        engine_status["active"] = "hf"
 
     def _ensure_model(self) -> None:
-        if self.model is None:
+        if self.model is not None:
+            return
+        for key in list(_VLLM_CORES):  # never keep a vLLM engine and the HF model resident together
+            _VLLM_CORES.pop(key).close()
+        path = str(self.model_path)
+        if path not in _HF_MODELS:
             from .evaluation import load_model
 
-            self.model, self.tok = load_model(str(self.model_path))
+            _HF_MODELS.clear()
+            release_cuda_memory()
+            _HF_MODELS[path] = load_model(path)
+        self.model, self.tok = _HF_MODELS[path]
 
     def generate(self, prompts: Sequence[str], max_new_tokens: int, *, temperature: float = 0.0, top_p: float = 1.0,
                  num_samples: int = 1, seed: int = 0, batch_size: int = 4) -> list[list[dict[str, Any]]]:
@@ -349,25 +579,37 @@ class FastGenerator:
         enc = [self.tok.encode(p, add_special_tokens=False) for p in prompts]
         cut = [len(e) > limit for e in enc]
         enc = [e[-limit:] for e in enc]
-        try:
-            if self.engine == "vllm" and self.core is not None:
+        raw = None
+        if self.engine == "vllm" and self.core is not None:
+            try:
                 raw = self.core.generate(enc, max_new_tokens, temperature=temperature, top_p=top_p, n=k, seed=seed)
-            else:
+                _note_used("vllm")
+            except Exception as exc:  # noqa: BLE001 - fall back to batched HF
+                self._drop_vllm(repr(exc))
+        if raw is None:
+            failed = False
+            try:
                 self._ensure_model()
                 flat = [e for e in enc for _ in range(k)]
                 res = hf_batched_generate(self.model, self.tok, flat, max_new_tokens, temperature=temperature, top_p=top_p,
                                           seed=seed, max_batch_rows=max(batch_size, self.max_batch_rows),
                                           max_batch_tokens=self.max_batch_tokens)
                 raw = [res[i * k:(i + 1) * k] for i in range(len(enc))]
-        except Exception as exc:  # noqa: BLE001 - fall back to the existing generator
-            _note_fallback(self.engine, "legacy_hf", repr(exc))
-            engine_status["active"] = "legacy_hf"
-            self._ensure_model()
-            from .evaluation import HFGenerator
+                _note_used("hf")
+            except Exception as exc:  # noqa: BLE001 - fall back to the existing generator
+                _note_fallback(self.engine, "legacy_hf", repr(exc))
+                engine_status["active"] = "legacy_hf"
+                failed = True
+            if failed:
+                release_cuda_memory()
+                self._ensure_model()
+                from .evaluation import HFGenerator
 
-            return HFGenerator(self.model, self.tok, max_context=self.max_context).generate(
-                prompts, max_new_tokens, temperature=temperature, top_p=top_p, num_samples=num_samples, seed=seed,
-                batch_size=batch_size)
+                outs = HFGenerator(self.model, self.tok, max_context=self.max_context).generate(
+                    prompts, max_new_tokens, temperature=temperature, top_p=top_p, num_samples=num_samples, seed=seed,
+                    batch_size=batch_size)
+                _note_used("legacy_hf")
+                return outs
         eos = self.tok.eos_token_id
         out: list[list[dict[str, Any]]] = []
         for i, samples in enumerate(raw):
@@ -404,8 +646,17 @@ class RolloutEngine:
     def _fallback(self, reason: str) -> None:
         nxt = "hf" if self.engine == "vllm" else "legacy"
         _note_fallback(self.engine, nxt, reason)
+        if self.core is not None:  # free the dead engine's memory before rollouts run on the training GPU
+            self.core.close()
+            self.core = None
+        release_cuda_memory()
         self.engine = nxt
         engine_status["active"] = nxt
+
+    def close(self) -> None:
+        if self.core is not None:
+            self.core.close()
+            self.core = None
 
     def __call__(self, model, tokenizer, prompts, metas, group_size, max_new, temperature, seed, *, batched_group: bool = False):
         import posttrain.rl_common as rl
@@ -413,6 +664,7 @@ class RolloutEngine:
 
         self.calls += 1
         if self.engine == "legacy":
+            _note_used("legacy")
             return rl.generate_rollouts(model, tokenizer, prompts, metas, group_size, max_new, temperature, seed,
                                         batched_group=batched_group)
         max_ctx = min(model_max_length(model, tokenizer), rl.ROLLOUT_MAX_CONTEXT)
@@ -436,8 +688,13 @@ class RolloutEngine:
                                           max_batch_rows=self.max_batch_rows, max_batch_tokens=self.max_batch_tokens)
                 per_prompt = [res[i * group_size:(i + 1) * group_size] for i in range(len(enc))]
         except Exception as exc:  # noqa: BLE001 - any engine failure falls back to the next engine
-            self._fallback(repr(exc))
+            failed = repr(exc)
+        else:
+            failed = None
+        if failed is not None:  # outside the except block, so the failed call's tensors can be freed
+            self._fallback(failed)
             return self(model, tokenizer, prompts, metas, group_size, max_new, temperature, seed, batched_group=batched_group)
+        _note_used(self.engine)
         return build_rollouts(tokenizer, prompts, metas, enc, per_prompt, max_new)
 
 

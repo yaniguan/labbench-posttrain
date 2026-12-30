@@ -72,7 +72,8 @@ Rollout engine on CPU, tiny LM, 16 prompts x group 8 x 24 new tokens: previous p
 
 | Stage | Work | h (est.) |
 |---|---|---|
-| setup | venv, vLLM, peft, nsys check | 0.25 |
+| setup | venv, pinned torch / vLLM / transformers / peft, nsys install | 0.25 |
+| gpu_smoke | 3 LoRA SFT steps, 2 GRPO steps with rollouts, one eval generation, 2-step nsys capture (Qwen3-1.7B) | 0.15 |
 | data / leakage / controls / cpu_baselines | CPU-bound; skipped if uploaded data matches `manifest.json` | 0.28 |
 | base_baselines | Qwen3-1.7B, dev n=100/skill: 0-shot greedy, 3-shot greedy + k=4 | 0.30 |
 | large_baselines | Qwen3-8B, dev n=50/skill, 0- and 3-shot greedy | 0.30 |
@@ -93,6 +94,10 @@ Rollout engine on CPU, tiny LM, 16 prompts x group 8 x 24 new tokens: previous p
 
 With the batched HF engine instead of vLLM, the generation-heavy stages (baselines, evals, filter, rollouts)
 take about 3-4x longer: total about 13 h, about $65. The budget guard skips the optional stages first.
+
+The gpu_smoke stage adds about 0.15 h (about $0.75, estimate) to every new instance. Reusing the baselines of
+an earlier run (`REUSE_FROM`, see the README) skips cpu_baselines and, when listed, the GPU baseline stages;
+on the first H100 run those took 463 s, 613 s, 1,620 s, and 326 s (measured wall time, about 50 min).
 
 ## What the pilot must measure before the full run
 

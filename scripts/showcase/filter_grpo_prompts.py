@@ -22,7 +22,7 @@ import numpy as np
 
 from labpt.showcase.arms import run_llm_arm, skill_token_budget
 from labpt.showcase.datasets import SKILLS, load_split
-from labpt.showcase.gen_engine import CLI_ENGINES, engine_status, load_for_engine
+from labpt.showcase.gen_engine import CLI_ENGINES, close_engines, engine_report, engine_status, load_for_engine
 
 def _load_prompt_keep():
     """``_prompt_keep`` from scripts/posttrain/pass_rate_filter.py (scripts/ is not a package)."""
@@ -102,7 +102,7 @@ def main(argv: list[str] | None = None) -> int:
         max_new = args.max_new_tokens or int(skill_token_budget(load_split(args.data, skill, "train_sft", 2000), tok)["budget"])
         per_prompt, stats = filter_skill(model, tok, rows, args.group_size, max_new, args.temperature, args.seed, args.batch_size,
                                          engine=args.engine, model_path=args.model)
-        stats.update({"skill": skill, "model": args.model, "engine": dict(engine_status), "max_new_tokens": max_new, "wall_s": round(time.time() - t0, 1)})
+        stats.update({"skill": skill, "model": args.model, "engine": engine_report(), "engine_used": engine_status["used"], "max_new_tokens": max_new, "wall_s": round(time.time() - t0, 1)})
         kept_all[skill] = [p["id"] for p in per_prompt if p["keep"]]
         stats["kept_ids"] = kept_all[skill]
         with (out / f"{skill}_prompts.jsonl").open("w") as fh:
@@ -112,6 +112,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{skill}: kept {stats['kept']}/{stats['n_prompts']} ({stats['kept_fraction']:.3f}); "
               f"zero-variance {stats['zero_variance_fraction']:.3f}; mean reward {stats['mean_reward']:.3f} ({stats['wall_s']}s)", flush=True)
     (out / "kept_ids.json").write_text(json.dumps({"kept_ids": kept_all}, indent=1))
+    close_engines()
     return 0
 
 

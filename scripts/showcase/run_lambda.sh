@@ -5,6 +5,9 @@
 #   bash scripts/showcase/run_lambda.sh                       # all stages, resumable
 #   ONLY="pilot_sft pilot_sft_eval" bash scripts/showcase/run_lambda.sh
 #   PRICE_PER_HOUR=4.89 BUDGET_USD=90 JOB_START_EPOCH=$(date +%s) bash scripts/showcase/run_lambda.sh
+#   REUSE_FROM=results/showcase_prev bash scripts/showcase/run_lambda.sh      # reuse uploaded CPU baselines
+#   REUSE_FROM=results/showcase_prev REUSE_STAGES="cpu_baselines base_baselines large_baselines large_baselines_optional" \
+#     bash scripts/showcase/run_lambda.sh                                      # reuse GPU baselines too
 #
 # Supervisor interface (all under results/showcase):
 #   stages/<stage>.started   epoch seconds when the stage began
@@ -12,6 +15,8 @@
 #   stages/<stage>.failed    JSON {stage, exit, wall_s, reason, log_tail}: the job stops after a required stage fails
 #   stages/<stage>.skipped   JSON {stage, reason}: optional stage skipped (budget guard or not applicable)
 #   stages/CURRENT           name of the running stage; stages/JOB_DONE or stages/JOB_STOPPED at the end
+#   stages/JOB_SMOKE_FAILED  the GPU smoke failed (exit 5): the job did NOT finish and wrote neither JOB_DONE nor
+#                            JOB_STOPPED; keep the instance, fix over SSH, and rerun this script (it resumes at gpu_smoke)
 #   logs/<stage>.log         stdout+stderr of the stage
 #   metrics_live.json        refreshed every 30 s (stage, step, loss, reward, strict, tokens/s, GPU sample, est. spend)
 #   profile/gpu_samples.csv  nvidia-smi samples every 5 s for the whole job
@@ -22,13 +27,25 @@
 # to 90, leaving $10 of a $100 cap for provisioning, download, and teardown. Set JOB_START_EPOCH to the
 # instance launch time so the guard counts the whole instance lifetime.
 #
+# GPU smoke (stage gpu_smoke, right after setup and data): a few LoRA SFT steps, a few GRPO steps with real
+# rollouts, one eval generation, and a short Nsight Systems capture (scripts/showcase/gpu_smoke.py, a few
+# minutes). SMOKE_ARGS adds flags, for example "--allow-no-nsys" or "--allow-fallback".
+#
+# Baseline reuse: with REUSE_FROM=<dir> (a results/showcase directory from an earlier run, with
+# baseline_provenance.json from scripts/showcase/baseline_cache.py stamp), each stage in REUSE_STAGES (default
+# cpu_baselines) is restored instead of run when the dataset manifest, the scoring/prompt code, and the stage
+# settings are unchanged and the stored files pass validation (baseline_cache.py restore); otherwise the stage
+# runs. Its .done marker then records "reused": true. GPU baseline stages are reused only when listed.
+#
 # Exit codes: 0 all stages done; 3 pilot no-go (stages/pilot_gates.failed, reason no-go); 4 budget stop;
-# 1 a required stage failed.
+# 5 GPU smoke failed (stages/gpu_smoke.failed and stages/JOB_SMOKE_FAILED; not a finished job); 1 a required stage failed.
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 ROOT=$(pwd)
 export PYTHONPATH="$ROOT:$ROOT/src"
 export TOKENIZERS_PARALLELISM=false
+# vLLM must never fork its engine after CUDA is initialized ("Cannot re-initialize CUDA in forked subprocess").
+export VLLM_WORKER_MULTIPROC_METHOD=spawn
 VENV="${VENV:-$ROOT/.venv-showcase}"
 PY="${PY:-$VENV/bin/python}"
 RES=results/showcase
@@ -40,15 +57,19 @@ FULL_CFG="${FULL_CFG:-configs/showcase/full.yaml}"
 PRICE_PER_HOUR="${PRICE_PER_HOUR:-4.89}"
 BUDGET_USD="${BUDGET_USD:-90}"
 ONLY="${ONLY:-}"
+REUSE_FROM="${REUSE_FROM:-}"
+REUSE_STAGES="${REUSE_STAGES:-cpu_baselines}"
+SMOKE_ARGS="${SMOKE_ARGS:-}"
+SMOKE_EXIT=5
 mkdir -p "$STAGES_DIR" "$LOGS" "$PROF"
 [[ -f $STAGES_DIR/JOB_START ]] || echo "${JOB_START_EPOCH:-$(date +%s)}" > "$STAGES_DIR/JOB_START"
 JOB_START_EPOCH="${JOB_START_EPOCH:-$(cat "$STAGES_DIR/JOB_START")}"
 export JOB_START_EPOCH PRICE_PER_HOUR
-rm -f "$STAGES_DIR/JOB_DONE" "$STAGES_DIR/JOB_STOPPED"
+rm -f "$STAGES_DIR/JOB_DONE" "$STAGES_DIR/JOB_STOPPED" "$STAGES_DIR/JOB_SMOKE_FAILED"
 
 # Estimated H100 SXM hours per stage (docs/showcase/COST_PLAN.md; estimates, used only by the guard).
 declare -A EST_H=(
-  [setup]=0.25 [data]=0.10 [leakage]=0.05 [controls]=0.03 [cpu_baselines]=0.10 [headroom_gate]=0.01
+  [setup]=0.25 [data]=0.10 [gpu_smoke]=0.15 [leakage]=0.05 [controls]=0.03 [cpu_baselines]=0.10 [headroom_gate]=0.01
   [base_baselines]=0.30 [large_baselines]=0.30 [large_baselines_optional]=0.25
   [pilot_sft]=0.15 [pilot_sft_eval]=0.08 [pilot_sft_full]=0.25 [pilot_variance]=0.08 [pilot_grpo]=0.20 [pilot_gates]=0.01
   [full_sft]=1.00 [full_sft_eval]=0.40 [full_filter]=0.50 [full_grpo_s0]=1.60 [full_grpo_s1]=1.60 [full_grpo_format]=0.80
@@ -60,7 +81,8 @@ OPTIONAL=" large_baselines_optional headroom_gate full_grpo_s1 full_grpo_format 
 
 log() { echo "[$(date +%H:%M:%S)] $*"; }
 now() { date +%s; }
-spend() { awk -v s="$JOB_START_EPOCH" -v n="$(now)" -v p="$PRICE_PER_HOUR" 'BEGIN { printf "%.2f", (n - s) / 3600 * p }'; }
+PRIOR_SPEND_USD="${PRIOR_SPEND_USD:-0}"
+spend() { awk -v s="$JOB_START_EPOCH" -v n="$(now)" -v p="$PRICE_PER_HOUR" -v prior="$PRIOR_SPEND_USD" 'BEGIN { printf "%.2f", prior + (n - s) / 3600 * p }'; }
 json_str() { "$PY" -c 'import json,sys; print(json.dumps(sys.stdin.read()))' 2>/dev/null || echo '""'; }
 marker() {  # marker <stage> <kind> <json-body>
   echo "$3" > "$STAGES_DIR/$1.$2.tmp" && mv "$STAGES_DIR/$1.$2.tmp" "$STAGES_DIR/$1.$2"
@@ -90,6 +112,17 @@ stage() {  # stage <name> <command...>
   if [[ -n "$ONLY" && " $ONLY " != *" $name "* ]]; then return 0; fi
   if [[ -f $STAGES_DIR/$name.done ]]; then log "skip $name (done)"; return 0; fi
   rm -f "$STAGES_DIR/$name.failed" "$STAGES_DIR/$name.skipped"
+  if [[ -n "$REUSE_FROM" && " $REUSE_STAGES " == *" $name "* ]]; then
+    local info
+    if info=$("$PY" scripts/showcase/baseline_cache.py restore --from "$REUSE_FROM" --stage "$name" 2> "$LOGS/$name.reuse.err" \
+                | tee "$LOGS/$name.reuse.log" | tail -n 1) && [[ "$info" == "{"* ]]; then
+      marker "$name" done "$info"
+      log "reused $name from $REUSE_FROM"
+      "$PY" scripts/showcase/baseline_cache.py stamp --results "$RES" >> "$LOGS/$name.reuse.log" 2>&1 || true
+      return 0
+    fi
+    log "cannot reuse $name from $REUSE_FROM (see $LOGS/$name.reuse.log); running it"
+  fi
   local est=${EST_H[$name]:-0.1}
   local need
   need=$(awk -v s="$(spend)" -v e="$est" -v p="$PRICE_PER_HOUR" 'BEGIN { printf "%.2f", s + e * p }')
@@ -114,37 +147,56 @@ stage() {  # stage <name> <command...>
   if [[ $rc -eq 0 ]]; then
     marker "$name" done "{\"stage\": \"$name\", \"exit\": 0, \"wall_s\": $wall, \"spend_usd\": $(spend)}"
     log "done $name (${wall}s)"
+    if [[ " cpu_baselines base_baselines large_baselines large_baselines_optional " == *" $name "* ]]; then
+      "$PY" scripts/showcase/baseline_cache.py stamp --results "$RES" >> "$LOGS/$name.log" 2>&1 || log "baseline stamp failed (reuse unavailable later)"
+    fi
   else
     local reason="exit $rc"
     [[ $name == pilot_gates && $rc -eq 3 ]] && reason="no-go: no skill passed the pilot gates"
+    [[ $name == gpu_smoke ]] && reason="gpu smoke failed (exit $rc); see results/showcase/gpu_smoke.json"
     marker "$name" failed "{\"stage\": \"$name\", \"exit\": $rc, \"wall_s\": $wall, \"spend_usd\": $(spend), \"reason\": \"$reason\", \"log_tail\": $(tail -n 30 "$LOGS/$name.log" | json_str)}"
     log "FAILED $name ($reason); see $LOGS/$name.log"
     if [[ "$OPTIONAL" == *" $name "* ]]; then return 0; fi
+    if [[ $name == gpu_smoke ]]; then STOP=$SMOKE_EXIT; return 0; fi
     STOP=$([[ $rc -eq 3 ]] && echo 3 || echo 1)
   fi
 }
 
 # ------------------------------------------------------------------ stage bodies
+install_nsys() {  # best effort: an existing install, the configured apt repositories, then NVIDIA's devtools repository
+  command -v nsys >/dev/null && return 0
+  local d
+  for d in /usr/local/cuda/bin /usr/local/cuda-*/bin /opt/nvidia/nsight-systems/*/bin /opt/nvidia/nsight-systems-cli/*/bin; do
+    if [[ -x "$d/nsys" ]]; then sudo ln -sf "$d/nsys" /usr/local/bin/nsys && return 0; fi
+  done
+  sudo apt-get update -q >/dev/null 2>&1 || true
+  sudo apt-get install -y -q nsight-systems-cli >/dev/null 2>&1 && return 0
+  local rel arch
+  rel="ubuntu$(. /etc/os-release && echo "${VERSION_ID//./}")"; arch=$(dpkg --print-architecture)
+  curl -fsSL -o /tmp/cuda-keyring.deb "https://developer.download.nvidia.com/compute/cuda/repos/$rel/x86_64/cuda-keyring_1.1-1_all.deb" &&
+    sudo dpkg -i /tmp/cuda-keyring.deb >/dev/null &&
+    echo "deb [signed-by=/usr/share/keyrings/cuda-archive-keyring.gpg] https://developer.download.nvidia.com/devtools/repos/$rel/$arch/ /" |
+      sudo tee /etc/apt/sources.list.d/nvidia-devtools.list >/dev/null &&
+    sudo apt-get update -q >/dev/null 2>&1 &&
+    sudo apt-get install -y -q nsight-systems-cli >/dev/null 2>&1
+}
+
 do_setup() (  # subshell: set -e stays local to this stage
   set -e
   nvidia-smi || true
-  if [[ ! -x "$PY" ]]; then python3 -m venv "$VENV"; fi
+  if [[ ! -x "$PY" ]]; then "${PYTHON_BIN:-python3}" -m venv "$VENV"; fi
   "$PY" -m pip install -q -U pip wheel
-  # vLLM brings a matching torch; if it cannot install, the batched HF engine is used (--engine auto).
-  "$PY" -m pip install -q vllm || echo "vllm install failed; generation falls back to batched HF generate"
-  "$PY" -m pip install -q torch "transformers>=4.56" "peft>=0.17" accelerate safetensors pyyaml scipy numpy pytest
-  "$PY" -m pip install -q -r requirements.txt || echo "some optional requirements failed to install (not needed by the showcase)"
-  "$PY" - <<'EOF'
-import importlib.util, json, torch
-info = {"torch": torch.__version__, "cuda": torch.cuda.is_available(),
-        "gpu": torch.cuda.get_device_name(0) if torch.cuda.is_available() else None,
-        "vllm": importlib.util.find_spec("vllm") is not None, "peft": importlib.util.find_spec("peft") is not None}
-print(json.dumps(info))
-open("results/showcase/env.json", "w").write(json.dumps(info, indent=1))
-EOF
-  command -v nsys >/dev/null || sudo apt-get install -y -q nsight-systems-cli >/dev/null 2>&1 || \
-    echo "nsys unavailable: the profile stage falls back to the torch profiler"
+  # Pinned versions (scripts/showcase/requirements-gpu.txt); the lock is the full resolved set for Python 3.12.
+  local cons=() pyver
+  pyver=$("$PY" -c 'import sys; print("%d.%d" % sys.version_info[:2])')
+  if [[ $pyver == 3.12 ]]; then cons=(-c scripts/showcase/requirements-gpu.lock.txt)
+  else echo "python $pyver: requirements-gpu.lock.txt was resolved for 3.12; installing the top-level pins only"; fi
+  "$PY" -m pip install -q -r scripts/showcase/requirements-gpu.txt "${cons[@]}"
+  "$PY" -m pip install -q -r requirements.txt "${cons[@]}" || echo "some optional requirements failed to install (not needed by the showcase)"
+  install_nsys || echo "nsys unavailable: gpu_smoke fails unless SMOKE_ARGS=--allow-no-nsys; the profile stage uses the torch profiler"
   command -v nsys && nsys --version || true
+  # Versions actually installed -> results/showcase/env.json; a pinned package with another version fails setup.
+  "$PY" scripts/showcase/env_report.py --pins scripts/showcase/requirements-gpu.txt --out "$RES/env.json" --check
 )
 
 do_data() {
@@ -179,6 +231,8 @@ full() { "$PY" scripts/showcase/full_run.py --config "$FULL_CFG" --stage "$1"; }
 stage setup do_setup
 start_samplers
 stage data do_data
+# shellcheck disable=SC2086
+stage gpu_smoke "$PY" scripts/showcase/gpu_smoke.py $SMOKE_ARGS
 stage leakage "$PY" scripts/showcase/check_leakage.py
 stage controls "$PY" scripts/showcase/audit_controls.py --n 500 --workers "$(nproc)"
 stage cpu_baselines "$PY" scripts/showcase/run_baselines.py --workers "$(nproc)"
@@ -208,6 +262,14 @@ stage report do_report
 
 stop_samplers
 rm -f "$STAGES_DIR/CURRENT"
+if [[ "$STOP" == "$SMOKE_EXIT" ]]; then
+  # Not a finished job: no JOB_DONE / JOB_STOPPED. The supervisor keeps the instance for an SSH fix; rerunning
+  # this script resumes at gpu_smoke (setup and data are already done).
+  echo "{\"exit\": $SMOKE_EXIT, \"stage\": \"gpu_smoke\", \"spend_usd\": $(spend), \"report\": \"$RES/gpu_smoke.json\", \"rerun\": \"bash scripts/showcase/run_lambda.sh\"}" \
+    > "$STAGES_DIR/JOB_SMOKE_FAILED"
+  log "GPU smoke failed (exit $SMOKE_EXIT); job not finished, waiting for a fix; est. spend \$$(spend)"
+  exit "$SMOKE_EXIT"
+fi
 if [[ -n "$STOP" ]]; then
   echo "{\"exit\": $STOP, \"spend_usd\": $(spend)}" > "$STAGES_DIR/JOB_STOPPED"
   log "job stopped (exit $STOP); est. spend \$$(spend)"

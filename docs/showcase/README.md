@@ -98,6 +98,17 @@ against a forward pass to 1e-4). With vLLM the policy weights (LoRA merged tempo
 the engine before every rollout call. Only the CPU path is tested here; the vLLM path is untested until
 the GPU run.
 
+vLLM start-up and GPU memory. The first H100 run lost its first vLLM engine start in every
+`run_baselines.py` invocation to "Cannot re-initialize CUDA in forked subprocess": vLLM forked its engine
+process after CUDA had been initialized in the parent. `VLLMCore` now sets
+`VLLM_WORKER_MULTIPROC_METHOD=spawn` before vLLM is imported (`run_lambda.sh` exports it too), and GRPO
+keeps the engine in-process for weight sync. Eval engines are cached and reused across arms in one process
+instead of one engine per arm; a failed engine is shut down before the HF fallback model is loaded, an HF
+fallback model is released before a new engine starts, and `close_engines()` runs at the end of
+`run_baselines.py`, `eval.py`, and `filter_grpo_prompts.py`. Batched HF `generate` bounds each batch by an
+estimate of KV-cache, activation, and attention memory against free GPU memory and, on CUDA OOM, splits
+the batch in half and retries. Summaries record `engine_used`, the engine that produced the outputs.
+
 ### LoRA
 
 `train_sft.py --lora --lora-r 64 --lora-alpha 128` saves the adapter (`<out>/adapter`) and a merged
@@ -108,7 +119,7 @@ the setup stage installs it on the GPU machine.
 
 ### Staged GPU job (`run_lambda.sh`)
 
-Stages: setup, data (skipped when uploaded data matches `manifest.json`), leakage, controls,
+Stages: setup, data (skipped when uploaded data matches `manifest.json`), gpu_smoke, leakage, controls,
 cpu_baselines, base_baselines (Qwen3-1.7B), large_baselines (Qwen3-8B; Qwen2.5-7B-Instruct optional),
 headroom_gate, pilot_sft (LoRA), pilot_sft_eval, pilot_sft_full (only if LoRA misses the gate),
 pilot_variance, pilot_grpo, pilot_gates, then for the passing skills only: full_sft, full_sft_eval,
@@ -124,6 +135,32 @@ reward, strict rate, KL, tokens/s, last GPU sample, estimated spend). Per-step J
 `stats_*.csv`), `torch_sft/` and `torch_grpo/` (`trace.json`), and `summary.{json,md}`. A budget guard
 skips optional stages, and stops before a required one, when the estimated spend would pass
 `BUDGET_USD` (default $90). Exit 3 means a pilot no-go.
+
+**Pinned environment.** Setup installs `scripts/showcase/requirements-gpu.txt` (torch 2.14.0, vllm 0.36.0,
+transformers 5.27.1, peft 0.22.0, accelerate 1.16.0) with `requirements-gpu.lock.txt` as constraints
+(the full set resolved together with `requirements.txt` for Python 3.12), then
+`env_report.py --check` writes `results/showcase/env.json` (installed versions, CUDA build, driver, nsys)
+and fails setup if a pinned package has another version. torch 2.14.0 and vllm 0.36.0 are what the first
+run installed unpinned; the other pins are the newest versions compatible with them when pinned.
+
+**GPU smoke (`gpu_smoke.py`, a few minutes, before anything expensive).** With the pilot settings at tiny
+sizes: 3 LoRA SFT steps of Qwen3-1.7B with gradient checkpointing and NVTX, 2 GRPO steps from that adapter
+with real rollouts, one greedy eval generation of the SFT checkpoint, and a two-step Nsight Systems capture.
+It checks finite losses, logged steps, generated tokens, that GRPO and eval ran on vLLM when vLLM is
+available, and that the nsys report has the `fwd` NVTX range; it writes `results/showcase/gpu_smoke.json`.
+On failure the job writes `stages/gpu_smoke.failed` and `stages/JOB_SMOKE_FAILED` and exits 5, without
+`JOB_DONE` or `JOB_STOPPED`: the job is not finished, and rerunning `run_lambda.sh` after a fix resumes at
+gpu_smoke. `SMOKE_ARGS="--allow-no-nsys"` or `"--allow-fallback"` relaxes the nsys or engine check.
+
+**Baseline reuse.** `baseline_cache.py stamp` records, next to the baselines, the dataset manifest hash, a
+hash of the scoring and prompt code (`src/labpt/showcase` without the generation engine and training
+telemetry), the stage settings, and the engine of every LLM arm; the job stamps `results/showcase` after
+each baseline stage. With `REUSE_FROM=<earlier results/showcase>`, the stages in `REUSE_STAGES` (default
+`cpu_baselines`; list `base_baselines large_baselines large_baselines_optional` to reuse GPU baselines)
+are restored instead of run when the hashes and settings match and the stored files validate: record
+counts, record ids equal to the current split items, no verifier exceptions, re-scoring with the current
+verifiers reproduces the stored totals (every LLM record, the first 50 of each CPU arm), and every LLM arm
+names its engine. Otherwise the stage runs.
 
 One repository change was needed. `posttrain/rl_common.py` hard-coded a 4,096-token rollout
 context, and `generate_rollouts` keeps the *head* of an over-long prompt. That would

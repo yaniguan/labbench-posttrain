@@ -1,11 +1,11 @@
 {
  "pass": true,
- "wall_s": 141.9,
+ "wall_s": 154.3,
  "steps": {
   "build_datasets": {
    "cmd": "/workspace/showcase-ckpt/labbench-posttrain/scripts/showcase/build_datasets.py --out /tmp/showcase_smoke/data --sizes train_sft=8 train_grpo=6 dev=4 test_id=3 test_ood=3 --workers 4",
    "returncode": 0,
-   "wall_s": 10.5,
+   "wall_s": 10.4,
    "log": "/tmp/showcase_smoke/logs/build_datasets.log"
   },
   "baselines_cpu": {
@@ -17,55 +17,55 @@
   "sft": {
    "cmd": "/workspace/showcase-ckpt/labbench-posttrain/scripts/showcase/train_sft.py --tiny --data /tmp/showcase_smoke/data --out /tmp/showcase_smoke/sft --steps 4 --batch-size 4 --max-length 4096 --lr 1e-3 --profile",
    "returncode": 0,
-   "wall_s": 8.6,
+   "wall_s": 9.3,
    "log": "/tmp/showcase_smoke/logs/sft.log"
   },
   "grpo_true_reward": {
    "cmd": "/workspace/showcase-ckpt/labbench-posttrain/scripts/showcase/train_grpo.py --tiny --sft /tmp/showcase_smoke/sft/hf --data /tmp/showcase_smoke/data --steps 2 --prompts-per-step 2 --group-size 4 --max-new-tokens 32 --micro-batch-size 4 --out /tmp/showcase_smoke/grpo --engine hf",
    "returncode": 0,
-   "wall_s": 12.7,
+   "wall_s": 13.6,
    "log": "/tmp/showcase_smoke/logs/grpo_true_reward.log"
   },
   "grpo_legacy_engine": {
    "cmd": "/workspace/showcase-ckpt/labbench-posttrain/scripts/showcase/train_grpo.py --tiny --sft /tmp/showcase_smoke/sft/hf --data /tmp/showcase_smoke/data --steps 2 --prompts-per-step 2 --group-size 4 --max-new-tokens 32 --micro-batch-size 4 --out /tmp/showcase_smoke/grpo_legacy --engine legacy",
    "returncode": 0,
-   "wall_s": 13.2,
+   "wall_s": 14.5,
    "log": "/tmp/showcase_smoke/logs/grpo_legacy_engine.log"
   },
   "sft_format_fit": {
    "cmd": "/workspace/showcase-ckpt/labbench-posttrain/scripts/showcase/train_sft.py --tiny --data /tmp/showcase_smoke/data_format --skills protocol --out /tmp/showcase_smoke/sft_format --steps 60 --batch-size 4 --max-length 4096 --lr 3e-3",
    "returncode": 0,
-   "wall_s": 25.2,
+   "wall_s": 26.3,
    "log": "/tmp/showcase_smoke/logs/sft_format_fit.log"
   },
   "grpo_update_path": {
    "cmd": "/workspace/showcase-ckpt/labbench-posttrain/scripts/showcase/train_grpo.py --tiny --sft /tmp/showcase_smoke/sft_format/hf --data /tmp/showcase_smoke/data_format --skills protocol --reward format --out /tmp/showcase_smoke/grpo_format --steps 3 --prompts-per-step 2 --group-size 4 --max-new-tokens 24 --lr 1e-4 --micro-batch-size 4",
    "returncode": 0,
-   "wall_s": 10.1,
+   "wall_s": 10.5,
    "log": "/tmp/showcase_smoke/logs/grpo_update_path.log"
   },
   "filter_grpo_prompts": {
    "cmd": "/workspace/showcase-ckpt/labbench-posttrain/scripts/showcase/filter_grpo_prompts.py --model /tmp/showcase_smoke/grpo/hf --data /tmp/showcase_smoke/data --n 2 --group-size 2 --max-new-tokens 16 --out /tmp/showcase_smoke/grpo_filter",
    "returncode": 0,
-   "wall_s": 5.7,
+   "wall_s": 6.4,
    "log": "/tmp/showcase_smoke/logs/filter_grpo_prompts.log"
   },
   "eval_checkpoint": {
    "cmd": "/workspace/showcase-ckpt/labbench-posttrain/scripts/showcase/eval.py --model /tmp/showcase_smoke/grpo/hf --tag smoke_grpo --data /tmp/showcase_smoke/data --split dev --n 2 --out /tmp/showcase_smoke/eval",
    "returncode": 0,
-   "wall_s": 13.2,
+   "wall_s": 15.2,
    "log": "/tmp/showcase_smoke/logs/eval_checkpoint.log"
   },
   "eval_compare": {
    "cmd": "/workspace/showcase-ckpt/labbench-posttrain/scripts/showcase/eval.py --compare /tmp/showcase_smoke/eval/smoke_grpo/protocol/dev.jsonl /tmp/showcase_smoke/results/baselines/protocol/dev/oracle.jsonl --out /tmp/showcase_smoke/eval",
    "returncode": 0,
-   "wall_s": 0.8,
+   "wall_s": 0.9,
    "log": "/tmp/showcase_smoke/logs/eval_compare.log"
   },
   "export_checkpoint": {
    "cmd": "/workspace/showcase-ckpt/labbench-posttrain/scripts/showcase/export_checkpoint.py --trainer-ckpt /tmp/showcase_smoke/grpo/trainer.pt --tiny --tiny-context 4096 --out /tmp/showcase_smoke/export",
    "returncode": 0,
-   "wall_s": 4.5,
+   "wall_s": 4.8,
    "log": "/tmp/showcase_smoke/logs/export_checkpoint.log"
   },
   "demo_reference": {
@@ -77,7 +77,7 @@
   "demo_models": {
    "cmd": "/workspace/showcase-ckpt/labbench-posttrain/scripts/showcase/demo.py --data /tmp/showcase_smoke/data --base-model /tmp/showcase_smoke/sft/hf --trained-model /tmp/showcase_smoke/export --indices 0 --splits test_id --skills protocol",
    "returncode": 0,
-   "wall_s": 10.7,
+   "wall_s": 11.0,
    "log": "/tmp/showcase_smoke/logs/demo_models.log"
   },
   "demo_closed_loop_reference": {
@@ -89,7 +89,7 @@
   "demo_closed_loop_models": {
    "cmd": "/workspace/showcase-ckpt/labbench-posttrain/scripts/showcase/demo_closed_loop.py --data /tmp/showcase_smoke/data --n-scenarios 1 --policies teacher --base-model /tmp/showcase_smoke/sft/hf --trained-model /tmp/showcase_smoke/export --out /tmp/showcase_smoke/closed_loop_models",
    "returncode": 0,
-   "wall_s": 22.2,
+   "wall_s": 26.7,
    "log": "/tmp/showcase_smoke/logs/demo_closed_loop_models.log"
   },
   "live_metrics": {
@@ -101,7 +101,7 @@
   "profile_summary": {
    "cmd": "/workspace/showcase-ckpt/labbench-posttrain/scripts/showcase/profile_summary.py --out /tmp/showcase_smoke/profile --runs /tmp/showcase_smoke",
    "returncode": 0,
-   "wall_s": 0.1,
+   "wall_s": 0.2,
    "log": "/tmp/showcase_smoke/logs/profile_summary.log"
   },
   "pilot_dry_run": {
@@ -152,9 +152,9 @@
     1.3602073959177947
    ],
    "opt_s": [
-    0.2412,
-    0.0056,
-    0.0053
+    0.2506,
+    0.0052,
+    0.0052
    ]
   },
   "grpo_true_reward_scored": {
@@ -172,15 +172,19 @@
    "engine_status": {
     "requested": "hf",
     "active": "hf",
+    "used": "hf",
+    "calls": {
+     "hf": 6
+    },
     "fallbacks": []
    },
    "rollout_s_hf": [
-    1.8372,
-    3.817
+    1.8414,
+    4.0529
    ],
    "rollout_s_legacy": [
-    2.3761,
-    1.4976
+    2.6772,
+    1.6563
    ]
   },
   "closed_loop_models": {

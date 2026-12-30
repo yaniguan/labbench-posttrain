@@ -30,7 +30,7 @@ from typing import Any
 from labpt.showcase.arms import cpu_arms, run_cpu_arm_item, run_llm_arm, skill_token_budget, write_records
 from labpt.showcase.datasets import EVAL_SPLITS, SKILLS, load_split
 from labpt.showcase.evaluation import HFGenerator, load_model, summarize_with_subsets
-from labpt.showcase.gen_engine import CLI_ENGINES, FastGenerator, engine_status, load_for_engine
+from labpt.showcase.gen_engine import CLI_ENGINES, FastGenerator, close_engines, engine_report, engine_status, load_for_engine
 
 RESULTS = Path("results/showcase")
 
@@ -107,9 +107,9 @@ def run_llm(args: argparse.Namespace) -> None:
                 s = summarize_with_subsets(recs, skill, split, args.data)
                 s.update({"kind": "base_llm", "arm_type": "llm", "model": args.model, "few_shot": args.few_shot,
                           "temperature": temp, "k": k, "max_new_tokens": max_new, "wall_s": round(time.time() - t0, 1),
-                          "engine": dict(engine_status, fallbacks=list(engine_status["fallbacks"]))})
+                          "engine": engine_report(), "engine_used": engine_status["used"]})
                 merge_summary(args.out / "baselines_summary.json", skill, split, arm, s)
-                print(f"{skill}/{split}/{arm}: {_fmt(s)} ({s['wall_s']}s)", flush=True)
+                print(f"{skill}/{split}/{arm}: {_fmt(s)} ({s['wall_s']}s, engine {engine_status['used']})", flush=True)
 
 
 def run_latency(args: argparse.Namespace) -> None:
@@ -137,7 +137,7 @@ def run_latency(args: argparse.Namespace) -> None:
         n_tok = sum(o[0]["n_tokens"] for o in outs)
         prompt_tok = sum(len(tok.encode(p, add_special_tokens=False)) for p in prompts)
         report["skills"][skill] = {
-            "n_items": len(rows), "batch_size": args.batch_size, "max_new_tokens": max_new, "engine": dict(engine_status, fallbacks=list(engine_status["fallbacks"])),
+            "n_items": len(rows), "batch_size": args.batch_size, "max_new_tokens": max_new, "engine": engine_report(), "engine_used": engine_status["used"],
             "wall_s": round(dt, 3), "s_per_item": round(dt / max(1, len(rows)), 4),
             "generated_tokens": n_tok, "decode_tokens_per_s": round(n_tok / dt, 2) if dt > 0 else None,
             "prompt_tokens_mean": round(prompt_tok / max(1, len(rows)), 1),
@@ -175,14 +175,17 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--max-new-tokens-cap", type=int, default=4096)
     ap.add_argument("--latency", action="store_true", help="measure tokens/s and seconds per item for --model")
     args = ap.parse_args(argv)
-    if args.latency:
-        if not args.model:
-            ap.error("--latency needs --model")
-        run_latency(args)
-    elif args.model:
-        run_llm(args)
-    else:
-        run_cpu(args)
+    try:
+        if args.latency:
+            if not args.model:
+                ap.error("--latency needs --model")
+            run_latency(args)
+        elif args.model:
+            run_llm(args)
+        else:
+            run_cpu(args)
+    finally:
+        close_engines()
     return 0
 
 

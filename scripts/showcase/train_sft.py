@@ -50,6 +50,23 @@ def load_policy(args: argparse.Namespace) -> tuple[Any, Any]:
     return model, tok
 
 
+def add_fwd_nvtx_hooks(model: Any, nvtx: Any) -> list[Any]:
+    """Wrap each forward of ``model`` in an NVTX ``fwd`` range; returns the hook handles.
+
+    The hooks must return None: ``range_push`` / ``range_pop`` return the range depth (an int), and
+    torch treats a non-None pre-hook result as replacement positional args (``forward(0, input_ids=...)``,
+    "got multiple values for argument 'input_ids'") and a non-None forward-hook result as the output.
+    """
+
+    def _push(*_: Any) -> None:
+        nvtx.range_push("fwd")
+
+    def _pop(*_: Any) -> None:
+        nvtx.range_pop()
+
+    return [model.register_forward_pre_hook(_push), model.register_forward_hook(_pop)]
+
+
 @contextlib.contextmanager
 def nvtx_context(model: Any, enabled: bool):
     import torch
@@ -57,14 +74,13 @@ def nvtx_context(model: Any, enabled: bool):
     if not (enabled and torch.cuda.is_available()):
         yield
         return
-    pre = model.register_forward_pre_hook(lambda *_: torch.cuda.nvtx.range_push("fwd"))
-    post = model.register_forward_hook(lambda *_: torch.cuda.nvtx.range_pop())
+    handles = add_fwd_nvtx_hooks(model, torch.cuda.nvtx)
     try:
         with torch.autograd.profiler.emit_nvtx():
             yield
     finally:
-        pre.remove()
-        post.remove()
+        for h in handles:
+            h.remove()
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Any
 
 from labpt.showcase.datasets import SKILLS
-from labpt.showcase.gen_engine import CLI_ENGINES, engine_status
+from labpt.showcase.gen_engine import CLI_ENGINES, engine_report
 from labpt.showcase.telemetry import ZeroVarianceMonitor
 from labpt.showcase.training import GRPOTelemetry, RewardRecorder, ZeroVarianceAbort, load_grpo_prompts, make_reward_fn, save_hf
 
@@ -202,12 +202,14 @@ def main(argv: list[str] | None = None) -> int:
         if profiler is not None:
             profiler.__exit__(None, None, None)
         logger.out.close()
+    if engine is not None:
+        engine.close()  # release the rollout engine's GPU memory before saving
     hf_dir = save_hf(res["model"] if res else model, tok, out / "hf", adapter_dir=out / "adapter" if args.lora else None)
     recs = logger.out.records
     summary = {**meta, "status": status, "steps_logged": len(recs), "wall_s": round(time.time() - t0, 1), "hf_dir": str(hf_dir),
                "reward_mean_first": recs[0]["reward_mean"] if recs else None, "reward_mean_last": recs[-1]["reward_mean"] if recs else None,
                "reference_unchanged": res.get("reference_unchanged") if res else None,
-               "engine_status": dict(engine_status, fallbacks=list(engine_status["fallbacks"]))}
+               "engine_status": engine_report()}
     (out / "summary.json").write_text(json.dumps(summary, indent=1))
     print(f"grpo {status}: {len(recs)} steps in {summary['wall_s']}s; hf -> {hf_dir}", flush=True)
     return 0 if status == "completed" else 3

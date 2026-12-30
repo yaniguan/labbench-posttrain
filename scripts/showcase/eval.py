@@ -24,7 +24,7 @@ from typing import Any
 from labpt.showcase.arms import cpu_arms, run_cpu_arm_item, run_llm_arm, skill_token_budget, write_records
 from labpt.showcase.datasets import EVAL_SPLITS, SKILLS, latent_novel_ids, load_split, read_jsonl
 from labpt.showcase.evaluation import LATENT_SUBSET_SKILLS, mcnemar, paired_bootstrap, summarize, summarize_with_subsets
-from labpt.showcase.gen_engine import CLI_ENGINES, engine_status, load_for_engine
+from labpt.showcase.gen_engine import CLI_ENGINES, close_engines, engine_report, engine_status, load_for_engine
 
 
 def compare(a_path: str, b_path: str, data_dir: str = "data/showcase") -> dict[str, Any]:
@@ -115,7 +115,8 @@ def main(argv: list[str] | None = None) -> int:
         s = summarize_with_subsets(recs, skill, args.split, args.data)
         s["wall_s"] = round(time.time() - t0, 1)
         if args.model:
-            s["engine"] = dict(engine_status, fallbacks=list(engine_status["fallbacks"]))
+            s["engine"] = engine_report()
+            s["engine_used"] = engine_status["used"]
         summaries[skill] = s
         lo, hi = s["mean_reward_ci95"]
         print(f"{tag} {skill}/{args.split}: mean={s['mean_reward']:.3f} [{lo:.3f},{hi:.3f}] strict={s['strict']:.3f} "
@@ -124,6 +125,7 @@ def main(argv: list[str] | None = None) -> int:
             n = s["latent_novel"]
             print(f"{tag} {skill}/{args.split} novel-latent subset (n={n['n_items']}): mean={n.get('mean_reward', 0):.3f} "
                   f"strict={n.get('strict', 0):.3f}", flush=True)
+    close_engines()
     spath = Path(args.out) / tag / f"summary_{args.split}.json"
     spath.parent.mkdir(parents=True, exist_ok=True)
     spath.write_text(json.dumps(summaries, indent=1, default=str))
