@@ -1,0 +1,4 @@
+run,steps,step_time_s,rollout_s,score_s,fwd_bwd_s,opt_s,tokens_per_s,gpu_mem_peak_gb
+SFT,1500,8.054,,,,,5889.993,30.783
+GRPO s0,200,55.132,10.824,0.333,43.417,0.512,4059.444,42.642
+GRPO s1,200,55.183,11.143,0.338,43.182,0.473,4119.154,41.991

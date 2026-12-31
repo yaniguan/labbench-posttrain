@@ -1,0 +1,17 @@
+{
+ "final_run": "grpo_s1",
+ "per_skill": {
+  "recovery": {
+   "choice": "grpo_s1",
+   "dev_strict": 0.542,
+   "sft_dev_strict": 0.386
+  },
+  "design": {
+   "choice": "grpo_s1",
+   "dev_strict": 0.662,
+   "sft_dev_strict": 0.646
+  }
+ },
+ "sft_mode": "lora",
+ "rule": "dev strict; GRPO kept only if >= SFT"
+}

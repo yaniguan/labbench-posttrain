@@ -453,3 +453,29 @@ coupling is a scripted rule (see the script docstring). Results:
   filter, eval, export, both demos), not model quality.
 
 Cost and GPU planning (recommended: one H100 SXM 80GB; estimates): [COST_PLAN.md](COST_PLAN.md).
+
+## Final H100 results (Qwen3-4B LoRA)
+
+The full run trained recovery and design. Protocol was not included: its pilot SFT strict score rose from 0% to 10%, below the +15 point gate. The selected export is `grpo_s1`, chosen on dev strict accuracy.
+
+| Arm | Recovery dev / test_id / test_ood strict | Design dev / test_id / test_ood strict |
+|---|---|---|
+| Base Qwen3-4B, 3-shot (dev only, n=100) | 0.000 / - / - | 0.030 / - / - |
+| SFT | 0.386 / 0.339 / 0.160 | 0.646 / 0.606 / 0.252 |
+| GRPO s0 | 0.524 / 0.500 / 0.237 | 0.650 / 0.635 / 0.258 |
+| GRPO s1 | 0.542 / 0.489 / 0.237 | 0.662 / 0.629 / 0.269 |
+| GRPO format-only s0 (aborted) | 0.374 / 0.332 / 0.159 | 0.618 / 0.574 / 0.274 |
+
+Parse rates for the trained arms are 0.951 to 1.000. The format-only control aborted after 20 of 100 steps because reward groups had no variance.
+
+Files: [results/showcase/final/RESULTS.md](../../results/showcase/final/RESULTS.md), [analysis](../../results/showcase/final/analysis.md), [strict accuracy plot](../../results/showcase/final/strict_accuracy.png), [step-time plot](../../results/showcase/final/step_time_breakdown.png).
+
+### Limitations
+
+- Base-model scores are dev only, so the base-to-trained comparison is not available on the test splits.
+- GRPO improves recovery on both seeds and all three splits. The design gain over SFT is small, and the aborted format-only control scored 0.274 on design test_ood, above both GRPO seeds.
+- The trained model remains below the scripted teachers: recovery test_id 0.489 versus teacher search 0.657, and design test_id 0.629 versus teacher Laplace 0.799.
+- Out-of-distribution strict accuracy is much lower than in-distribution accuracy.
+- The closed-loop demo accepted 0 of 5 trained rounds because the protocol step failed in every scenario.
+- These are simulated tasks with programmatic rewards. They are not wet-lab or drug-discovery results, and they do not support a multiplicative improvement claim.
+- The Nsight GRPO capture used the Hugging Face rollout engine, so its rollout share does not describe the vLLM training runs. In the vLLM runs, a GRPO step averaged about 55 s, of which about 43 s was forward/backward and about 11 s was rollout.

@@ -1,0 +1,29 @@
+arm,skill,split,n,strict,parse_rate,mean_reward,strict_ci95_low,strict_ci95_high
+SFT,recovery,dev,500,0.386,1.0,0.6587,0.344,0.43
+SFT,design,dev,500,0.646,1.0,0.6615,0.602,0.69
+SFT,recovery,test_id,1000,0.339,1.0,0.6167,0.310975,0.368
+SFT,design,test_id,1000,0.606,1.0,0.6622,0.576,0.636
+SFT,recovery,test_ood,1000,0.16,0.998,0.4923,0.138,0.183
+SFT,design,test_ood,1000,0.252,0.951,0.3823,0.226,0.279
+GRPO s0,recovery,dev,500,0.524,1.0,0.7698,0.482,0.57
+GRPO s0,design,dev,500,0.65,1.0,0.7034,0.608,0.694
+GRPO s0,recovery,test_id,1000,0.5,1.0,0.7574,0.469,0.53
+GRPO s0,design,test_id,1000,0.635,1.0,0.7001,0.606,0.665
+GRPO s0,recovery,test_ood,1000,0.237,0.999,0.6258,0.211,0.262
+GRPO s0,design,test_ood,1000,0.258,0.952,0.3862,0.232,0.285
+GRPO s1,recovery,dev,500,0.542,1.0,0.7798,0.498,0.588
+GRPO s1,design,dev,500,0.662,1.0,0.7061,0.618,0.702
+GRPO s1,recovery,test_id,1000,0.489,0.999,0.7519,0.458,0.519
+GRPO s1,design,test_id,1000,0.629,1.0,0.7023,0.597,0.659
+GRPO s1,recovery,test_ood,1000,0.237,0.999,0.6237,0.21,0.263
+GRPO s1,design,test_ood,1000,0.269,0.968,0.3924,0.242,0.296
+GRPO format s0,recovery,dev,500,0.374,1.0,0.6537,0.332,0.418
+GRPO format s0,design,dev,500,0.618,1.0,0.6723,0.57395,0.662
+GRPO format s0,recovery,test_id,1000,0.332,1.0,0.6179,0.303,0.36
+GRPO format s0,design,test_id,1000,0.574,1.0,0.6675,0.543,0.6040249999999998
+GRPO format s0,recovery,test_ood,1000,0.159,0.998,0.4907,0.137,0.183
+GRPO format s0,design,test_ood,1000,0.274,0.955,0.3896,0.246,0.3
+base base_fs0_greedy,recovery,dev,100,0.0,0.94,0.0442,0.0,0.0
+base base_fs3_fixed_greedy,recovery,dev,100,0.0,0.93,0.0307,0.0,0.0
+base base_fs0_greedy,design,dev,100,0.0,0.91,0.1006,0.0,0.0
+base base_fs3_fixed_greedy,design,dev,100,0.03,0.84,0.1525,0.0,0.07
