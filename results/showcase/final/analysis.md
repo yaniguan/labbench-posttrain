@@ -91,7 +91,7 @@ Base Qwen3-4B was evaluated on n=100, not the full 500, and never on test_id or 
 ## What is NOT claimable
 
 - **No "Nx improvement" claims.** The base strict score is 0.000 on recovery, so any ratio is meaningless. Report absolute strict scores instead.
-- **No claim that GRPO meaningfully improves design.** The difference is small, there are no confidence intervals, and a format-only control matched or beat it on design test_ood.
+- **No claim that GRPO meaningfully improves design.** The difference is small, the per-arm confidence intervals were not used to claim significance, and a format-only control matched or beat it on design test_ood.
 - **No claim of a working closed loop.** The trained policy had 0/5 accepted rounds and failed protocol in all 5 scenarios ("protocol failed: plate not run"). Its mean final regret of 0.061 must not be presented as a closed-loop success. The heuristic policy (0.190) and the base policy (0.478 overall, but 0.829 → 0.598 in scenario 1) also reduced regret in round 2 without any accepted round. The files do not explain how regret falls in round 2 when round 1 was rejected, so this needs to be understood before any regret number is quoted.
 - **No claim of a protocol skill.** Protocol was dropped after the pilot SFT gate failed (0% to 10%, below the +15 point gate).
 - **No claim of strong generalization.** Out-of-distribution scores are 0.237 (recovery) and 0.269 (design), far below the teachers' 0.444 and 0.726.
