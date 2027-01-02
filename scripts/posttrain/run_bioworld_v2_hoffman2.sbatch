@@ -29,8 +29,8 @@ python scripts/posttrain/run_bioworld_decision_v2.py \
 python scripts/posttrain/run_interleaved_varlen_operator_gpu.py \
   --model-name Qwen/Qwen3-1.7B \
   --seeds 0 1 2 \
-  --eval-max-new-tokens 1024 \
-  --rollout-max-new-tokens 896 \
+  --eval-max-new-tokens 1792 \
+  --rollout-max-new-tokens 1792 \
   --no-resume \
   --out-dir results/posttrain/interleaved_varlen_operator_v2
 

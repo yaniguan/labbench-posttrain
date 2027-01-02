@@ -46,23 +46,25 @@ def _render_summary_md(report: dict[str, Any]) -> str:
         f"| Scaled BioWorld Ensemble Spearman (all test) | `{wm['wm_full_spearman_all']['mean']:.4f} +/- {wm['wm_full_spearman_all']['std']:.4f}` |",
         f"| BioWorld Spearman Near (`d < 0.4`) | `{wm['wm_full_spearman_near']['mean']:.4f} +/- {wm['wm_full_spearman_near']['std']:.4f}` |",
         f"| BioWorld Spearman Far OOD (`d >= 0.4`) | `{wm['wm_full_spearman_far_ood']['mean']:.4f} +/- {wm['wm_full_spearman_far_ood']['std']:.4f}` |",
-        f"| Ablation No-Rank Ensemble Spearman | `{wm['wm_norank_spearman_all']['mean']:.4f} +/- {wm['wm_norank_spearman_all']['std']:.4f}` |",
+        f"| Ablation No-Rank Ensemble Spearman ({int(wm['wm_norank_ensemble_size']['mean'])} members) | `{wm['wm_norank_spearman_all']['mean']:.4f} +/- {wm['wm_norank_spearman_all']['std']:.4f}` |",
         f"| Split-Conformal 90% Coverage (unseen DOIs) | `{wm['conformal_90_coverage']['mean']:.4f} +/- {wm['conformal_90_coverage']['std']:.4f}` |",
-        f"| Selective Risk-Coverage AURC (Full / No-Rank) | `{wm['selective_aurc_full']['mean']:.4f}` / `{wm['selective_aurc_norank']['mean']:.4f}` |",
-        f"| Total Ensemble Params (5 members) | `{int(wm['total_ensemble_params']['mean'])}` |",
+        f"| Selective Risk-Coverage AURC (Full / No-Rank, matched `M={int(wm['wm_full_ensemble_size']['mean'])}`) | `{wm['selective_aurc_full']['mean']:.4f}` / `{wm['selective_aurc_norank']['mean']:.4f}` |",
+        f"| Total Ensemble Params (Full / No-Rank, `M={int(wm['wm_full_ensemble_size']['mean'])}`) | `{int(wm['total_ensemble_params']['mean'])}` / `{int(wm['norank_ensemble_params']['mean'])}` |",
         "",
         "### 6-Round Closed-Loop Batch Acquisition (`6 x 8 = 48` Wet-Lab Queries on Unseen DOIs)",
         "",
-        "| Strategy | Mean Measured `k` (mS/cm) | Max `k` (mS/cm) | Top-10% Hit Rate | Simple Regret (mS/cm) | Mean Dist to Train |",
-        "|---|---:|---:|---:|---:|---:|",
+        "| Strategy | Mode | Mean Measured `k` (mS/cm) | Max `k` (mS/cm) | Top-10% Hit Rate | Simple Regret (mS/cm) | Mean Dist to Train | Mean Pool Score Shift |",
+        "|---|---|---:|---:|---:|---:|---:|---:|",
     ]
     for st_name, vals in acq.items():
+        mode = f"closed-loop ({vals['n_surrogate_updates']} refits)" if vals["closed_loop_updates"] else "static/baseline"
         lines.append(
-            f"| `{st_name}` | `{vals['mean_measured_k_mS_cm']['mean']:.4f} +/- {vals['mean_measured_k_mS_cm']['std']:.4f}` | "
+            f"| `{st_name}` | {mode} | `{vals['mean_measured_k_mS_cm']['mean']:.4f} +/- {vals['mean_measured_k_mS_cm']['std']:.4f}` | "
             f"`{vals['max_discovered_k_mS_cm']['mean']:.4f}` | "
             f"`{vals['top10pct_hit_rate']['mean']:.4f}` | "
             f"`{vals['simple_regret_vs_oracle_topq_mS_cm']['mean']:.4f}` | "
-            f"`{vals['mean_novelty_dist_to_train']['mean']:.4f}` |"
+            f"`{vals['mean_novelty_dist_to_train']['mean']:.4f}` | "
+            f"`{vals['mean_pool_score_shift']['mean']:.4f}` |"
         )
 
     lines += [
@@ -72,9 +74,9 @@ def _render_summary_md(report: dict[str, Any]) -> str:
     ]
     for rname, rdata in eb["robots"].items():
         lines += [
-            f"### `{rname}` (eval split: `{rdata['eval_split']}`, `n_windows_k20={rdata['n_test_windows_k20']}`)",
+            f"### `{rname}` (eval split: `{rdata['eval_split']}`, train/cal/eval eps: `{rdata['n_train_episodes_pool']}/{rdata['n_cal_episodes']}/{rdata['n_eval_episodes']}`, `n_windows_k20={rdata['n_test_windows_k20']}`)",
             "",
-            "| Horizon | Copy-State MSE | Linear Ridge MSE | Full Ensemble MSE |",
+            "| Horizon | Copy-State MSE | Linear Ridge MSE | Full Ensemble MSE (seed mean) |",
             "|---|---:|---:|---:|",
         ]
         for hk in ("k1", "k5", "k10", "k20"):

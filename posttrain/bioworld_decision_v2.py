@@ -16,17 +16,22 @@ cross-split leakage (`SplitGuard` DOI-disjoint for CALiSol-23; episode-disjoint 
        * Stage 3 (`GDPO`): online multi-channel verifiable RLVR using `posttrain.advantages.gdpo_advantages`
          and frozen-SFT Schulman `k3` Reverse-KL (`posttrain.kl.kl_k3`)
    - Benchmarks 6-round closed-loop batch acquisition (`batch_size=8`, `48` wet-lab queries out of
-     `1,898` unseen-DOI real measurements) across 8 strategies.
+     `1,898` unseen-DOI real measurements) with genuine between-round surrogate/policy refitting
+     on newly acquired observations (plus static baselines for direct closed-loop vs static ablation).
 
 2. **Experiment B — Real Embodied `v0/robot_frames.parquet` (`20,517` frames) Multi-Step Dynamics**:
    - Trains a 3-member PyTorch multi-step (`H=5`) residual world-model ensemble on `lerobot/droid_100`
-     and `lerobot/toto` with a `10% / 25% / 50% / 100%` episode data-scaling curve.
+     and `lerobot/toto` with a `10% / 25% / 50% / 100%` episode data-scaling curve, strictly
+     episode-disjoint train / conformal-calibration / evaluation splits (carving held-out calibration
+     episodes when a dataset lacks a `test` split), and per-fraction normalization fit only on each
+     fraction's training episodes.
    - Evaluates `k = 1, 5, 10, 20`-step open-loop rollout MSE vs `copy_state` and `linear_ridge`,
      plus 90% split-conformal coverage and AURC under horizon drift.
 """
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import math
 from dataclasses import asdict, dataclass
@@ -43,7 +48,7 @@ from torch.utils.data import DataLoader, TensorDataset
 from bioenvs.calisol import TEST_DOIS, VAL_DOIS, load_clean_calisol_records
 from bioenvs.calisol_surrogate import FeatureSpace, TrainAtlasIndex, log_k, vtf_features
 from posttrain.advantages import gdpo_advantages
-from posttrain.kl import kl_k3
+from posttrain.kl import reverse_kl_loss_term
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -67,6 +72,8 @@ class BioWorldV2Spec:
     conformal_alpha: float = 0.10
     active_rounds: int = 6
     active_batch_size: int = 8
+    active_update_steps: int = 12
+    active_update_lr: float = 5.0e-4
     robot_ensemble_size: int = 3
     robot_hidden_dim: int = 128
     robot_epochs: int = 16
@@ -138,6 +145,14 @@ def _fit_ridge_cv(x_tr: np.ndarray, y_tr: np.ndarray) -> tuple[np.ndarray, float
 def _predict_ridge(w: np.ndarray, x: np.ndarray) -> np.ndarray:
     xb = np.concatenate([x, np.ones((len(x), 1), dtype=np.float32)], axis=1)
     return xb @ w
+
+
+def _refit_ridge_fixed_l2(x_tr: np.ndarray, y_tr: np.ndarray, l2_reg: float) -> np.ndarray:
+    n, d = x_tr.shape
+    xb = np.concatenate([x_tr.astype(np.float64), np.ones((n, 1), dtype=np.float64)], axis=1)
+    pen = np.eye(d + 1, dtype=np.float64) * float(l2_reg)
+    pen[-1, -1] = 1e-6
+    return np.linalg.solve(xb.T @ xb + pen, xb.T @ y_tr.astype(np.float64)).astype(np.float32)
 
 
 def _rank_value_augment(x: np.ndarray) -> np.ndarray:
@@ -269,6 +284,154 @@ def _predict_calisol_ensemble(
     mean_pred = mu_mat.mean(axis=0).astype(np.float64)
     total_var = mu_mat.var(axis=0) + var_mat.mean(axis=0)
     return mean_pred, np.sqrt(np.maximum(total_var, 1e-6)).astype(np.float64)
+
+
+def _online_update_calisol_ensemble(
+    models: list[_HeteroscedasticResMLP],
+    x_tr: np.ndarray,
+    y_tr: np.ndarray,
+    x_acq: np.ndarray,
+    y_acq: np.ndarray,
+    *,
+    y_mu: float,
+    y_sd: float,
+    steps: int,
+    lr: float,
+    seed: int,
+    device: torch.device,
+) -> None:
+    """Refit each cloned ensemble member on newly acquired labels plus train replay."""
+    if len(x_acq) == 0 or steps <= 0:
+        return
+    rng = np.random.default_rng(seed)
+    y_tr_n = ((y_tr - y_mu) / y_sd).astype(np.float32)
+    y_acq_n = ((y_acq - y_mu) / y_sd).astype(np.float32)
+    n_tr = len(x_tr)
+    n_acq = len(x_acq)
+    replay_bs = min(128, n_tr)
+
+    for m_i, model in enumerate(models):
+        _set_seed(seed + 37 * m_i)
+        opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=3e-4)
+        model.train()
+        for _ in range(steps):
+            acq_idx = rng.integers(0, n_acq, size=n_acq)
+            rep_idx = rng.integers(0, n_tr, size=replay_bs)
+            xa = torch.tensor(x_acq[acq_idx], dtype=torch.float32, device=device)
+            ya = torch.tensor(y_acq_n[acq_idx], dtype=torch.float32, device=device)
+            xr = torch.tensor(x_tr[rep_idx], dtype=torch.float32, device=device)
+            yr = torch.tensor(y_tr_n[rep_idx], dtype=torch.float32, device=device)
+
+            mu_a, lv_a = model(xa)
+            nll_a = 0.5 * (torch.exp(-lv_a) * (mu_a - ya).pow(2) + lv_a).mean()
+            loss_a = 0.7 * F.mse_loss(mu_a, ya) + 0.3 * nll_a
+
+            mu_r, lv_r = model(xr)
+            nll_r = 0.5 * (torch.exp(-lv_r) * (mu_r - yr).pow(2) + lv_r).mean()
+            loss_r = 0.7 * F.mse_loss(mu_r, yr) + 0.3 * nll_r
+
+            loss = 0.25 * loss_a + 0.75 * loss_r
+            opt.zero_grad()
+            loss.backward()
+            torch.nn.utils.clip_grad_norm_(model.parameters(), 2.0)
+            opt.step()
+        model.eval()
+
+
+def _online_update_policy_scorer(
+    net: _PolicyScorerNet,
+    x_tr: np.ndarray,
+    y_tr_k: np.ndarray,
+    x_acq: np.ndarray,
+    y_acq_k: np.ndarray,
+    *,
+    y_k_mu: float,
+    y_k_sd: float,
+    steps: int,
+    lr: float,
+    seed: int,
+    device: torch.device,
+    ref_net: _PolicyScorerNet | None = None,
+    mpo_beta: float = 0.25,
+) -> None:
+    """Refit a cloned policy scorer on newly acquired wet-lab outcomes plus train replay.
+
+    When `ref_net` is `None` (Stage 1 SFT scorer), updates via replay-balanced regression onto
+    normalized measured conductivity. When `ref_net` is provided (Stage 2+3 MPO/GDPO preference
+    policy), updates via reference-anchored online DPO preference margins over `(acquired, replay)`
+    and within-acquired outcome pairs so the learned preference logit scale is preserved.
+    """
+    if len(x_acq) == 0 or steps <= 0:
+        return
+    rng = np.random.default_rng(seed)
+    _set_seed(seed)
+    n_tr = len(x_tr)
+    n_acq = len(x_acq)
+    replay_bs = min(128, n_tr)
+    opt = torch.optim.AdamW(net.parameters(), lr=lr, weight_decay=2e-4)
+    net.train()
+
+    if ref_net is None:
+        y_tr_tgt = ((y_tr_k - y_k_mu) / y_k_sd).astype(np.float32)
+        y_acq_tgt = ((y_acq_k - y_k_mu) / y_k_sd).astype(np.float32)
+        for _ in range(steps):
+            rep_idx = rng.integers(0, n_tr, size=replay_bs)
+            xa = torch.tensor(x_acq, dtype=torch.float32, device=device)
+            ya = torch.tensor(y_acq_tgt, dtype=torch.float32, device=device)
+            xr = torch.tensor(x_tr[rep_idx], dtype=torch.float32, device=device)
+            yr = torch.tensor(y_tr_tgt[rep_idx], dtype=torch.float32, device=device)
+            loss = 0.25 * F.mse_loss(net(xa), ya) + 0.75 * F.mse_loss(net(xr), yr)
+            opt.zero_grad()
+            loss.backward()
+            torch.nn.utils.clip_grad_norm_(net.parameters(), 2.0)
+            opt.step()
+    else:
+        for _ in range(steps):
+            rep_idx = rng.integers(0, n_tr, size=replay_bs)
+            xa = torch.tensor(x_acq, dtype=torch.float32, device=device)
+            xr = torch.tensor(x_tr[rep_idx], dtype=torch.float32, device=device)
+            y_rep_k = y_tr_k[rep_idx]
+            with torch.no_grad():
+                ra = ref_net(xa)
+                rr = ref_net(xr)
+            sa = net(xa)
+            sr = net(xr)
+
+            # Anchor policy scores on the train manifold to prevent drift/forgetting
+            loss_anchor = F.mse_loss(sr, rr)
+
+            # Online DPO preference margins comparing acquired wet-lab outcomes vs train replay
+            n_cmp = min(64, n_acq * 4)
+            ai = rng.integers(0, n_acq, size=n_cmp)
+            ri = rng.integers(0, replay_bs, size=n_cmp)
+            diff_k = y_acq_k[ai] - y_rep_k[ri]
+            valid = np.abs(diff_k) > 0.5
+            loss_pref = torch.tensor(0.0, device=device)
+            if np.any(valid):
+                ai_v = ai[valid]
+                ri_v = ri[valid]
+                sign_v = torch.tensor(np.where(diff_k[valid] > 0.0, 1.0, -1.0), dtype=torch.float32, device=device)
+                margin = mpo_beta * sign_v * ((sa[ai_v] - ra[ai_v]) - (sr[ri_v] - rr[ri_v]))
+                loss_pref = -F.logsigmoid(margin).mean()
+
+            # Within-acquired pairwise preference ranking when >= 4 measurements exist
+            if n_acq >= 4:
+                med = float(np.median(y_acq_k))
+                hi = np.where(y_acq_k > med)[0]
+                lo = np.where(y_acq_k <= med)[0]
+                if len(hi) > 0 and len(lo) > 0:
+                    n_p = min(24, len(hi) * len(lo))
+                    wi = rng.choice(hi, size=n_p, replace=True)
+                    li = rng.choice(lo, size=n_p, replace=True)
+                    in_margin = mpo_beta * ((sa[wi] - ra[wi]) - (sa[li] - ra[li]))
+                    loss_pref = loss_pref + 0.5 * (-F.logsigmoid(in_margin).mean())
+
+            loss = 0.65 * loss_pref + 0.35 * loss_anchor
+            opt.zero_grad()
+            loss.backward()
+            torch.nn.utils.clip_grad_norm_(net.parameters(), 2.0)
+            opt.step()
+    net.eval()
 
 
 def _train_decision_policy_sft_mpo_gdpo(
@@ -404,8 +567,17 @@ def _train_decision_policy_sft_mpo_gdpo(
         ).detach()
 
         pg_loss = -(probs_g * adv.reshape(n_groups, g_sz)).sum(dim=1).mean()
-        # Use repo's Schulman k3 Reverse-KL estimator per distribution entry
-        kl_val = (probs_g.detach() * kl_k3(logp_g, logp_ref_g)).sum(dim=1).mean()
+        # Use repo's Schulman k3 Reverse-KL surrogate so both value AND gradient match KL(pi || pi_ref)
+        kl_val = (
+            probs_g.detach()
+            * reverse_kl_loss_term(
+                logp_g,
+                logp_ref_g,
+                estimator="k3",
+                input_clamp_value=None,
+                output_clamp_value=None,
+            )
+        ).sum(dim=1).mean()
         loss = pg_loss + spec.gdpo_kl_coef * kl_val
         opt_gdpo.zero_grad()
         loss.backward()
@@ -520,16 +692,16 @@ def run_calisol_active_decision_benchmark(
             seed=s,
             device=dev,
         )
-        # Ablation: no rank encoding (value-only)
+        # Ablation: no rank encoding (value-only) with identical ensemble size & bootstrap seed
         wm_norank, _ = _train_calisol_ensemble(
             x_tr_z, y_tr_log, x_va_z, y_va_log,
-            n_members=max(2, cfg.calisol_ensemble_size - 2),
+            n_members=cfg.calisol_ensemble_size,
             d_hidden=cfg.calisol_hidden_dim,
             epochs=cfg.calisol_wm_epochs,
             batch_size=cfg.calisol_wm_batch_size,
             lr=cfg.calisol_wm_lr,
             alpha=cfg.conformal_alpha,
-            seed=s + 77,
+            seed=s,
             device=dev,
         )
 
@@ -561,45 +733,174 @@ def run_calisol_active_decision_benchmark(
         # Normalize score channels for clean closed-loop EVOI combination
         pol_z = (pol_score_te - pol_score_te.mean()) / max(pol_score_te.std(), 1e-6)
         sft_z = (sft_score_te - sft_score_te.mean()) / max(sft_score_te.std(), 1e-6)
+        y_k_mu = float(y_tr_k.mean())
+        y_k_sd = float(max(y_tr_k.std(), 1e-3))
 
-        # 6-round closed-loop batch acquisition on unseen test DOIs
-        strategies: dict[str, np.ndarray | None] = {
+        # 6-round closed-loop batch acquisition on unseen test DOIs:
+        # adaptive strategies genuinely refit/update their surrogate or policy on newly acquired
+        # labels after every round, while static baselines (`best_constant_train`,
+        # `wm_static_conformal_lcb`) hold round-0 scores fixed for direct ablation.
+        initial_scores: dict[str, np.ndarray | None] = {
             "random_acquisition": None,
             "best_constant_train": -dist_to_best_tr,
             "classical_ridge_greedy": pred_ridge_te,
             "wm_greedy_point_estimate": mu_te,
             "wm_pure_uncertainty_explore": std_te,
             "wm_static_conformal_lcb": mu_te - 1.0 * std_te,
+            "wm_closed_loop_lcb": mu_te - 1.0 * std_te,
             "wm_evoi_conformal": mu_te + 0.35 * std_te,
             "bioworld_sft_policy": sft_z,
             "bioworld_sft_mpo_gdpo_policy": 0.55 * (mu_te - 0.5 * std_te) + 0.45 * pol_z,
         }
+        adaptive_wm_strats = {
+            "wm_greedy_point_estimate",
+            "wm_pure_uncertainty_explore",
+            "wm_closed_loop_lcb",
+            "wm_evoi_conformal",
+        }
+        adaptive_strats = adaptive_wm_strats | {
+            "classical_ridge_greedy",
+            "bioworld_sft_policy",
+            "bioworld_sft_mpo_gdpo_policy",
+        }
 
         acq_results: dict[str, dict[str, Any]] = {}
-        for name, base_score in strategies.items():
+        for st_idx, (name, init_score) in enumerate(initial_scores.items()):
             rng_a = np.random.default_rng(s + 909)
             picked: list[int] = []
             picked_set: set[int] = set()
             curve_mean_k: list[float] = []
-            for _ in range(cfg.active_rounds):
+            curve_batch_mean_k: list[float] = []
+            round_score_shifts: list[float] = []
+
+            cur_score = None if init_score is None else init_score.copy()
+            static_topq: list[int] | None = (
+                None
+                if init_score is None
+                else sorted(range(len(te_recs)), key=lambda idx: float(init_score[idx]), reverse=True)[:n_total_q]
+            )
+
+            cur_wm = copy.deepcopy(wm_models) if (name in adaptive_wm_strats or name == "bioworld_sft_mpo_gdpo_policy") else None
+            cur_sft = copy.deepcopy(sft_net) if name == "bioworld_sft_policy" else None
+            cur_pol = copy.deepcopy(pol_net) if name == "bioworld_sft_mpo_gdpo_policy" else None
+            n_updates = 0
+
+            for r_i in range(cfg.active_rounds):
                 avail = [i for i in range(len(te_recs)) if i not in picked_set]
-                if base_score is None:
+                if cur_score is None:
                     batch = rng_a.choice(avail, size=cfg.active_batch_size, replace=False).tolist()
                 else:
-                    order = sorted(avail, key=lambda idx: float(base_score[idx]), reverse=True)
+                    order = sorted(avail, key=lambda idx: float(cur_score[idx]), reverse=True)
                     batch = order[: cfg.active_batch_size]
                 picked.extend(batch)
                 picked_set.update(batch)
                 curve_mean_k.append(round(float(np.mean(y_te_k[picked])), 4))
+                curve_batch_mean_k.append(round(float(np.mean(y_te_k[batch])), 4))
+
+                if r_i + 1 < cfg.active_rounds and name in adaptive_strats:
+                    prev_score = cur_score.copy()
+                    upd_seed = s * 10000 + st_idx * 100 + r_i + 1
+                    if name == "classical_ridge_greedy":
+                        x_comb = np.concatenate([x_tr_z, x_te_z[picked]], axis=0)
+                        y_comb = np.concatenate([y_tr_log, y_te_log[picked]], axis=0)
+                        w_cur = _refit_ridge_fixed_l2(x_comb, y_comb, ridge_l2)
+                        cur_score = _predict_ridge(w_cur, x_te_z).astype(np.float64)
+                    elif name in adaptive_wm_strats:
+                        assert cur_wm is not None
+                        _online_update_calisol_ensemble(
+                            cur_wm,
+                            x_tr_aug,
+                            y_tr_log,
+                            x_te_aug[picked],
+                            y_te_log[picked],
+                            y_mu=y_mu,
+                            y_sd=y_sd,
+                            steps=cfg.active_update_steps,
+                            lr=cfg.active_update_lr,
+                            seed=upd_seed,
+                            device=dev,
+                        )
+                        mu_cur, std_cur = _predict_calisol_ensemble(cur_wm, x_te_aug, y_mu=y_mu, y_sd=y_sd, device=dev)
+                        if name == "wm_greedy_point_estimate":
+                            cur_score = mu_cur
+                        elif name == "wm_pure_uncertainty_explore":
+                            cur_score = std_cur
+                        elif name == "wm_closed_loop_lcb":
+                            cur_score = mu_cur - 1.0 * std_cur
+                        else:
+                            cur_score = mu_cur + 0.35 * std_cur
+                    elif name == "bioworld_sft_policy":
+                        assert cur_sft is not None
+                        _online_update_policy_scorer(
+                            cur_sft,
+                            x_tr_aug,
+                            y_tr_k,
+                            x_te_aug[picked],
+                            y_te_k[picked],
+                            y_k_mu=y_k_mu,
+                            y_k_sd=y_k_sd,
+                            steps=cfg.active_update_steps,
+                            lr=cfg.active_update_lr,
+                            seed=upd_seed,
+                            device=dev,
+                            ref_net=None,
+                        )
+                        with torch.no_grad():
+                            s_cur = cur_sft(xt_te).cpu().numpy().astype(np.float64)
+                        cur_score = (s_cur - s_cur.mean()) / max(s_cur.std(), 1e-6)
+                    elif name == "bioworld_sft_mpo_gdpo_policy":
+                        assert cur_wm is not None and cur_pol is not None
+                        _online_update_calisol_ensemble(
+                            cur_wm,
+                            x_tr_aug,
+                            y_tr_log,
+                            x_te_aug[picked],
+                            y_te_log[picked],
+                            y_mu=y_mu,
+                            y_sd=y_sd,
+                            steps=cfg.active_update_steps,
+                            lr=cfg.active_update_lr,
+                            seed=upd_seed,
+                            device=dev,
+                        )
+                        _online_update_policy_scorer(
+                            cur_pol,
+                            x_tr_aug,
+                            y_tr_k,
+                            x_te_aug[picked],
+                            y_te_k[picked],
+                            y_k_mu=y_k_mu,
+                            y_k_sd=y_k_sd,
+                            steps=cfg.active_update_steps,
+                            lr=cfg.active_update_lr,
+                            seed=upd_seed + 50,
+                            device=dev,
+                            ref_net=pol_net,
+                            mpo_beta=cfg.mpo_beta,
+                        )
+                        mu_cur, std_cur = _predict_calisol_ensemble(cur_wm, x_te_aug, y_mu=y_mu, y_sd=y_sd, device=dev)
+                        with torch.no_grad():
+                            p_cur = cur_pol(xt_te).cpu().numpy().astype(np.float64)
+                        p_z_cur = (p_cur - p_cur.mean()) / max(p_cur.std(), 1e-6)
+                        cur_score = 0.55 * (mu_cur - 0.5 * std_cur) + 0.45 * p_z_cur
+                    n_updates += 1
+                    rem = [i for i in range(len(te_recs)) if i not in picked_set]
+                    if rem:
+                        round_score_shifts.append(float(np.mean(np.abs(cur_score[rem] - prev_score[rem]))))
 
             pk_k = y_te_k[picked]
             acq_results[name] = {
+                "closed_loop_updates": name in adaptive_strats,
+                "n_surrogate_updates": n_updates,
+                "mean_pool_score_shift": round(float(np.mean(round_score_shifts)) if round_score_shifts else 0.0, 6),
+                "differs_from_static_topq": False if static_topq is None else (set(picked) != set(static_topq)),
                 "mean_measured_k_mS_cm": round(float(np.mean(pk_k)), 4),
                 "max_discovered_k_mS_cm": round(float(np.max(pk_k)), 4),
                 "top10pct_hit_rate": round(float(np.mean(pk_k >= top10_thr)), 4),
                 "simple_regret_vs_oracle_topq_mS_cm": round(float(oracle_top_mean - np.mean(pk_k)), 4),
                 "mean_novelty_dist_to_train": round(float(np.mean(dists_te[picked])), 4),
                 "round_mean_k_curve": curve_mean_k,
+                "round_batch_mean_k_curve": curve_batch_mean_k,
             }
 
         per_seed.append(
@@ -616,7 +917,10 @@ def run_calisol_active_decision_benchmark(
                     "conformal_q_hat": round(q_hat, 4),
                     "selective_aurc_full": round(aurc_full, 4),
                     "selective_aurc_norank": round(aurc_nr, 4),
+                    "wm_full_ensemble_size": len(wm_models),
+                    "wm_norank_ensemble_size": len(wm_norank),
                     "total_ensemble_params": sum(p.numel() for m in wm_models for p in m.parameters()),
+                    "norank_ensemble_params": sum(p.numel() for m in wm_norank for p in m.parameters()),
                 },
                 "gdpo_telemetry": gdpo_tel,
                 "acquisition_strategies": acq_results,
@@ -632,14 +936,28 @@ def run_calisol_active_decision_benchmark(
         for k in wm_keys
     }
     strat_names = tuple(per_seed[0]["acquisition_strategies"].keys())
-    m_keys = ("mean_measured_k_mS_cm", "max_discovered_k_mS_cm", "top10pct_hit_rate", "simple_regret_vs_oracle_topq_mS_cm", "mean_novelty_dist_to_train")
+    m_keys = (
+        "mean_measured_k_mS_cm",
+        "max_discovered_k_mS_cm",
+        "top10pct_hit_rate",
+        "simple_regret_vs_oracle_topq_mS_cm",
+        "mean_novelty_dist_to_train",
+        "mean_pool_score_shift",
+    )
     agg_acq = {
         st: {
-            mk: {
-                "mean": round(float(np.mean([float(r["acquisition_strategies"][st][mk]) for r in per_seed])), 4),
-                "std": round(float(np.std([float(r["acquisition_strategies"][st][mk]) for r in per_seed])), 4),
-            }
-            for mk in m_keys
+            "closed_loop_updates": bool(per_seed[0]["acquisition_strategies"][st]["closed_loop_updates"]),
+            "n_surrogate_updates": int(per_seed[0]["acquisition_strategies"][st]["n_surrogate_updates"]),
+            "differs_from_static_topq_any_seed": any(
+                bool(r["acquisition_strategies"][st]["differs_from_static_topq"]) for r in per_seed
+            ),
+            **{
+                mk: {
+                    "mean": round(float(np.mean([float(r["acquisition_strategies"][st][mk]) for r in per_seed])), 4),
+                    "std": round(float(np.std([float(r["acquisition_strategies"][st][mk]) for r in per_seed])), 4),
+                }
+                for mk in m_keys
+            },
         }
         for st in strat_names
     }
@@ -711,6 +1029,40 @@ def _build_episode_sequences(df_sub: pd.DataFrame, horizon: int) -> tuple[np.nda
     )
 
 
+def _split_robot_episodes(df: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, str]:
+    """Partition a robot dataset into strictly episode-disjoint `(train, cal, eval)` splits.
+
+    When the parquet lacks a `test` split (e.g. `lerobot/droid_100`), `val` serves as the
+    held-out evaluation split and a strictly disjoint subset of `train` episodes (~15%, min 3)
+    is carved out for split-conformal calibration and excluded from training at every `frac`.
+    """
+    raw_tr = df[df["split"] == "train"]
+    if (df["split"] == "test").any():
+        eval_split = "test"
+        tr_df = raw_tr
+        cal_df = df[df["split"] == "val"]
+        te_df = df[df["split"] == "test"]
+    else:
+        eval_split = "val"
+        te_df = df[df["split"] == "val"]
+        raw_tr_eps = sorted(raw_tr["episode"].unique().tolist())
+        n_cal = max(3, int(round(0.15 * len(raw_tr_eps))))
+        n_cal = min(n_cal, max(1, len(raw_tr_eps) - 3))
+        cal_eps = set(raw_tr_eps[-n_cal:])
+        tr_eps = set(raw_tr_eps[:-n_cal])
+        tr_df = raw_tr[raw_tr["episode"].isin(tr_eps)]
+        cal_df = raw_tr[raw_tr["episode"].isin(cal_eps)]
+
+    tr_ep_set = set(tr_df["episode"].unique().tolist())
+    cal_ep_set = set(cal_df["episode"].unique().tolist())
+    te_ep_set = set(te_df["episode"].unique().tolist())
+    assert tr_ep_set and cal_ep_set and te_ep_set
+    assert tr_ep_set.isdisjoint(cal_ep_set), "Calibration episodes must be disjoint from training episodes"
+    assert tr_ep_set.isdisjoint(te_ep_set), "Eval episodes must be disjoint from training episodes"
+    assert cal_ep_set.isdisjoint(te_ep_set), "Calibration episodes must be disjoint from eval episodes"
+    return tr_df, cal_df, te_df, eval_split
+
+
 def run_robot_frames_scaling_benchmark(
     *,
     seeds: tuple[int, ...] = (0, 1),
@@ -729,48 +1081,47 @@ def run_robot_frames_scaling_benchmark(
 
     for repo_name in ("lerobot/droid_100", "lerobot/toto"):
         df = df_all[df_all["repo"] == repo_name].copy()
-        tr_full = df[df["split"] == "train"]
-        eval_split = "test" if (df["split"] == "test").any() else "val"
-        cal_df = df[df["split"] == "val"] if eval_split == "test" else df[df["split"] == "train"].iloc[-len(df[df["split"] == "val"]) :]
-        te_df = df[df["split"] == eval_split]
+        tr_full, cal_df, te_df, eval_split = _split_robot_episodes(df)
+        tr_ep_list = sorted(int(e) for e in tr_full["episode"].unique().tolist())
+        cal_ep_list = sorted(int(e) for e in cal_df["episode"].unique().tolist())
+        te_ep_list = sorted(int(e) for e in te_df["episode"].unique().tolist())
 
+        # Fixed full-train evaluation scale for apples-to-apples MSE/AURC reporting across baselines & fracs
+        # (excludes cal_df and te_df; each scaling fraction fits its own model normalization on sub_df only).
         s_tr_1 = np.stack(tr_full["state"].to_numpy()).astype(np.float32)
         a_tr_1 = np.stack(tr_full["action"].to_numpy()).astype(np.float32)
         n_tr_1 = np.stack(tr_full["next_state"].to_numpy()).astype(np.float32)
-        s_mu = s_tr_1.mean(axis=0)
-        s_sd = np.maximum(s_tr_1.std(axis=0), 1e-4)
-        a_mu = a_tr_1.mean(axis=0)
-        a_sd = np.maximum(a_tr_1.std(axis=0), 1e-4)
+        s_mu_eval = s_tr_1.mean(axis=0)
+        s_sd_eval = np.maximum(s_tr_1.std(axis=0), 1e-4)
+        a_mu_eval = a_tr_1.mean(axis=0)
+        a_sd_eval = np.maximum(a_tr_1.std(axis=0), 1e-4)
 
         s_dim, a_dim = s_tr_1.shape[1], a_tr_1.shape[1]
 
-        # Linear Ridge 1-step dynamics baseline (rolled out autoregressively)
-        sa_lin = np.concatenate([(s_tr_1 - s_mu) / s_sd, (a_tr_1 - a_mu) / a_sd], axis=1).astype(np.float64)
-        y_lin = ((n_tr_1 - s_tr_1) / s_sd).astype(np.float64)
+        # Linear Ridge 1-step dynamics baseline (fit on tr_full only, rolled out autoregressively)
+        sa_lin = np.concatenate([(s_tr_1 - s_mu_eval) / s_sd_eval, (a_tr_1 - a_mu_eval) / a_sd_eval], axis=1).astype(np.float64)
+        y_lin = ((n_tr_1 - s_tr_1) / s_sd_eval).astype(np.float64)
         w_lin, _ = _fit_ridge_cv(sa_lin, y_lin)
 
-        # Build evaluation windows at max horizon 20
+        # Build raw evaluation and calibration windows at max horizon 20
         s0_te, a_te_seq, sn_te_seq = _build_episode_sequences(te_df, 20)
-        s0_te_z = (s0_te - s_mu) / s_sd
-        a_te_z = (a_te_seq - a_mu) / a_sd
-        sn_te_z = (sn_te_seq - s_mu) / s_sd
+        s0_te_eval_z = (s0_te - s_mu_eval) / s_sd_eval
+        a_te_eval_z = (a_te_seq - a_mu_eval) / a_sd_eval
+        sn_te_eval_z = (sn_te_seq - s_mu_eval) / s_sd_eval
 
         s0_ca, a_ca_seq, sn_ca_seq = _build_episode_sequences(cal_df, 20)
-        s0_ca_z = (s0_ca - s_mu) / s_sd
-        a_ca_z = (a_ca_seq - a_mu) / a_sd
-        sn_ca_z = (sn_ca_seq - s_mu) / s_sd
 
-        # Copy-state and linear-ridge baselines across horizons
+        # Copy-state and linear-ridge baselines across horizons (in fixed eval standardized units)
         copy_mse: dict[str, float] = {}
         ridge_mse: dict[str, float] = {}
-        cur_lin = s0_te_z.copy()
+        cur_lin = s0_te_eval_z.copy()
         for k in range(1, 21):
-            cur_lin = cur_lin + _predict_ridge(w_lin, np.concatenate([cur_lin, a_te_z[:, k - 1]], axis=1))
+            cur_lin = cur_lin + _predict_ridge(w_lin, np.concatenate([cur_lin, a_te_eval_z[:, k - 1]], axis=1))
             if k in horizons:
-                copy_mse[f"k{k}"] = round(float(np.mean((s0_te_z - sn_te_z[:, k - 1]) ** 2)), 4)
-                ridge_mse[f"k{k}"] = round(float(np.mean((cur_lin - sn_te_z[:, k - 1]) ** 2)), 4)
+                copy_mse[f"k{k}"] = round(float(np.mean((s0_te_eval_z - sn_te_eval_z[:, k - 1]) ** 2)), 4)
+                ridge_mse[f"k{k}"] = round(float(np.mean((cur_lin - sn_te_eval_z[:, k - 1]) ** 2)), 4)
 
-        # Episode data-scaling curve (10%, 25%, 50%, 100%)
+        # Episode data-scaling curve (10%, 25%, 50%, 100% of strictly disjoint tr_full episodes)
         unique_eps = sorted(tr_full["episode"].unique().tolist())
         scaling_curve: list[dict[str, Any]] = []
         final_ens_metrics: dict[str, Any] = {}
@@ -778,16 +1129,35 @@ def run_robot_frames_scaling_benchmark(
         for frac in cfg.robot_scaling_fracs:
             n_ep_use = max(3, int(round(len(unique_eps) * frac)))
             use_eps = set(unique_eps[:n_ep_use])
+            assert use_eps.isdisjoint(set(cal_ep_list)) and use_eps.isdisjoint(set(te_ep_list))
             sub_df = tr_full[tr_full["episode"].isin(use_eps)]
-            s0_tr, a_tr_seq, sn_tr_seq = _build_episode_sequences(sub_df, cfg.robot_train_horizon)
-            s0_tr_z = (s0_tr - s_mu) / s_sd
-            a_tr_z = (a_tr_seq - a_mu) / a_sd
-            sn_tr_z = (sn_tr_seq - s_mu) / s_sd
 
-            k1_mses, k10_mses, k20_mses = [], [], []
+            # Fit per-fraction normalization stats strictly on `sub_df` (no leakage from remaining train eps)
+            s_sub = np.stack(sub_df["state"].to_numpy()).astype(np.float32)
+            a_sub = np.stack(sub_df["action"].to_numpy()).astype(np.float32)
+            s_mu_f = s_sub.mean(axis=0)
+            s_sd_f = np.maximum(s_sub.std(axis=0), 1e-4)
+            a_mu_f = a_sub.mean(axis=0)
+            a_sd_f = np.maximum(a_sub.std(axis=0), 1e-4)
+
+            s0_tr, a_tr_seq, sn_tr_seq = _build_episode_sequences(sub_df, cfg.robot_train_horizon)
+            s0_tr_z = (s0_tr - s_mu_f) / s_sd_f
+            a_tr_z = (a_tr_seq - a_mu_f) / a_sd_f
+            sn_tr_z = (sn_tr_seq - s_mu_f) / s_sd_f
+
+            s0_te_f_z = (s0_te - s_mu_f) / s_sd_f
+            a_te_f_z = (a_te_seq - a_mu_f) / a_sd_f
+            sn_te_f_z = (sn_te_seq - s_mu_f) / s_sd_f
+
+            s0_ca_f_z = (s0_ca - s_mu_f) / s_sd_f
+            a_ca_f_z = (a_ca_seq - a_mu_f) / a_sd_f
+            sn_ca_f_z = (sn_ca_seq - s_mu_f) / s_sd_f
+
+            horizon_mses: dict[str, list[float]] = {f"k{k}": [] for k in horizons}
             cov10_list, aurc10_list = [], []
+            n_params_total = 0
             for seed in seeds:
-                n_mem = cfg.robot_ensemble_size if frac >= 1.0 else 2
+                n_mem = cfg.robot_ensemble_size
                 members: list[_RobotDynamicsMember] = []
                 ds = TensorDataset(
                     torch.tensor(s0_tr_z, dtype=torch.float32),
@@ -843,36 +1213,40 @@ def run_robot_frames_scaling_benchmark(
                         std_p = np.sqrt(np.maximum(pm.var(axis=0) + vm.mean(axis=0), 1e-6))
                         return mean_p, std_p
 
-                p_te, sd_te = _rollout_ens(s0_te_z, a_te_z)
-                k1_mses.append(float(np.mean((p_te[:, 0] - sn_te_z[:, 0]) ** 2)))
-                k10_mses.append(float(np.mean((p_te[:, 9] - sn_te_z[:, 9]) ** 2)))
-                k20_mses.append(float(np.mean((p_te[:, 19] - sn_te_z[:, 19]) ** 2)))
+                p_te_f, sd_te_f = _rollout_ens(s0_te_f_z, a_te_f_z)
+                p_te_raw = p_te_f * s_sd_f + s_mu_f
+                p_te_eval_z = (p_te_raw - s_mu_eval) / s_sd_eval
+                for k in horizons:
+                    horizon_mses[f"k{k}"].append(float(np.mean((p_te_eval_z[:, k - 1] - sn_te_eval_z[:, k - 1]) ** 2)))
 
-                # Split-conformal calibration on calibration split at horizon k=10
-                p_ca, sd_ca = _rollout_ens(s0_ca_z, a_ca_z)
-                err_ca10 = np.linalg.norm(p_ca[:, 9] - sn_ca_z[:, 9], axis=1)
-                unc_ca10 = np.linalg.norm(sd_ca[:, 9], axis=1)
-                q10 = _conformal_quantile(err_ca10 / np.maximum(unc_ca10, 0.05), cfg.conformal_alpha)
-                err_te10 = np.linalg.norm(p_te[:, 9] - sn_te_z[:, 9], axis=1)
-                unc_te10 = np.linalg.norm(sd_te[:, 9], axis=1)
-                cov10_list.append(float(np.mean(err_te10 <= q10 * np.maximum(unc_te10, 0.05))))
-                aurc10_list.append(_aurc(err_te10, unc_te10))
+                # Strictly out-of-sample split-conformal calibration on disjoint `cal_df` at horizon k=10
+                p_ca_f, sd_ca_f = _rollout_ens(s0_ca_f_z, a_ca_f_z)
+                err_ca10_f = np.linalg.norm(p_ca_f[:, 9] - sn_ca_f_z[:, 9], axis=1)
+                unc_ca10_f = np.linalg.norm(sd_ca_f[:, 9], axis=1)
+                q10 = _conformal_quantile(err_ca10_f / np.maximum(unc_ca10_f, 0.05), cfg.conformal_alpha)
+                err_te10_f = np.linalg.norm(p_te_f[:, 9] - sn_te_f_z[:, 9], axis=1)
+                unc_te10_f = np.linalg.norm(sd_te_f[:, 9], axis=1)
+                cov10_list.append(float(np.mean(err_te10_f <= q10 * np.maximum(unc_te10_f, 0.05))))
 
-                if frac >= 1.0 and seed == seeds[0]:
-                    p_te_mse = {f"k{k}": round(float(np.mean((p_te[:, k - 1] - sn_te_z[:, k - 1]) ** 2)), 4) for k in horizons}
-                    final_ens_metrics = {
-                        "horizon_mse": p_te_mse,
-                        "n_params_total": sum(p.numel() for m in members for p in m.parameters()),
-                    }
+                err_te10_eval = np.linalg.norm(p_te_eval_z[:, 9] - sn_te_eval_z[:, 9], axis=1)
+                aurc10_list.append(_aurc(err_te10_eval, unc_te10_f))
+                n_params_total = sum(p.numel() for m in members for p in m.parameters())
+
+            if frac >= 1.0:
+                final_ens_metrics = {
+                    "horizon_mse": {hk: round(float(np.mean(vals)), 4) for hk, vals in horizon_mses.items()},
+                    "horizon_mse_std": {hk: round(float(np.std(vals)), 4) for hk, vals in horizon_mses.items()},
+                    "n_params_total": n_params_total,
+                }
 
             scaling_curve.append(
                 {
                     "train_frac": frac,
                     "n_train_episodes": n_ep_use,
                     "n_train_windows": int(len(s0_tr_z)),
-                    "k1_norm_mse_mean": round(float(np.mean(k1_mses)), 4),
-                    "k10_norm_mse_mean": round(float(np.mean(k10_mses)), 4),
-                    "k20_norm_mse_mean": round(float(np.mean(k20_mses)), 4),
+                    "k1_norm_mse_mean": round(float(np.mean(horizon_mses["k1"])), 4),
+                    "k10_norm_mse_mean": round(float(np.mean(horizon_mses["k10"])), 4),
+                    "k20_norm_mse_mean": round(float(np.mean(horizon_mses["k20"])), 4),
                     "k10_conformal_90_coverage": round(float(np.mean(cov10_list)), 4),
                     "k10_selective_aurc": round(float(np.mean(aurc10_list)), 4),
                 }
@@ -880,7 +1254,19 @@ def run_robot_frames_scaling_benchmark(
 
         results_by_robot[repo_name] = {
             "eval_split": eval_split,
-            "n_test_windows_k20": int(len(s0_te_z)),
+            "n_train_episodes_pool": len(tr_ep_list),
+            "n_cal_episodes": len(cal_ep_list),
+            "n_eval_episodes": len(te_ep_list),
+            "train_episodes": tr_ep_list,
+            "cal_episodes": cal_ep_list,
+            "eval_episodes": te_ep_list,
+            "episode_overlap_counts": {
+                "train_cal": len(set(tr_ep_list) & set(cal_ep_list)),
+                "train_eval": len(set(tr_ep_list) & set(te_ep_list)),
+                "cal_eval": len(set(cal_ep_list) & set(te_ep_list)),
+            },
+            "n_cal_windows_k20": int(len(s0_ca)),
+            "n_test_windows_k20": int(len(s0_te)),
             "state_dim": s_dim,
             "action_dim": a_dim,
             "copy_state_mse": copy_mse,

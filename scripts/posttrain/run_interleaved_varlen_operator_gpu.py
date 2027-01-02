@@ -84,8 +84,10 @@ def validate_eval_token_budget(
     *,
     max_truncation_fraction: float = 0.05,
     allow_truncated: bool = False,
+    budget_name: str = "Eval",
+    flag_name: str = "--eval-max-new-tokens",
 ) -> dict[str, Any]:
-    """Compute oracle completion token lengths and fail closed if >5% exceed eval budget (#89)."""
+    """Compute oracle completion token lengths and fail closed if >5% exceed token budget (#89)."""
     lengths: list[int] = []
     for prob in problems:
         comp = str(prob.get("completion_raw") or "")
@@ -114,9 +116,9 @@ def validate_eval_token_budget(
     }
     if not allow_truncated and exceed_frac > max_truncation_fraction:
         raise ValueError(
-            f"Eval token budget {eval_max_new_tokens} truncates {exceed_count}/{n} "
+            f"{budget_name} token budget {eval_max_new_tokens} truncates {exceed_count}/{n} "
             f"({exceed_frac:.1%}) oracle completions (p50={p50}, p95={p95}, max={s_len[-1]}). "
-            f"Raise --eval-max-new-tokens >= {p95} (Issue #89) or pass --allow-truncated-budget."
+            f"Raise {flag_name} >= {p95} (Issue #89) or pass --allow-truncated-budget."
         )
     return stats
 
@@ -331,6 +333,7 @@ def load_interleaved_operator_splits(
         "sft_train": all_sft_train,
         "sft_val": sft_val_examples,
         "rl_train_prompts": rl_train_prompts,
+        "train_trajectories": train_probs,
         "test_trajectories": test_probs,
         "test_p2a": p2a_test_rows,
         "problem_registry": problem_registry,
@@ -658,7 +661,7 @@ def evaluate_operator_checkpoint(
     *,
     smoke: bool = False,
     eval_batch_size: int = 16,
-    eval_max_new_tokens: int = 1024,
+    eval_max_new_tokens: int = 1792,
 ) -> dict[str, Any]:
     """Evaluate checkpoint on held-out `val` NLL, `test` interleaved trajectories, and `protocol2actions`."""
     val_nll = evaluate_heldout_nll(
@@ -824,8 +827,8 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
     ap.add_argument("--prompts-per-step", type=int, default=4)
     ap.add_argument("--group-size", type=int, default=4)
     ap.add_argument("--eval-batch-size", type=int, default=16)
-    ap.add_argument("--eval-max-new-tokens", type=int, default=1024, help="Eval generation budget (raised from 416 per #89).")
-    ap.add_argument("--rollout-max-new-tokens", type=int, default=896, help="GDPO rollout budget (raised from 320 per #89).")
+    ap.add_argument("--eval-max-new-tokens", type=int, default=1792, help="Eval generation budget (raised from 416 per #89/#109).")
+    ap.add_argument("--rollout-max-new-tokens", type=int, default=1792, help="GDPO rollout budget (raised from 320 per #89/#109).")
     ap.add_argument("--allow-truncated-budget", action="store_true", help="Disable >5%% oracle truncation guard (#89).")
     ap.add_argument("--out-dir", default="results/posttrain/interleaved_varlen_operator")
     ap.add_argument("--checkpoint-root", default="outputs/checkpoints_interleaved_operator")
@@ -882,16 +885,31 @@ def _run_main_body(
 
     base_cpu, tokenizer = _load_base_and_tokenizer(args.model_name, smoke=smoke)
     splits = load_interleaved_operator_splits(tokenizer, smoke=smoke)
+    eval_budget = 24 if smoke else int(args.eval_max_new_tokens)
+    rollout_budget = 24 if smoke else int(args.rollout_max_new_tokens)
+    allow_trunc = smoke or bool(getattr(args, "allow_truncated_budget", False))
     budget_stats = validate_eval_token_budget(
         splits["test_trajectories"],
         tokenizer,
-        eval_max_new_tokens=24 if smoke else int(args.eval_max_new_tokens),
-        allow_truncated=smoke or bool(getattr(args, "allow_truncated_budget", False)),
+        eval_max_new_tokens=eval_budget,
+        allow_truncated=allow_trunc,
+    )
+    train_trajs = splits.get("train_trajectories") or [
+        splits["problem_registry"][r["trajectory_id"]]
+        for r in splits["rl_train_prompts"]
+        if r["trajectory_id"] in splits["problem_registry"]
+    ]
+    rollout_budget_stats = validate_eval_token_budget(
+        train_trajs,
+        tokenizer,
+        eval_max_new_tokens=rollout_budget,
+        allow_truncated=allow_trunc,
+        budget_name="Rollout",
+        flag_name="--rollout-max-new-tokens",
     )
     splits["corpus_stats"]["oracle_token_budget_check"] = budget_stats
+    splits["corpus_stats"]["rollout_token_budget_check"] = rollout_budget_stats
     reward_fn = make_trajectory_gdpo_reward_fn(splits["problem_registry"])
-    eval_budget = 24 if smoke else int(args.eval_max_new_tokens)
-    rollout_budget = 24 if smoke else int(args.rollout_max_new_tokens)
 
     base_eval_path = out_dir / "base_eval.json"
     if not args.no_resume and base_eval_path.is_file():
