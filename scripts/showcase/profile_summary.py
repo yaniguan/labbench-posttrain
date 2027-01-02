@@ -35,15 +35,34 @@ def _num(v: Any) -> float | None:
     return f if np.isfinite(f) else None
 
 
+def _row_value(row: dict[str, Any], key: str) -> Any:
+    val = row.get(key)
+    if val is not None:
+        return val
+    extra = row.get("extra")
+    return extra.get(key) if isinstance(extra, dict) else None
+
+
+def _display_path(path: Path) -> str:
+    try:
+        return str(path.resolve().relative_to(Path.cwd().resolve()))
+    except ValueError:
+        return str(path)
+
+
 def run_stats(path: Path) -> dict[str, Any] | None:
     rows = [json.loads(x) for x in path.read_text().splitlines() if x.strip()]
     rows = [r for r in rows if r.get("type") != "run_meta" and r.get("step") is not None]
     if not rows:
         return None
     stage = rows[-1].get("stage")
-    out: dict[str, Any] = {"run": str(path.parent), "stage": stage, "steps": len(rows)}
+    out: dict[str, Any] = {"run": _display_path(path.parent), "stage": stage, "steps": len(rows)}
     for key in ("step_time_s", "tokens_per_s", "gpu_mem_peak_gb", *PHASES):
-        vals = [float(r[key]) for r in rows[1:] or rows if isinstance(r.get(key), (int, float))]  # skip the warm-up step
+        vals = [
+            float(v)
+            for r in (rows[1:] or rows)
+            if isinstance((v := _row_value(r, key)), (int, float)) and not isinstance(v, bool) and np.isfinite(v)
+        ]  # skip the warm-up step
         if vals:
             out[key] = {"mean": float(np.mean(vals)), "p50": float(np.median(vals)), "max": float(np.max(vals))}
     step = out.get("step_time_s", {}).get("mean")
@@ -66,7 +85,7 @@ def gpu_stats(path: Path) -> dict[str, Any] | None:
             f = _num(v)
             if f is not None:
                 cols.setdefault(h, []).append(f)
-    out: dict[str, Any] = {"samples": len(rows) - 1, "file": str(path)}
+    out: dict[str, Any] = {"samples": len(rows) - 1, "file": _display_path(path)}
     for h, vals in cols.items():
         if any(k in h for k in ("utilization", "memory.used", "power.draw", "temperature")):
             out[h] = {"mean": float(np.mean(vals)), "p95": float(np.percentile(vals, 95)), "max": float(np.max(vals))}
@@ -94,9 +113,9 @@ def main(argv: list[str] | None = None) -> int:
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     runs = [s for p in sorted(Path(args.runs).rglob("steps.jsonl")) if (s := run_stats(p))]
-    nsys = {d.name: {"nvtx": nvtx_stats(d / "stats_nvtx_sum.csv"), "timeline": str(d / "showcase.nsys-rep"),
+    nsys = {d.name: {"nvtx": nvtx_stats(d / "stats_nvtx_sum.csv"), "timeline": _display_path(d / "showcase.nsys-rep"),
                      "timeline_exists": (d / "showcase.nsys-rep").exists()} for d in sorted(out.glob("nsys_*")) if d.is_dir()}
-    torch_traces = {d.name: str(d / "trace.json") for d in sorted(out.glob("torch_*")) if (d / "trace.json").exists()}
+    torch_traces = {d.name: _display_path(d / "trace.json") for d in sorted(out.glob("torch_*")) if (d / "trace.json").exists()}
     report = {"runs": runs, "gpu": gpu_stats(out / "gpu_samples.csv"), "nsys": nsys, "torch_traces": torch_traces}
     (out / "summary.json").write_text(json.dumps(report, indent=1) + "\n")
 

@@ -66,7 +66,12 @@ def snapshot(args: argparse.Namespace) -> dict[str, Any]:
         rec = _last_record(steps[-1]) or {}
         out["run"] = str(steps[-1].parent)
         out["run_updated_s_ago"] = round(now - steps[-1].stat().st_mtime, 1)
-        out["latest"] = {k: rec.get(k) for k in KEYS if k in rec}
+        extra = rec.get("extra") if isinstance(rec.get("extra"), dict) else {}
+        out["latest"] = {
+            k: (rec[k] if rec.get(k) is not None else extra.get(k, rec.get(k)))
+            for k in KEYS
+            if k in rec or k in extra
+        }
     gpu = Path(args.gpu_csv)
     if gpu.exists():
         lines = gpu.read_text().splitlines()

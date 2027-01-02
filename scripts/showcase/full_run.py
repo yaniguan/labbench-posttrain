@@ -253,10 +253,11 @@ class Full:
         grpo[grpo.index("--engine") + 1] = "hf"
         rc = self.run(["bash", f"{S}/profile_nsys.sh", str(prof / "nsys_sft"), "--", *sft])
         rc = rc or self.run(["bash", f"{S}/profile_nsys.sh", str(prof / "nsys_grpo"), "--", *grpo])
-        # Torch profiler traces in separate short runs (Kineto and nsys both use CUPTI).
-        tsft = [*sft, "--profile"]
+        # Torch profiler traces in separate short runs (Kineto and nsys both use CUPTI,
+        # and torch.autograd.profiler.emit_nvtx conflicts with Kineto trace export).
+        tsft = [a for a in sft if a != "--nvtx"] + ["--profile"]
         tsft[tsft.index("--out") + 1] = "runs/showcase/profile_sft_torch"
-        tgrpo = [*grpo, "--profile"]
+        tgrpo = [a for a in grpo if a != "--nvtx"] + ["--profile"]
         tgrpo[tgrpo.index("--out") + 1] = "runs/showcase/profile_grpo_torch"
         rc = rc or self.run(tsft) or self.run(tgrpo)
         if not self.dry:

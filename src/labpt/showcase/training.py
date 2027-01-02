@@ -17,8 +17,10 @@
 from __future__ import annotations
 
 import contextlib
+import inspect
 import random
 import resource
+import sys
 import time
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import asdict, dataclass, field
@@ -45,8 +47,9 @@ def peft_available() -> bool:
 
 def peak_mem_gb() -> dict[str, float | None]:
     """CUDA peak allocation if available, plus the process peak RSS."""
-    rss_kb = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-    return {"gpu_mem_peak_gb": cuda_peak_mem_gb(), "cpu_rss_peak_gb": round(rss_kb / 1e6, 3)}
+    rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    rss_gb = rss / 1e9 if sys.platform == "darwin" else rss / 1e6
+    return {"gpu_mem_peak_gb": cuda_peak_mem_gb(), "cpu_rss_peak_gb": round(rss_gb, 3)}
 
 
 # --------------------------------------------------------------------------- data
@@ -167,7 +170,9 @@ class SFTTelemetry(StepLogger):
     """Per-step SFT row: loss, lr, grad norm, tokens/s, step time, peak memory; steps the torch profiler."""
 
     def __init__(self, path: str | Path, examples: Sequence[Mapping[str, Any]], tokenizer: Any, *, batch_size: int, seed: int,
-                 max_length: int, lr: float, profiler: Any | None = None, run_meta: Mapping[str, Any] | None = None) -> None:
+                 max_length: int, lr: float, steps: int | None = None, warmup_ratio: float = 0.0,
+                 lr_schedule: str = "constant", min_lr_ratio: float = 0.1,
+                 profiler: Any | None = None, run_meta: Mapping[str, Any] | None = None) -> None:
         super().__init__(None)
         self.out = ShowcaseStepLogger(path, run_meta)
         self.lengths = []
@@ -177,8 +182,19 @@ class SFTTelemetry(StepLogger):
         self.bs = max(1, min(batch_size, len(examples)))
         self.seed = seed
         self.lr = lr
+        self.steps = steps
+        self.warmup_ratio = warmup_ratio
+        self.lr_schedule = lr_schedule
+        self.min_lr_ratio = min_lr_ratio
         self.profiler = profiler
         self.t_last = time.perf_counter()
+
+    def _step_lr(self, step: int) -> float:
+        if self.steps is None or (self.lr_schedule == "constant" and self.warmup_ratio <= 0.0):
+            return self.lr
+        from posttrain.sft import _scheduled_lr
+
+        return _scheduled_lr(step, self.steps, self.lr, self.lr_schedule, self.warmup_ratio, self.min_lr_ratio)
 
     def add(self, row: StepRecord) -> None:
         super().add(row)
@@ -189,7 +205,7 @@ class SFTTelemetry(StepLogger):
         mem = peak_mem_gb()
         self.out.log(row.step, "sft", loss=row.loss, grad_norm=row.grad_norm, train_s=round(dt, 4),
                      tokens_per_s=round(n_tok / dt, 1) if dt > 0 else None, gpu_mem_peak_gb=mem["gpu_mem_peak_gb"],
-                     lr=self.lr, step_time_s=round(dt, 4), tokens=n_tok, cpu_rss_peak_gb=mem["cpu_rss_peak_gb"],
+                     lr=self._step_lr(row.step), step_time_s=round(dt, 4), tokens=n_tok, cpu_rss_peak_gb=mem["cpu_rss_peak_gb"],
                      grad_norm_by_group=row.grad_norm_by_group)
         if self.profiler is not None:
             self.profiler.step()
@@ -263,6 +279,8 @@ class GRPOTelemetry(StepLogger):
         from .telemetry import nvtx_range
 
         orig = {k: getattr(g, k) for k in ("generate_rollouts", "collate_rollouts", "grad_norm")}
+        orig_sig = inspect.signature(orig["generate_rollouts"])
+        use_orig_sig = {"model", "tokenizer", "prompts", "max_new"} <= set(orig_sig.parameters)
 
         def generate_rollouts(*a: Any, **kw: Any):
             import posttrain.rl_common as rl
@@ -270,7 +288,13 @@ class GRPOTelemetry(StepLogger):
             from posttrain.batching import model_max_length
 
             self._close_phase()
-            model, tok, texts, max_new = a[0], a[1], a[2], a[5]
+            sig = orig_sig if use_orig_sig else inspect.signature(rl.generate_rollouts)
+            bound = sig.bind(*a, **kw)
+            bound.apply_defaults()
+            model = bound.arguments["model"]
+            tok = bound.arguments["tokenizer"]
+            texts = bound.arguments["prompts"]
+            max_new = bound.arguments["max_new"]
             limit = min(model_max_length(model, tok), rl.ROLLOUT_MAX_CONTEXT) - int(max_new)
             self.prompt_cut += [len(tok.encode(t, add_special_tokens=False)) > limit for t in texts]
             t0 = time.perf_counter()

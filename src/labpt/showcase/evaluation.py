@@ -237,10 +237,13 @@ def load_model(name_or_path: str, device: str | None = None, dtype: str = "auto"
     if tok.pad_token_id is None:
         tok.pad_token = tok.eos_token
     if dtype == "auto":
-        torch_dtype = torch.bfloat16 if device.startswith("cuda") else torch.float32
+        model_dtype = torch.bfloat16 if device.startswith("cuda") else torch.float32
     else:
-        torch_dtype = getattr(torch, dtype)
-    model = AutoModelForCausalLM.from_pretrained(name_or_path, torch_dtype=torch_dtype)
+        model_dtype = getattr(torch, dtype)
+    try:
+        model = AutoModelForCausalLM.from_pretrained(name_or_path, dtype=model_dtype)
+    except TypeError:
+        model = AutoModelForCausalLM.from_pretrained(name_or_path, torch_dtype=model_dtype)
     model.to(device)
     model.eval()
     return model, tok

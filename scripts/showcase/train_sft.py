@@ -42,7 +42,10 @@ def load_policy(args: argparse.Namespace) -> tuple[Any, Any]:
         tok.pad_token = tok.eos_token
     cuda = torch.cuda.is_available()
     dtype = torch.bfloat16 if (cuda and args.dtype == "auto") else (torch.float32 if args.dtype == "auto" else getattr(torch, args.dtype))
-    model = AutoModelForCausalLM.from_pretrained(args.model, torch_dtype=dtype)
+    try:
+        model = AutoModelForCausalLM.from_pretrained(args.model, dtype=dtype)
+    except TypeError:
+        model = AutoModelForCausalLM.from_pretrained(args.model, torch_dtype=dtype)
     if args.gradient_checkpointing:
         model.gradient_checkpointing_enable()
         model.config.use_cache = False
@@ -141,10 +144,15 @@ def main(argv: list[str] | None = None) -> int:
             "max_length": args.max_length, "lora": args.lora, "lora_r": args.lora_r, "lora_alpha": args.lora_alpha, "seed": args.seed,
             "device": str(next(model.parameters()).device)}
     logger = SFTTelemetry(out / "steps.jsonl", examples, tok, batch_size=args.batch_size, seed=args.seed,
-                          max_length=args.max_length, lr=args.lr, profiler=profiler, run_meta=meta)
+                          max_length=args.max_length, lr=args.lr, steps=args.steps, warmup_ratio=args.warmup_ratio,
+                          lr_schedule=args.lr_schedule, profiler=profiler, run_meta=meta)
+    use_nvtx = bool(args.nvtx)
+    if use_nvtx and args.profile:
+        print("warning: disabling --nvtx because --profile (Kineto) conflicts with emit_nvtx", file=sys.stderr, flush=True)
+        use_nvtx = False
     t0 = time.time()
     try:
-        with nvtx_context(model, args.nvtx):
+        with nvtx_context(model, use_nvtx):
             res = train_sft(
                 examples, steps=args.steps, batch_size=args.batch_size, micro_batch_size=args.micro_batch_size,
                 lr=args.lr, warmup_ratio=args.warmup_ratio, lr_schedule=args.lr_schedule,

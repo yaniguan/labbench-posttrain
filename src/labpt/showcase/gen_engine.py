@@ -662,6 +662,8 @@ class RolloutEngine:
         self.gpu_mem, self.max_model_len = gpu_memory_utilization, max_model_len
         self.core: VLLMCore | None = None
         self.calls = 0
+        self._installed: bool = False
+        self._prev_generate_rollouts: Any = None
         engine_status.update(requested=engine, active=self.engine)
 
     def _fallback(self, reason: str) -> None:
@@ -674,10 +676,39 @@ class RolloutEngine:
         self.engine = nxt
         engine_status["active"] = nxt
 
+    def uninstall(self) -> None:
+        """Restore ``posttrain.grpo.generate_rollouts`` if this engine was installed by ``install_rollout_engine``."""
+        if not self._installed:
+            return
+        self._installed = False
+        import posttrain.grpo as g
+
+        if getattr(g, "generate_rollouts", None) is self:
+            target = self._prev_generate_rollouts
+            seen: set[int] = {id(self)}
+            while (
+                isinstance(target, RolloutEngine)
+                and not target._installed
+                and target._prev_generate_rollouts is not None
+                and id(target) not in seen
+            ):
+                seen.add(id(target))
+                target = target._prev_generate_rollouts
+            g.generate_rollouts = target
+
     def close(self) -> None:
-        if self.core is not None:
-            self.core.close()
-            self.core = None
+        try:
+            if self.core is not None:
+                self.core.close()
+                self.core = None
+        finally:
+            self.uninstall()
+
+    def __enter__(self) -> RolloutEngine:
+        return self
+
+    def __exit__(self, *exc: Any) -> None:
+        self.close()
 
     def __call__(self, model, tokenizer, prompts, metas, group_size, max_new, temperature, seed, *, batched_group: bool = False):
         import posttrain.rl_common as rl
@@ -749,9 +780,27 @@ def build_rollouts(tokenizer: Any, prompts: Sequence[str], metas: Sequence[Mappi
 
 
 def install_rollout_engine(engine: str, **kw: Any) -> RolloutEngine:
-    """Patch ``posttrain.grpo.generate_rollouts`` with a ``RolloutEngine`` (before telemetry wraps it)."""
+    """Patch ``posttrain.grpo.generate_rollouts`` with a ``RolloutEngine`` (before telemetry wraps it).
+
+    The returned ``RolloutEngine`` is also a context manager and restores the original
+    ``posttrain.grpo.generate_rollouts`` on ``close()``, ``uninstall()``, or context exit.
+    """
     import posttrain.grpo as g
 
     eng = RolloutEngine(engine, **kw)
+    eng._prev_generate_rollouts = g.generate_rollouts
+    eng._installed = True
     g.generate_rollouts = eng
     return eng
+
+
+def uninstall_rollout_engine(engine: RolloutEngine | None = None) -> None:
+    """Restore ``posttrain.grpo.generate_rollouts`` for ``engine`` (or the active ``RolloutEngine``)."""
+    if engine is not None:
+        engine.uninstall()
+        return
+    import posttrain.grpo as g
+
+    cur = getattr(g, "generate_rollouts", None)
+    if isinstance(cur, RolloutEngine):
+        cur.uninstall()

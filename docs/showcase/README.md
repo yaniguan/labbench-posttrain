@@ -404,7 +404,7 @@ and design round 2 on the accepted measurements. The stages use separate generat
 coupling is a scripted rule (see the script docstring). Results:
 `results/showcase/demo_closed_loop/closed_loop.{json,md}`.
 
-| Policy | design r1 reward / strict | protocol reward / strict | recovery reward / strict | QC | regret start -> r1 -> r2 |
+| Scenario | Policy | design r1 reward / strict | protocol reward / strict | recovery reward / strict | QC | regret start -> r1 -> r2 |
 |---|---|---|---|---|---|---|
 | 0 | oracle | 1.000 / 1 | 1.000 / 1 | 1.000 / 1 | accepted | 0.275 -> 0.000 -> 0.000 |
 | 0 | teacher | 0.970 / 1 | 1.000 / 1 | 1.000 / 1 | accepted | 0.275 -> 0.000 -> 0.000 |

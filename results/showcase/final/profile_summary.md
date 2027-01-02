@@ -19,7 +19,7 @@
 
 GPU sampling: utilization.gpu [%]: mean 83.9, p95 100.0, utilization.memory [%]: mean 45.7, p95 70.0, memory.used [MiB]: mean 49283.1, p95 69959.0, power.draw [W]: mean 543.4, p95 689.5, temperature.gpu: mean 52.9, p95 61.0
 
-Nsight `nsys_grpo`: timeline `/home/ubuntu/showcase/labbench-posttrain/results/showcase/profile/nsys_grpo/showcase.nsys-rep` (present)
+Nsight `nsys_grpo`: timeline `results/showcase/profile/nsys_grpo/showcase.nsys-rep` (present)
 - :rollout: 2109.93 s over 4 ranges
 - :fwd_bwd: 103.01 s over 4 ranges
 - :opt: 1.66 s over 4 ranges
@@ -29,7 +29,7 @@ Nsight `nsys_grpo`: timeline `/home/ubuntu/showcase/labbench-posttrain/results/s
 - cuBLAS:cublasCreate_v2: 0.00 s over 2 ranges
 - CCCL:cub::DeviceScan::InclusiveScan: 0.00 s over 2 ranges
 
-Nsight `nsys_sft`: timeline `/home/ubuntu/showcase/labbench-posttrain/results/showcase/profile/nsys_sft/showcase.nsys-rep` (present)
+Nsight `nsys_sft`: timeline `results/showcase/profile/nsys_sft/showcase.nsys-rep` (present)
 - :fwd: 11.88 s over 48 ranges
 - :LigerRMSNormFunction, seq = 0, op_id = 16045: 0.45 s over 1 ranges
 - :aten::copy_, seq = 230688, op_id = 3036769: 0.40 s over 1 ranges
@@ -40,5 +40,5 @@ Nsight `nsys_sft`: timeline `/home/ubuntu/showcase/labbench-posttrain/results/sh
 - :aten::_local_scalar_dense, seq = 197046, op_id = 2594387: 0.20 s over 1 ranges
 - :aten::is_nonzero, seq = 43253, op_id = 539273: 0.20 s over 1 ranges
 - :aten::item, seq = 43253, op_id = 539274: 0.20 s over 1 ranges
-- torch profiler `torch_grpo`: `/home/ubuntu/showcase/labbench-posttrain/results/showcase/profile/torch_grpo/trace.json` (chrome://tracing or Perfetto)
-- torch profiler `torch_sft`: `/home/ubuntu/showcase/labbench-posttrain/results/showcase/profile/torch_sft/trace.json` (chrome://tracing or Perfetto)
+- torch profiler `torch_grpo`: `results/showcase/profile/torch_grpo/trace.json` (chrome://tracing or Perfetto)
+- torch profiler `torch_sft`: `results/showcase/profile/torch_sft/trace.json` (chrome://tracing or Perfetto)

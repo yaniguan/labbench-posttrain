@@ -92,12 +92,20 @@ def _short(output: Any, n: int = 240) -> str:
     return text[:n] + (" ..." if len(text) > n else "")
 
 
-def _batch_points(output: Any) -> list[dict[str, Any]]:
-    from labpt.showcase.skill3_design.verifier import parse_skill3_output
+def _validated_batch(item: Mapping[str, Any], output: Any) -> tuple[list[dict[str, Any]], str | None]:
+    from labpt.showcase.skill3_design.verifier import parse_skill3_output, validate_schema
 
-    obj, _ = parse_skill3_output(output)
-    batch = obj.get("next_batch") if isinstance(obj, dict) else None
-    return [p for p in batch if isinstance(p, dict)] if isinstance(batch, list) else []
+    obj, err = parse_skill3_output(output)
+    if obj is None:
+        return [], err
+    err = validate_schema(item, obj)
+    if err is not None:
+        return [], err
+    batch_size = int(item["input"]["budget"]["batch_size"])
+    batch = obj["next_batch"]
+    if len(batch) != batch_size:
+        return [], f"next_batch has {len(batch)} points, expected {batch_size}"
+    return [dict(p) for p in batch], None
 
 
 def _stage(skill: str, row: Mapping[str, Any], policy: Policy) -> dict[str, Any]:
@@ -128,7 +136,8 @@ def run_scenario(k: int, rows: Mapping[str, Mapping[str, Any]], name: str, polic
                            "regret_start": regret(best)}
 
     d1 = _stage("design", design, policy)
-    pts = [p for p in _batch_points(d1.pop("_output")) if land.point_feasible(p)[0]]
+    batch1, _ = _validated_batch(design, d1.pop("_output"))
+    pts = [p for p in batch1 if land.point_feasible(p)[0]]
     if pts:
         d1["batch_best_regret"] = regret(max(land.evaluate_true(p) for p in pts))
     d1["n_feasible_points"] = len(pts)
@@ -141,8 +150,8 @@ def run_scenario(k: int, rows: Mapping[str, Mapping[str, Any]], name: str, polic
     rec.pop("_output")
     out["recovery"] = rec
 
-    accepted = prot["strict"] and rec["strict"]
-    out["measurements_accepted"] = bool(accepted)
+    accepted = bool(prot["strict"] and rec["strict"])
+    out["measurements_accepted"] = accepted
     out["qc_reason"] = "accepted" if accepted else ("protocol failed: plate not run" if not prot["strict"] else "recovery failed: plate rejected by QC")
 
     state = copy.deepcopy(design)
@@ -160,12 +169,21 @@ def run_scenario(k: int, rows: Mapping[str, Mapping[str, Any]], name: str, polic
         out2 = policy("design", state if name == "oracle" else public_item(state))
     except Exception as exc:  # noqa: BLE001
         out2 = f"policy error: {exc!r}"
-    pts2 = [p for p in _batch_points(out2) if land.point_feasible(p)[0]]
-    d2: dict[str, Any] = {"n_feasible_points": len(pts2), "seconds": round(time.perf_counter() - t0, 3), "output_excerpt": _short(out2)}
+    batch2, err2 = _validated_batch(state, out2)
+    pts2 = [p for p in batch2 if land.point_feasible(p)[0]]
+    d2: dict[str, Any] = {
+        "valid_schema": err2 is None,
+        "error": err2,
+        "n_feasible_points": len(pts2),
+        "measurements_accepted": bool(accepted and err2 is None),
+        "seconds": round(time.perf_counter() - t0, 3),
+        "output_excerpt": _short(out2),
+    }
     if pts2:
         b2 = max(land.evaluate_true(p) for p in pts2)
         d2["batch_best_regret"] = regret(b2)
-        best = max(best, b2)
+        if accepted:
+            best = max(best, b2)
     out["design_round2"] = d2
     out["regret_final"] = regret(best)
     return out
@@ -174,7 +192,7 @@ def run_scenario(k: int, rows: Mapping[str, Mapping[str, Any]], name: str, polic
 def to_markdown(report: Mapping[str, Any]) -> str:
     lines = ["# Closed-loop demo", "",
              f"Split `{report['split']}`, {report['n_scenarios']} scenarios. Regret is (f* - best true value) / span; lower is better.",
-             "Measurements from round 1 count only if the protocol and the recovery both strict-pass.", "",
+             "Measurements count only if the batch passes schema/size validation and both protocol and recovery strict-pass.", "",
              "| Scenario | Policy | design r1 reward / strict | protocol reward / strict | recovery reward / strict | QC | regret start -> r1 -> r2 |",
              "|---|---|---|---|---|---|---|"]
     for s in report["scenarios"]:

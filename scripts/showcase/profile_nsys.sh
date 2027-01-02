@@ -42,6 +42,8 @@ Install on Ubuntu with the CUDA repository configured:
   sudo apt-get update && sudo apt-get install -y nsight-systems-cli
 or download the CLI from https://developer.nvidia.com/nsight-systems and add its bin/ to PATH.
 MSG
-  "${CMD[@]}" --profile
+  FALLBACK_CMD=()
+  for a in "${CMD[@]}"; do [[ "$a" == "--nvtx" ]] || FALLBACK_CMD+=("$a"); done
+  "${FALLBACK_CMD[@]}" --profile
   echo "torch profiler trace: see <run out_dir>/profile/trace.json (chrome://tracing or Perfetto)"
 fi
