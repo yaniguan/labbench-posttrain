@@ -208,7 +208,12 @@ def maybe_lora(model, use_lora: bool, r: int | None = None, lora_alpha: int | No
         task_type="CAUSAL_LM",
         fan_in_fan_out=fan_in_fan_out,
     )
-    return get_peft_model(model, cfg)
+    peft_model = get_peft_model(model, cfg)
+    if _is_grad_ckpt_enabled(model) and hasattr(peft_model, "enable_input_require_grads"):
+        # With reentrant checkpointing and a frozen embedding, no checkpoint input requires grad and the
+        # LoRA weights inside get no gradient; recent peft does this itself, older versions do not.
+        peft_model.enable_input_require_grads()
+    return peft_model
 
 
 def trainable_count(model) -> tuple[int, int]:

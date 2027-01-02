@@ -1,0 +1,19 @@
+# Pinned GPU environment for the showcase job (scripts/showcase/run_lambda.sh, stage setup).
+# torch 2.14.0 and vllm 0.36.0 are the versions the first H100 run installed unpinned
+# (results/showcase/env.json and the vLLM start-up log of that run). transformers, peft, and
+# accelerate are the newest releases compatible with them at the time of pinning; the whole set
+# was resolved together with requirements.txt (uv pip compile, Python 3.12, x86_64 manylinux)
+# into requirements-gpu.lock.txt, which setup passes as a constraints file.
+# torch 2.14.0 wheels from PyPI are built for CUDA 13.0 (driver >= 580 required).
+torch==2.14.0
+vllm==0.36.0
+transformers==5.27.1
+peft==0.22.0
+accelerate==1.16.0
+safetensors==0.8.0
+tokenizers==0.23.3
+huggingface-hub==2.9.0
+numpy==2.4.6
+pyyaml
+scipy
+pytest

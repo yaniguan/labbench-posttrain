@@ -1,0 +1,72 @@
+# Pilot: cheap go/no-go before any full training (scripts/showcase/pilot.py, run by run_lambda.sh).
+# Sized so that a no-go, including the base and larger-model baselines, costs well under $15 on an
+# H100 SXM 80GB ($4.89/h); see docs/showcase/COST_PLAN.md for the estimate (labeled as such).
+# Every stage writes results/showcase/stages/<stage>.done or .failed (run_lambda.sh).
+model: Qwen/Qwen3-4B
+skills: [protocol, recovery, design]
+data: data/showcase
+out: runs/showcase/pilot
+results: results/showcase/pilot
+baseline_results: results/showcase          # base / larger-model baselines are shared with the headroom gate
+seed: 0
+engine: auto                                # auto = vLLM if importable with CUDA, else batched HF generate
+
+base_eval:                                  # stage base_baselines (also the reference for the SFT gate)
+  n_dev: 100                                # first 100 dev items per skill; the SFT eval uses the same items
+  few_shot: [0, 3]
+  few_shot_mode: fixed
+  k: 4                                      # sampled completions for the 3-shot arm, in addition to greedy
+  temperature: 0.7
+  max_context: 16384                        # 3-shot recovery prompts are about 12.8k Qwen tokens at most
+
+larger_baselines:                           # stage large_baselines (greedy, subset)
+  models: [Qwen/Qwen3-8B]
+  optional_models: [Qwen/Qwen2.5-7B-Instruct]   # stage large_baselines_optional, skipped by the budget guard
+  n_dev: 50
+  few_shot: [0, 3]
+  max_context: 16384
+
+sft:                                        # stage pilot_sft (LoRA first; pilot_sft_full only if LoRA misses the gate)
+  mode: lora
+  full_fallback: false                    # Qwen3-4B full fine-tuning exceeds H100 memory; keep the LoRA result
+  lora_r: 64
+  lora_alpha: 128
+  lr_lora: 2.0e-4
+  lr_full: 2.0e-5
+  warmup_ratio: 0.05
+  lr_schedule: cosine
+  max_grad_norm: 1.0
+  n_per_skill: 4000
+  steps: 450                                # 7,200 examples (2,400/skill) with cosine LR and length-sorted micro-batches
+  batch_size: 16
+  micro_batch_size: 2
+  max_length: 8192                          # recovery: prompt p99 5.1k + reference p99 1.6k Qwen tokens
+  gradient_checkpointing: true
+
+sft_eval:                                   # stage pilot_sft_eval (greedy, zero-shot)
+  n_dev: 100
+
+variance_check:                             # stage pilot_variance (filter_grpo_prompts.py on a small sample)
+  n_per_skill: 32
+  group_size: 8
+  temperature: 1.0
+
+grpo:                                       # stage pilot_grpo: throughput and stability check, not a quality gate
+  steps: 8
+  prompts_per_step: 6
+  group_size: 8
+  lr_lora: 1.0e-5
+  lr_full: 1.0e-6
+  kl_coef: 0.01
+  temperature: 1.0
+  micro_batch_size: 1
+  gradient_checkpointing: true
+  vllm_gpu_mem: 0.28                      # 80 GB H100: 4B weights plus KV cache, shared with policy and reference
+  rollout_max_context: 8192               # longest train_grpo prompt 5,396 + completion budget 2,208
+  rollout_batch_tokens: 16384
+  resample_rounds: 2
+
+gates:                                      # per skill; only passing skills go to the full run
+  sft_strict_margin_over_base: 0.15         # pilot SFT dev strict >= best base few-shot dev strict + 0.15
+  sft_parse_rate_min: 0.95
+  variance_zero_frac_max: 0.50              # GRPO groups have reward variance: at most half the groups are flat

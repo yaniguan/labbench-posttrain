@@ -462,6 +462,14 @@ def train_grpo(
                     ref_mb = ref_lp[s_i:e_i]
                     adv_mb = adv_tokens[s_i:e_i]
                     is_mb = is_weight[s_i:e_i] if is_weight is not None else None
+                    full_width = inp_mb.shape[1]
+                    w = _unpadded_width(attn_mb)
+                    if w < full_width:
+                        inp_mb, attn_mb = inp_mb[:, :w], attn_mb[:, :w]
+                        sm_mb, old_mb, ref_mb = sm_mb[:, :w - 1], old_mb[:, :w - 1], (ref_mb[:, :w - 1] if ref_mb is not None else None)
+                        adv_mb = adv_mb[:, :w - 1]
+                        if is_mb is not None:
+                            is_mb = is_mb[:, :w - 1]
 
                     out_mb = model(input_ids=inp_mb, attention_mask=attn_mb)
                     logp_mb = token_logprobs(out_mb.logits, inp_mb)
@@ -520,7 +528,9 @@ def train_grpo(
                     if float(sm_mb.sum()) > 0:
                         loss_mb.backward()
                     loss_acc += float(loss_mb.detach().item())
-                    bind_chunks.append(bind_mask(logp_mb, old_mb, adv_mb, eps_low, eps_high, clip and not use_cispo))
+                    bind_chunks.append(torch.nn.functional.pad(
+                            bind_mask(logp_mb, old_mb, adv_mb, eps_low, eps_high, clip and not use_cispo),
+                            (0, full_width - w)))
 
                 last_parts = {"policy": pg_acc}
                 if kl_in_loss_flag and eff_kl_coef:
@@ -719,6 +729,15 @@ def _reduce_with_global_denom(
     return (seq * valid).sum() / total_valid_seqs.to(values.dtype)
 
 
+def _unpadded_width(attention_mask: torch.Tensor) -> int:
+    """Length of a right-padded micro-batch without its trailing padding (at least 2 tokens)."""
+    width = int(attention_mask.shape[1])
+    if width <= 2 or attention_mask.numel() == 0:
+        return width
+    used = attention_mask.any(dim=0).nonzero()
+    return min(width, max(2, int(used[-1].item()) + 1)) if used.numel() else width
+
+
 @torch.no_grad()
 def _chunked_model_logprobs(model, batch: dict[str, torch.Tensor], mb_sz: int) -> torch.Tensor:
     n = batch["input_ids"].shape[0]
@@ -728,8 +747,11 @@ def _chunked_model_logprobs(model, batch: dict[str, torch.Tensor], mb_sz: int) -
     parts = []
     for s_i in range(0, n, mb_sz):
         e_i = min(n, s_i + mb_sz)
-        out = model(input_ids=batch["input_ids"][s_i:e_i], attention_mask=batch["attention_mask"][s_i:e_i])
-        parts.append(token_logprobs(out.logits, batch["input_ids"][s_i:e_i]).detach())
+        w = _unpadded_width(batch["attention_mask"][s_i:e_i])
+        ids = batch["input_ids"][s_i:e_i, :w]
+        out = model(input_ids=ids, attention_mask=batch["attention_mask"][s_i:e_i, :w])
+        lp = token_logprobs(out.logits, ids).detach()
+        parts.append(torch.nn.functional.pad(lp, (0, batch["input_ids"].shape[1] - w)))
     return torch.cat(parts, dim=0)
 
 
@@ -742,8 +764,11 @@ def _chunked_ref_logprobs(model, batch: dict[str, torch.Tensor], mb_sz: int) -> 
     step = max(1, int(mb_sz))
     for s_i in range(0, n, step):
         e_i = min(n, s_i + step)
-        out = model(input_ids=batch["input_ids"][s_i:e_i], attention_mask=batch["attention_mask"][s_i:e_i])
-        parts.append(token_logprobs(out.logits, batch["input_ids"][s_i:e_i]).detach())
+        w = _unpadded_width(batch["attention_mask"][s_i:e_i])
+        ids = batch["input_ids"][s_i:e_i, :w]
+        out = model(input_ids=ids, attention_mask=batch["attention_mask"][s_i:e_i, :w])
+        lp = token_logprobs(out.logits, ids).detach()
+        parts.append(torch.nn.functional.pad(lp, (0, batch["input_ids"].shape[1] - w)))
     if was:
         model.train()
     return torch.cat(parts, dim=0)

@@ -1,0 +1,1063 @@
+{
+ "split": "test_id",
+ "n_scenarios": 5,
+ "policies": [
+  "oracle",
+  "teacher",
+  "heuristic"
+ ],
+ "models": {
+  "base": null,
+  "trained": null
+ },
+ "mode": "reference",
+ "wall_s": 47.8,
+ "scenarios": [
+  {
+   "scenario": 0,
+   "policy": "oracle",
+   "items": {
+    "design": "s3-test_id-3000000",
+    "protocol": "s1-test_id-3000000",
+    "recovery": "s2-test_id-3000000"
+   },
+   "regret_start": 0.2753,
+   "design_round1": {
+    "reward": 1.0,
+    "strict": true,
+    "parsed": true,
+    "error": null,
+    "components": {
+     "feas_frac": 1.0,
+     "r_regret": 1.0,
+     "r_info": 1.0,
+     "r_pred": 1.0,
+     "r_improve": 1.0
+    },
+    "seconds": 0.043,
+    "output_excerpt": "{\"analysis\":{\"est_params\":{\"pka0\":4.44543,\"log_eps_acid\":0.00777587,\"log_eps_base\":-0.118704,\"band_shift_nm\":-5.59774},\"predicted_optimum\":{\"indicator_mM\":0.15,\"wavelength_nm\":620.0},\"predicted_value\":1.16676},\"next_batch\":[{\"indicator_mM\": ...",
+    "batch_best_regret": 0.0,
+    "n_feasible_points": 10
+   },
+   "protocol": {
+    "reward": 0.9998,
+    "strict": true,
+    "parsed": true,
+    "error": null,
+    "components": {
+     "gate": 1.0,
+     "r_goal": 1.0,
+     "r_contam": 1.0,
+     "r_precision": 1.0,
+     "r_resource": 1.0
+    },
+    "seconds": 0.018,
+    "output_excerpt": "{\"actions\":[{\"op\":\"transfer\",\"pipette\":\"left\",\"src\":\"8:A8\",\"dst\":[\"2:D3\",\"2:D4\",\"2:D5\",\"2:D6\",\"2:D7\",\"2:D8\",\"2:D9\",\"2:D10\",\"2:D11\"],\"vol\":[148.802,142.814,142.814,136.826,136.826,124.85,124.85,100.898,100.898],\"new_tip\":\"once\"},{\"op\":\"trans ..."
+   },
+   "recovery": {
+    "reward": 1.0,
+    "strict": true,
+    "parsed": true,
+    "error": null,
+    "components": {
+     "gate": 1.0,
+     "r_recover": 1.0,
+     "r_collateral": 1.0,
+     "r_diag": 1.0,
+     "r_affected": 1.0,
+     "r_cost": 1.0
+    },
+    "seconds": 0.02,
+    "output_excerpt": "{\"diagnosis\":[{\"fault\":\"temp_drift\",\"where\":{\"module\":\"temperature_module\"},\"evidence_steps\":[16,17,18,19]},{\"fault\":\"pipette_cal_offset\",\"where\":{\"pipette\":\"left\"},\"evidence_steps\":[8,10,14,18]}],\"affected_wells\":[\"8:F5\",\"8:F6\"],\"recovery\" ..."
+   },
+   "measurements_accepted": true,
+   "qc_reason": "accepted",
+   "regret_after_round1": 0.0,
+   "design_round2": {
+    "n_feasible_points": 10,
+    "seconds": 0.001,
+    "output_excerpt": "{\"analysis\":{\"est_params\":{\"pka0\":4.44543,\"log_eps_acid\":0.00777587,\"log_eps_base\":-0.118704,\"band_shift_nm\":-5.59774},\"predicted_optimum\":{\"indicator_mM\":0.15,\"wavelength_nm\":620.0},\"predicted_value\":1.16676},\"next_batch\":[{\"indicator_mM\": ...",
+    "batch_best_regret": 0.0
+   },
+   "regret_final": 0.0
+  },
+  {
+   "scenario": 0,
+   "policy": "teacher",
+   "items": {
+    "design": "s3-test_id-3000000",
+    "protocol": "s1-test_id-3000000",
+    "recovery": "s2-test_id-3000000"
+   },
+   "regret_start": 0.2753,
+   "design_round1": {
+    "reward": 0.9704,
+    "strict": true,
+    "parsed": true,
+    "error": null,
+    "components": {
+     "feas_frac": 1.0,
+     "r_regret": 1.0,
+     "r_info": 1.0,
+     "r_pred": 0.802,
+     "r_improve": 1.0
+    },
+    "seconds": 0.356,
+    "output_excerpt": "{\"analysis\":{\"est_params\":{\"pka0\":4.4377,\"log_eps_acid\":-0.027467,\"log_eps_base\":-0.11489,\"band_shift_nm\":-5.3698},\"predicted_optimum\":{\"indicator_mM\":0.15,\"wavelength_nm\":620.0},\"predicted_value\":1.17679},\"next_batch\":[{\"indicator_mM\":0.15 ...",
+    "batch_best_regret": 0.0,
+    "n_feasible_points": 10
+   },
+   "protocol": {
+    "reward": 0.9998,
+    "strict": true,
+    "parsed": true,
+    "error": null,
+    "components": {
+     "gate": 1.0,
+     "r_goal": 1.0,
+     "r_contam": 1.0,
+     "r_precision": 1.0,
+     "r_resource": 1.0
+    },
+    "seconds": 0.016,
+    "output_excerpt": "{\"actions\":[{\"op\":\"transfer\",\"pipette\":\"left\",\"src\":\"8:A8\",\"dst\":[\"2:D3\",\"2:D4\",\"2:D5\",\"2:D6\",\"2:D7\",\"2:D8\",\"2:D9\",\"2:D10\",\"2:D11\"],\"vol\":[148.802,142.814,142.814,136.826,136.826,124.85,124.85,100.898,100.898],\"new_tip\":\"once\"},{\"op\":\"trans ..."
+   },
+   "recovery": {
+    "reward": 0.9999,
+    "strict": true,
+    "parsed": true,
+    "error": null,
+    "components": {
+     "gate": 1.0,
+     "r_recover": 1.0,
+     "r_collateral": 1.0,
+     "r_diag": 1.0,
+     "r_affected": 1.0,
+     "r_cost": 0.999
+    },
+    "seconds": 0.204,
+    "output_excerpt": "{\"diagnosis\":[{\"fault\":\"temp_drift\",\"where\":{\"module\":\"temperature_module\"},\"evidence_steps\":[18]},{\"fault\":\"pipette_cal_offset\",\"where\":{\"pipette\":\"left\"},\"evidence_steps\":[]}],\"affected_wells\":[\"8:F5\",\"8:F6\"],\"recovery\":[{\"op\":\"recalibrat ..."
+   },
+   "measurements_accepted": true,
+   "qc_reason": "accepted",
+   "regret_after_round1": 0.0,
+   "design_round2": {
+    "n_feasible_points": 10,
+    "seconds": 0.517,
+    "output_excerpt": "{\"analysis\":{\"est_params\":{\"pka0\":4.5016,\"log_eps_acid\":-0.0027812,\"log_eps_base\":-0.089447,\"band_shift_nm\":-5.673},\"predicted_optimum\":{\"indicator_mM\":0.15,\"wavelength_nm\":620.0},\"predicted_value\":1.16538},\"next_batch\":[{\"indicator_mM\":0.1 ...",
+    "batch_best_regret": 0.0
+   },
+   "regret_final": 0.0
+  },
+  {
+   "scenario": 0,
+   "policy": "heuristic",
+   "items": {
+    "design": "s3-test_id-3000000",
+    "protocol": "s1-test_id-3000000",
+    "recovery": "s2-test_id-3000000"
+   },
+   "regret_start": 0.2753,
+   "design_round1": {
+    "reward": 0.7417,
+    "strict": true,
+    "parsed": true,
+    "error": null,
+    "components": {
+     "feas_frac": 1.0,
+     "r_regret": 1.0,
+     "r_info": 0.47,
+     "r_pred": 0.161,
+     "r_improve": 1.0
+    },
+    "seconds": 4.194,
+    "output_excerpt": "{\"analysis\":{\"est_params\":{},\"predicted_optimum\":{\"indicator_mM\":0.149,\"wavelength_nm\":590.0},\"predicted_value\":0.947081},\"next_batch\":[{\"indicator_mM\":0.15,\"wavelength_nm\":620.0},{\"indicator_mM\":0.149,\"wavelength_nm\":590.0},{\"indicator_mM\" ...",
+    "batch_best_regret": 0.0,
+    "n_feasible_points": 10
+   },
+   "protocol": {
+    "reward": 0.9998,
+    "strict": true,
+    "parsed": true,
+    "error": null,
+    "components": {
+     "gate": 1.0,
+     "r_goal": 1.0,
+     "r_contam": 1.0,
+     "r_precision": 1.0,
+     "r_resource": 1.0
+    },
+    "seconds": 0.003,
+    "output_excerpt": "{\"actions\":[{\"op\":\"transfer\",\"pipette\":\"left\",\"src\":\"8:A8\",\"dst\":[\"2:D3\",\"2:D4\",\"2:D5\",\"2:D6\",\"2:D7\",\"2:D8\",\"2:D9\",\"2:D10\",\"2:D11\"],\"vol\":[148.802,142.814,142.814,136.826,136.826,124.85,124.85,100.898,100.898],\"new_tip\":\"once\"},{\"op\":\"trans ..."
+   },
+   "recovery": {
+    "reward": 0.4,
+    "strict": false,
+    "parsed": true,
+    "error": null,
+    "components": {
+     "gate": 1.0,
+     "r_recover": 0.0,
+     "r_collateral": 1.0,
+     "r_diag": 1.0,
+     "r_affected": 1.0,
+     "r_cost": 0.0
+    },
+    "seconds": 0.036,
+    "output_excerpt": "{\"diagnosis\":[{\"fault\":\"pipette_cal_offset\",\"where\":{\"pipette\":\"left\"},\"evidence_steps\":[8]},{\"fault\":\"temp_drift\",\"where\":{\"module\":\"temperature_module\"},\"evidence_steps\":[16,18,19,20]}],\"affected_wells\":[\"8:F5\",\"8:F6\"],\"recovery\":[{\"op\":\" ..."
+   },
+   "measurements_accepted": false,
+   "qc_reason": "recovery failed: plate rejected by QC",
+   "regret_after_round1": 0.2753,
+   "design_round2": {
+    "n_feasible_points": 10,
+    "seconds": 3.966,
+    "output_excerpt": "{\"analysis\":{\"est_params\":{},\"predicted_optimum\":{\"indicator_mM\":0.149,\"wavelength_nm\":590.0},\"predicted_value\":0.947081},\"next_batch\":[{\"indicator_mM\":0.15,\"wavelength_nm\":620.0},{\"indicator_mM\":0.149,\"wavelength_nm\":590.0},{\"indicator_mM\" ...",
+    "batch_best_regret": 0.0
+   },
+   "regret_final": 0.0
+  },
+  {
+   "scenario": 1,
+   "policy": "oracle",
+   "items": {
+    "design": "s3-test_id-3000001",
+    "protocol": "s1-test_id-3000001",
+    "recovery": "s2-test_id-3000001"
+   },
+   "regret_start": 0.8293,
+   "design_round1": {
+    "reward": 1.0,
+    "strict": true,
+    "parsed": true,
+    "error": null,
+    "components": {
+     "feas_frac": 1.0,
+     "r_regret": 1.0,
+     "r_info": 1.0,
+     "r_pred": 1.0,
+     "r_improve": 1.0
+    },
+    "seconds": 0.041,
+    "output_excerpt": "{\"analysis\":{\"est_params\":{\"pka0\":4.60124,\"log_eps_acid\":-0.0163644,\"log_eps_base\":-0.0971906,\"band_shift_nm\":-3.59056},\"predicted_optimum\":{\"indicator_mM\":0.15,\"buffer_pH\":4.5,\"nacl_M\":0.0,\"wavelength_nm\":620.0},\"predicted_value\":1.2293},\" ...",
+    "batch_best_regret": 0.0,
+    "n_feasible_points": 8
+   },
+   "protocol": {
+    "reward": 0.9992,
+    "strict": true,
+    "parsed": true,
+    "error": null,
+    "components": {
+     "gate": 1.0,
+     "r_goal": 0.999,
+     "r_contam": 1.0,
+     "r_precision": 1.0,
+     "r_resource": 1.0
+    },
+    "seconds": 0.001,
+    "output_excerpt": "{\"actions\":[{\"op\":\"transfer\",\"pipette\":\"right\",\"src\":\"9:A11\",\"dst\":[\"3:E5\",\"3:E6\",\"3:E7\",\"3:E8\"],\"vol\":[224.436,223.593,222.76,222.054],\"new_tip\":\"once\"},{\"op\":\"transfer\",\"pipette\":\"left\",\"src\":\"9:A10\",\"dst\":[\"3:E5\",\"3:E6\",\"3:E7\",\"3:E8\"],\"v ..."
+   },
+   "recovery": {
+    "reward": 1.0,
+    "strict": true,
+    "parsed": true,
+    "error": null,
+    "components": {
+     "gate": 1.0,
+     "r_recover": 1.0,
+     "r_collateral": 1.0,
+     "r_diag": 1.0,
+     "r_affected": 1.0,
+     "r_cost": 1.0
+    },
+    "seconds": 0.062,
+    "output_excerpt": "{\"diagnosis\":[{\"fault\":\"reader_saturation\",\"where\":{\"reader\":\"plate_reader\"},\"evidence_steps\":[84,85,86]},{\"fault\":\"mislabeled_stock\",\"where\":{\"well\":\"1:A5\"},\"evidence_steps\":[72,73,74,75]}],\"affected_wells\":[\"2:A4\",\"2:A5\",\"2:B4\",\"2:C3\",\"2: ..."
+   },
+   "measurements_accepted": true,
+   "qc_reason": "accepted",
+   "regret_after_round1": 0.0,
+   "design_round2": {
+    "n_feasible_points": 8,
+    "seconds": 0.029,
+    "output_excerpt": "{\"analysis\":{\"est_params\":{\"pka0\":4.60124,\"log_eps_acid\":-0.0163644,\"log_eps_base\":-0.0971906,\"band_shift_nm\":-3.59056},\"predicted_optimum\":{\"indicator_mM\":0.15,\"buffer_pH\":4.5,\"nacl_M\":0.0,\"wavelength_nm\":620.0},\"predicted_value\":1.2293},\" ...",
+    "batch_best_regret": 0.0
+   },
+   "regret_final": 0.0
+  },
+  {
+   "scenario": 1,
+   "policy": "teacher",
+   "items": {
+    "design": "s3-test_id-3000001",
+    "protocol": "s1-test_id-3000001",
+    "recovery": "s2-test_id-3000001"
+   },
+   "regret_start": 0.8293,
+   "design_round1": {
+    "reward": 0.9085,
+    "strict": true,
+    "parsed": true,
+    "error": null,
+    "components": {
+     "feas_frac": 1.0,
+     "r_regret": 0.981,
+     "r_info": 0.962,
+     "r_pred": 0.516,
+     "r_improve": 1.0
+    },
+    "seconds": 1.018,
+    "output_excerpt": "{\"analysis\":{\"est_params\":{\"pka0\":4.5874,\"log_eps_acid\":0.099534,\"log_eps_base\":-0.077589,\"band_shift_nm\":-0.66061},\"predicted_optimum\":{\"indicator_mM\":0.15,\"buffer_pH\":4.45,\"nacl_M\":0.0,\"wavelength_nm\":620.0},\"predicted_value\":1.24824},\"ne ...",
+    "batch_best_regret": 0.0132,
+    "n_feasible_points": 8
+   },
+   "protocol": {
+    "reward": 0.9992,
+    "strict": true,
+    "parsed": true,
+    "error": null,
+    "components": {
+     "gate": 1.0,
+     "r_goal": 0.999,
+     "r_contam": 1.0,
+     "r_precision": 1.0,
+     "r_resource": 1.0
+    },
+    "seconds": 0.038,
+    "output_excerpt": "{\"actions\":[{\"op\":\"transfer\",\"pipette\":\"right\",\"src\":\"9:A11\",\"dst\":[\"3:E5\",\"3:E6\",\"3:E7\",\"3:E8\"],\"vol\":[224.436,223.593,222.76,222.054],\"new_tip\":\"once\"},{\"op\":\"transfer\",\"pipette\":\"left\",\"src\":\"9:A10\",\"dst\":[\"3:E5\",\"3:E6\",\"3:E7\",\"3:E8\"],\"v ..."
+   },
+   "recovery": {
+    "reward": 1.0,
+    "strict": true,
+    "parsed": true,
+    "error": null,
+    "components": {
+     "gate": 1.0,
+     "r_recover": 1.0,
+     "r_collateral": 1.0,
+     "r_diag": 1.0,
+     "r_affected": 1.0,
+     "r_cost": 1.0
+    },
+    "seconds": 0.584,
+    "output_excerpt": "{\"diagnosis\":[{\"fault\":\"mislabeled_stock\",\"where\":{\"well\":\"1:A5\"},\"evidence_steps\":[]},{\"fault\":\"reader_saturation\",\"where\":{\"reader\":\"plate_reader\"},\"evidence_steps\":[]}],\"affected_wells\":[\"2:A4\",\"2:A5\",\"2:B4\",\"2:C3\",\"2:C4\",\"2:D3\",\"2:D4\",\" ..."
+   },
+   "measurements_accepted": true,
+   "qc_reason": "accepted",
+   "regret_after_round1": 0.0132,
+   "design_round2": {
+    "n_feasible_points": 8,
+    "seconds": 0.522,
+    "output_excerpt": "{\"analysis\":{\"est_params\":{\"pka0\":4.6075,\"log_eps_acid\":0.034283,\"log_eps_base\":-0.097709,\"band_shift_nm\":-0.57784},\"predicted_optimum\":{\"indicator_mM\":0.15,\"buffer_pH\":4.5,\"nacl_M\":0.0,\"wavelength_nm\":620.0},\"predicted_value\":1.24166},\"nex ...",
+    "batch_best_regret": 0.0
+   },
+   "regret_final": 0.0
+  },
+  {
+   "scenario": 1,
+   "policy": "heuristic",
+   "items": {
+    "design": "s3-test_id-3000001",
+    "protocol": "s1-test_id-3000001",
+    "recovery": "s2-test_id-3000001"
+   },
+   "regret_start": 0.8293,
+   "design_round1": {
+    "reward": 0.0437,
+    "strict": false,
+    "parsed": true,
+    "error": null,
+    "components": {
+     "feas_frac": 1.0,
+     "r_regret": 0.0,
+     "r_info": 0.174,
+     "r_pred": 0.001,
+     "r_improve": 0.0
+    },
+    "seconds": 3.005,
+    "output_excerpt": "{\"analysis\":{\"est_params\":{},\"predicted_optimum\":{\"indicator_mM\":0.083,\"buffer_pH\":4.3,\"nacl_M\":0.18,\"wavelength_nm\":620.0},\"predicted_value\":0.143161},\"next_batch\":[{\"indicator_mM\":0.079,\"buffer_pH\":4.75,\"nacl_M\":0.06,\"wavelength_nm\":650.0 ...",
+    "batch_best_regret": 0.7462,
+    "n_feasible_points": 8
+   },
+   "protocol": {
+    "reward": 0.9992,
+    "strict": true,
+    "parsed": true,
+    "error": null,
+    "components": {
+     "gate": 1.0,
+     "r_goal": 0.999,
+     "r_contam": 1.0,
+     "r_precision": 1.0,
+     "r_resource": 1.0
+    },
+    "seconds": 0.038,
+    "output_excerpt": "{\"actions\":[{\"op\":\"transfer\",\"pipette\":\"right\",\"src\":\"9:A11\",\"dst\":[\"3:E5\",\"3:E6\",\"3:E7\",\"3:E8\"],\"vol\":[224.436,223.593,222.76,222.054],\"new_tip\":\"once\"},{\"op\":\"transfer\",\"pipette\":\"left\",\"src\":\"9:A10\",\"dst\":[\"3:E5\",\"3:E6\",\"3:E7\",\"3:E8\"],\"v ..."
+   },
+   "recovery": {
+    "reward": 0.12,
+    "strict": false,
+    "parsed": true,
+    "error": null,
+    "components": {
+     "gate": 0.3,
+     "r_recover": 0.0,
+     "r_collateral": 1.0,
+     "r_diag": 1.0,
+     "r_affected": 1.0,
+     "r_cost": 0.0
+    },
+    "seconds": 0.069,
+    "output_excerpt": "{\"diagnosis\":[{\"fault\":\"mislabeled_stock\",\"where\":{\"well\":\"1:A5\"},\"evidence_steps\":[72,73,74,75]},{\"fault\":\"reader_saturation\",\"where\":{\"reader\":\"plate_reader\"},\"evidence_steps\":[84,85,86]}],\"affected_wells\":[\"2:A4\",\"2:A5\",\"2:B4\",\"2:C3\",\"2: ..."
+   },
+   "measurements_accepted": false,
+   "qc_reason": "recovery failed: plate rejected by QC",
+   "regret_after_round1": 0.8293,
+   "design_round2": {
+    "n_feasible_points": 8,
+    "seconds": 3.159,
+    "output_excerpt": "{\"analysis\":{\"est_params\":{},\"predicted_optimum\":{\"indicator_mM\":0.083,\"buffer_pH\":4.3,\"nacl_M\":0.18,\"wavelength_nm\":620.0},\"predicted_value\":0.143161},\"next_batch\":[{\"indicator_mM\":0.079,\"buffer_pH\":4.75,\"nacl_M\":0.06,\"wavelength_nm\":650.0 ...",
+    "batch_best_regret": 0.7462
+   },
+   "regret_final": 0.7462
+  },
+  {
+   "scenario": 2,
+   "policy": "oracle",
+   "items": {
+    "design": "s3-test_id-3000002",
+    "protocol": "s1-test_id-3000002",
+    "recovery": "s2-test_id-3000002"
+   },
+   "regret_start": 0.526,
+   "design_round1": {
+    "reward": 1.0,
+    "strict": true,
+    "parsed": true,
+    "error": null,
+    "components": {
+     "feas_frac": 1.0,
+     "r_regret": 1.0,
+     "r_info": 1.0,
+     "r_pred": 1.0,
+     "r_improve": 1.0
+    },
+    "seconds": 0.042,
+    "output_excerpt": "{\"analysis\":{\"est_params\":{\"pka0\":7.3533,\"log_eps_acid\":-0.0504987,\"log_eps_base\":0.140759,\"band_shift_nm\":-4.56736},\"predicted_optimum\":{\"indicator_mM\":0.093,\"nacl_M\":0.0,\"fill_vol_ul\":205.0},\"predicted_value\":1.25613},\"next_batch\":[{\"indi ...",
+    "batch_best_regret": 0.0,
+    "n_feasible_points": 4
+   },
+   "protocol": {
+    "reward": 0.9993,
+    "strict": true,
+    "parsed": true,
+    "error": null,
+    "components": {
+     "gate": 1.0,
+     "r_goal": 0.999,
+     "r_contam": 1.0,
+     "r_precision": 1.0,
+     "r_resource": 1.0
+    },
+    "seconds": 0.034,
+    "output_excerpt": "{\"actions\":[{\"op\":\"transfer\",\"pipette\":\"right\",\"src\":\"8:A8\",\"dst\":[\"1:B11\",\"1:C11\",\"1:D11\",\"1:E11\",\"1:F11\"],\"vol\":[231.043,232.063,232.993,233.764,234.354],\"new_tip\":\"once\"},{\"op\":\"transfer\",\"pipette\":\"left\",\"src\":\"8:A9\",\"dst\":[\"1:B11\",\"1:C ..."
+   },
+   "recovery": {
+    "reward": 1.0,
+    "strict": true,
+    "parsed": true,
+    "error": null,
+    "components": {
+     "gate": 1.0,
+     "r_recover": 1.0,
+     "r_collateral": 1.0,
+     "r_diag": 1.0,
+     "r_affected": 1.0,
+     "r_cost": 1.0
+    },
+    "seconds": 0.036,
+    "output_excerpt": "{\"diagnosis\":[{\"fault\":\"underfilled_source\",\"where\":{\"reservoir\":\"1:A11\"},\"evidence_steps\":[15,19]},{\"fault\":\"pipette_cal_offset\",\"where\":{\"pipette\":\"left\"},\"evidence_steps\":[8,16,20]}],\"affected_wells\":[\"6:G6\",\"6:G7\"],\"recovery\":[{\"op\":\"dr ..."
+   },
+   "measurements_accepted": true,
+   "qc_reason": "accepted",
+   "regret_after_round1": 0.0,
+   "design_round2": {
+    "n_feasible_points": 4,
+    "seconds": 0.001,
+    "output_excerpt": "{\"analysis\":{\"est_params\":{\"pka0\":7.3533,\"log_eps_acid\":-0.0504987,\"log_eps_base\":0.140759,\"band_shift_nm\":-4.56736},\"predicted_optimum\":{\"indicator_mM\":0.093,\"nacl_M\":0.0,\"fill_vol_ul\":205.0},\"predicted_value\":1.25613},\"next_batch\":[{\"indi ...",
+    "batch_best_regret": 0.0
+   },
+   "regret_final": 0.0
+  },
+  {
+   "scenario": 2,
+   "policy": "teacher",
+   "items": {
+    "design": "s3-test_id-3000002",
+    "protocol": "s1-test_id-3000002",
+    "recovery": "s2-test_id-3000002"
+   },
+   "regret_start": 0.526,
+   "design_round1": {
+    "reward": 0.983,
+    "strict": true,
+    "parsed": true,
+    "error": null,
+    "components": {
+     "feas_frac": 1.0,
+     "r_regret": 1.0,
+     "r_info": 1.0,
+     "r_pred": 0.887,
+     "r_improve": 1.0
+    },
+    "seconds": 0.572,
+    "output_excerpt": "{\"analysis\":{\"est_params\":{\"pka0\":7.3468,\"log_eps_acid\":-6.9919e-06,\"log_eps_base\":0.11466,\"band_shift_nm\":0.41053},\"predicted_optimum\":{\"indicator_mM\":0.093,\"nacl_M\":0.0,\"fill_vol_ul\":205.0},\"predicted_value\":1.24581},\"next_batch\":[{\"indic ...",
+    "batch_best_regret": 0.0,
+    "n_feasible_points": 4
+   },
+   "protocol": {
+    "reward": 0.9993,
+    "strict": true,
+    "parsed": true,
+    "error": null,
+    "components": {
+     "gate": 1.0,
+     "r_goal": 0.999,
+     "r_contam": 1.0,
+     "r_precision": 1.0,
+     "r_resource": 1.0
+    },
+    "seconds": 0.034,
+    "output_excerpt": "{\"actions\":[{\"op\":\"transfer\",\"pipette\":\"right\",\"src\":\"8:A8\",\"dst\":[\"1:B11\",\"1:C11\",\"1:D11\",\"1:E11\",\"1:F11\"],\"vol\":[231.043,232.063,232.993,233.764,234.354],\"new_tip\":\"once\"},{\"op\":\"transfer\",\"pipette\":\"left\",\"src\":\"8:A9\",\"dst\":[\"1:B11\",\"1:C ..."
+   },
+   "recovery": {
+    "reward": 0.7,
+    "strict": false,
+    "parsed": true,
+    "error": null,
+    "components": {
+     "gate": 1.0,
+     "r_recover": 0.5,
+     "r_collateral": 1.0,
+     "r_diag": 1.0,
+     "r_affected": 1.0,
+     "r_cost": 0.5
+    },
+    "seconds": 0.121,
+    "output_excerpt": "{\"diagnosis\":[{\"fault\":\"underfilled_source\",\"where\":{\"reservoir\":\"1:A11\"},\"evidence_steps\":[]},{\"fault\":\"pipette_cal_offset\",\"where\":{\"pipette\":\"left\"},\"evidence_steps\":[]}],\"affected_wells\":[\"6:G6\",\"6:G7\"],\"recovery\":[{\"op\":\"drop_tip\",\"pip ..."
+   },
+   "measurements_accepted": false,
+   "qc_reason": "recovery failed: plate rejected by QC",
+   "regret_after_round1": 0.526,
+   "design_round2": {
+    "n_feasible_points": 4,
+    "seconds": 0.506,
+    "output_excerpt": "{\"analysis\":{\"est_params\":{\"pka0\":7.3468,\"log_eps_acid\":-6.9919e-06,\"log_eps_base\":0.11466,\"band_shift_nm\":0.41053},\"predicted_optimum\":{\"indicator_mM\":0.093,\"nacl_M\":0.0,\"fill_vol_ul\":205.0},\"predicted_value\":1.24581},\"next_batch\":[{\"indic ...",
+    "batch_best_regret": 0.0
+   },
+   "regret_final": 0.0
+  },
+  {
+   "scenario": 2,
+   "policy": "heuristic",
+   "items": {
+    "design": "s3-test_id-3000002",
+    "protocol": "s1-test_id-3000002",
+    "recovery": "s2-test_id-3000002"
+   },
+   "regret_start": 0.526,
+   "design_round1": {
+    "reward": 0.6934,
+    "strict": false,
+    "parsed": true,
+    "error": null,
+    "components": {
+     "feas_frac": 1.0,
+     "r_regret": 0.82,
+     "r_info": 0.731,
+     "r_pred": 0.002,
+     "r_improve": 1.0
+    },
+    "seconds": 4.155,
+    "output_excerpt": "{\"analysis\":{\"est_params\":{},\"predicted_optimum\":{\"indicator_mM\":0.065,\"nacl_M\":0.5,\"fill_vol_ul\":210.0},\"predicted_value\":0.868365},\"next_batch\":[{\"indicator_mM\":0.066,\"nacl_M\":0.5,\"fill_vol_ul\":230.0},{\"indicator_mM\":0.067,\"nacl_M\":0.09,\" ...",
+    "batch_best_regret": 0.0978,
+    "n_feasible_points": 4
+   },
+   "protocol": {
+    "reward": 0.9993,
+    "strict": true,
+    "parsed": true,
+    "error": null,
+    "components": {
+     "gate": 1.0,
+     "r_goal": 0.999,
+     "r_contam": 1.0,
+     "r_precision": 1.0,
+     "r_resource": 1.0
+    },
+    "seconds": 0.062,
+    "output_excerpt": "{\"actions\":[{\"op\":\"transfer\",\"pipette\":\"right\",\"src\":\"8:A8\",\"dst\":[\"1:B11\",\"1:C11\",\"1:D11\",\"1:E11\",\"1:F11\"],\"vol\":[231.043,232.063,232.993,233.764,234.354],\"new_tip\":\"once\"},{\"op\":\"transfer\",\"pipette\":\"left\",\"src\":\"8:A9\",\"dst\":[\"1:B11\",\"1:C ..."
+   },
+   "recovery": {
+    "reward": 0.12,
+    "strict": false,
+    "parsed": true,
+    "error": null,
+    "components": {
+     "gate": 0.3,
+     "r_recover": 0.0,
+     "r_collateral": 1.0,
+     "r_diag": 1.0,
+     "r_affected": 1.0,
+     "r_cost": 0.0
+    },
+    "seconds": 0.003,
+    "output_excerpt": "{\"diagnosis\":[{\"fault\":\"pipette_cal_offset\",\"where\":{\"pipette\":\"left\"},\"evidence_steps\":[8]},{\"fault\":\"underfilled_source\",\"where\":{\"reservoir\":\"1:A11\"},\"evidence_steps\":[15,19]}],\"affected_wells\":[\"6:G6\",\"6:G7\"],\"recovery\":[{\"op\":\"drop_tip ..."
+   },
+   "measurements_accepted": false,
+   "qc_reason": "recovery failed: plate rejected by QC",
+   "regret_after_round1": 0.526,
+   "design_round2": {
+    "n_feasible_points": 4,
+    "seconds": 4.169,
+    "output_excerpt": "{\"analysis\":{\"est_params\":{},\"predicted_optimum\":{\"indicator_mM\":0.065,\"nacl_M\":0.5,\"fill_vol_ul\":210.0},\"predicted_value\":0.868365},\"next_batch\":[{\"indicator_mM\":0.066,\"nacl_M\":0.5,\"fill_vol_ul\":230.0},{\"indicator_mM\":0.067,\"nacl_M\":0.09,\" ...",
+    "batch_best_regret": 0.0978
+   },
+   "regret_final": 0.0978
+  },
+  {
+   "scenario": 3,
+   "policy": "oracle",
+   "items": {
+    "design": "s3-test_id-3000003",
+    "protocol": "s1-test_id-3000003",
+    "recovery": "s2-test_id-3000003"
+   },
+   "regret_start": 0.5009,
+   "design_round1": {
+    "reward": 1.0,
+    "strict": true,
+    "parsed": true,
+    "error": null,
+    "components": {
+     "feas_frac": 1.0,
+     "r_regret": 1.0,
+     "r_info": 1.0,
+     "r_pred": 1.0,
+     "r_improve": 1.0
+    },
+    "seconds": 0.084,
+    "output_excerpt": "{\"analysis\":{\"est_params\":{\"pka0\":7.03249,\"log_eps_acid\":0.0211505,\"log_eps_base\":-0.0967625,\"band_shift_nm\":2.29918},\"predicted_optimum\":{\"indicator_mM\":0.131,\"wavelength_nm\":620.0},\"predicted_value\":0.952022},\"next_batch\":[{\"indicator_mM\" ...",
+    "batch_best_regret": 0.0,
+    "n_feasible_points": 11
+   },
+   "protocol": {
+    "reward": 0.9993,
+    "strict": true,
+    "parsed": true,
+    "error": null,
+    "components": {
+     "gate": 1.0,
+     "r_goal": 0.999,
+     "r_contam": 1.0,
+     "r_precision": 1.0,
+     "r_resource": 1.0
+    },
+    "seconds": 0.001,
+    "output_excerpt": "{\"actions\":[{\"op\":\"transfer\",\"pipette\":\"left\",\"src\":\"5:A11\",\"dst\":[\"8:H3\",\"8:H4\",\"8:H5\",\"8:H6\",\"8:H7\",\"8:H8\",\"8:H9\",\"8:H10\",\"8:H11\",\"8:H12\"],\"vol\":[167.515,148.802,148.802,148.802,148.802,148.802,148.802,148.802,148.802,148.802],\"new_tip\":\" ..."
+   },
+   "recovery": {
+    "reward": 1.0,
+    "strict": true,
+    "parsed": true,
+    "error": null,
+    "components": {
+     "gate": 1.0,
+     "r_recover": 1.0,
+     "r_collateral": 1.0,
+     "r_diag": 1.0,
+     "r_affected": 1.0,
+     "r_cost": 1.0
+    },
+    "seconds": 0.098,
+    "output_excerpt": "{\"diagnosis\":[{\"fault\":\"partial_clog\",\"where\":{\"pipette\":\"right\"},\"evidence_steps\":[53,55,57,59]}],\"affected_wells\":[\"2:B9\",\"2:C9\",\"2:D9\",\"2:E9\",\"2:F9\",\"2:G9\"],\"recovery\":[{\"op\":\"pick_up_tip\",\"pipette\":\"right\"},{\"op\":\"aspirate\",\"pipette\":\"r ..."
+   },
+   "measurements_accepted": true,
+   "qc_reason": "accepted",
+   "regret_after_round1": 0.0,
+   "design_round2": {
+    "n_feasible_points": 11,
+    "seconds": 0.001,
+    "output_excerpt": "{\"analysis\":{\"est_params\":{\"pka0\":7.03249,\"log_eps_acid\":0.0211505,\"log_eps_base\":-0.0967625,\"band_shift_nm\":2.29918},\"predicted_optimum\":{\"indicator_mM\":0.131,\"wavelength_nm\":620.0},\"predicted_value\":0.952022},\"next_batch\":[{\"indicator_mM\" ...",
+    "batch_best_regret": 0.0
+   },
+   "regret_final": 0.0
+  },
+  {
+   "scenario": 3,
+   "policy": "teacher",
+   "items": {
+    "design": "s3-test_id-3000003",
+    "protocol": "s1-test_id-3000003",
+    "recovery": "s2-test_id-3000003"
+   },
+   "regret_start": 0.5009,
+   "design_round1": {
+    "reward": 0.8422,
+    "strict": true,
+    "parsed": true,
+    "error": null,
+    "components": {
+     "feas_frac": 1.0,
+     "r_regret": 0.984,
+     "r_info": 1.0,
+     "r_pred": 0.0,
+     "r_improve": 1.0
+    },
+    "seconds": 0.663,
+    "output_excerpt": "{\"analysis\":{\"est_params\":{\"pka0\":7.0699,\"log_eps_acid\":0.0052547,\"log_eps_base\":-0.19213,\"band_shift_nm\":3.5294},\"predicted_optimum\":{\"indicator_mM\":0.149,\"wavelength_nm\":620.0},\"predicted_value\":1.00673},\"next_batch\":[{\"indicator_mM\":0.14 ...",
+    "batch_best_regret": 0.0049,
+    "n_feasible_points": 11
+   },
+   "protocol": {
+    "reward": 0.9993,
+    "strict": true,
+    "parsed": true,
+    "error": null,
+    "components": {
+     "gate": 1.0,
+     "r_goal": 0.999,
+     "r_contam": 1.0,
+     "r_precision": 1.0,
+     "r_resource": 1.0
+    },
+    "seconds": 0.002,
+    "output_excerpt": "{\"actions\":[{\"op\":\"transfer\",\"pipette\":\"left\",\"src\":\"5:A11\",\"dst\":[\"8:H3\",\"8:H4\",\"8:H5\",\"8:H6\",\"8:H7\",\"8:H8\",\"8:H9\",\"8:H10\",\"8:H11\",\"8:H12\"],\"vol\":[167.515,148.802,148.802,148.802,148.802,148.802,148.802,148.802,148.802,148.802],\"new_tip\":\" ..."
+   },
+   "recovery": {
+    "reward": 1.0,
+    "strict": true,
+    "parsed": true,
+    "error": null,
+    "components": {
+     "gate": 1.0,
+     "r_recover": 1.0,
+     "r_collateral": 1.0,
+     "r_diag": 1.0,
+     "r_affected": 1.0,
+     "r_cost": 1.0
+    },
+    "seconds": 0.256,
+    "output_excerpt": "{\"diagnosis\":[{\"fault\":\"partial_clog\",\"where\":{\"pipette\":\"right\"},\"evidence_steps\":[53]}],\"affected_wells\":[\"2:B9\",\"2:C9\",\"2:D9\",\"2:E9\",\"2:F9\",\"2:G9\"],\"recovery\":[{\"op\":\"pick_up_tip\",\"pipette\":\"right\"},{\"op\":\"aspirate\",\"pipette\":\"right\",\"sr ..."
+   },
+   "measurements_accepted": true,
+   "qc_reason": "accepted",
+   "regret_after_round1": 0.0049,
+   "design_round2": {
+    "n_feasible_points": 11,
+    "seconds": 0.978,
+    "output_excerpt": "{\"analysis\":{\"est_params\":{\"pka0\":7.0273,\"log_eps_acid\":0.057627,\"log_eps_base\":-0.097826,\"band_shift_nm\":2.4624},\"predicted_optimum\":{\"indicator_mM\":0.131,\"wavelength_nm\":620.0},\"predicted_value\":0.944973},\"next_batch\":[{\"indicator_mM\":0.1 ...",
+    "batch_best_regret": 0.0
+   },
+   "regret_final": 0.0
+  },
+  {
+   "scenario": 3,
+   "policy": "heuristic",
+   "items": {
+    "design": "s3-test_id-3000003",
+    "protocol": "s1-test_id-3000003",
+    "recovery": "s2-test_id-3000003"
+   },
+   "regret_start": 0.5009,
+   "design_round1": {
+    "reward": 0.5122,
+    "strict": false,
+    "parsed": true,
+    "error": null,
+    "components": {
+     "feas_frac": 1.0,
+     "r_regret": 0.814,
+     "r_info": 0.0,
+     "r_pred": 0.033,
+     "r_improve": 1.0
+    },
+    "seconds": 3.169,
+    "output_excerpt": "{\"analysis\":{\"est_params\":{},\"predicted_optimum\":{\"indicator_mM\":0.08,\"wavelength_nm\":620.0},\"predicted_value\":0.506621},\"next_batch\":[{\"indicator_mM\":0.034,\"wavelength_nm\":620.0},{\"indicator_mM\":0.125,\"wavelength_nm\":620.0},{\"indicator_mM\" ...",
+    "batch_best_regret": 0.0586,
+    "n_feasible_points": 11
+   },
+   "protocol": {
+    "reward": 0.9993,
+    "strict": true,
+    "parsed": true,
+    "error": null,
+    "components": {
+     "gate": 1.0,
+     "r_goal": 0.999,
+     "r_contam": 1.0,
+     "r_precision": 1.0,
+     "r_resource": 1.0
+    },
+    "seconds": 0.002,
+    "output_excerpt": "{\"actions\":[{\"op\":\"transfer\",\"pipette\":\"left\",\"src\":\"5:A11\",\"dst\":[\"8:H3\",\"8:H4\",\"8:H5\",\"8:H6\",\"8:H7\",\"8:H8\",\"8:H9\",\"8:H10\",\"8:H11\",\"8:H12\"],\"vol\":[167.515,148.802,148.802,148.802,148.802,148.802,148.802,148.802,148.802,148.802],\"new_tip\":\" ..."
+   },
+   "recovery": {
+    "reward": 0.8036,
+    "strict": false,
+    "parsed": true,
+    "error": null,
+    "components": {
+     "gate": 1.0,
+     "r_recover": 1.0,
+     "r_collateral": 1.0,
+     "r_diag": 0.667,
+     "r_affected": 1.0,
+     "r_cost": 0.357
+    },
+    "seconds": 0.042,
+    "output_excerpt": "{\"diagnosis\":[{\"fault\":\"partial_clog\",\"where\":{\"pipette\":\"right\"},\"evidence_steps\":[53,55,57,59]},{\"fault\":\"temp_drift\",\"where\":{\"module\":\"temperature_module\"},\"evidence_steps\":[75]}],\"affected_wells\":[\"2:B9\",\"2:C9\",\"2:D9\",\"2:E9\",\"2:F9\",\"2: ..."
+   },
+   "measurements_accepted": false,
+   "qc_reason": "recovery failed: plate rejected by QC",
+   "regret_after_round1": 0.5009,
+   "design_round2": {
+    "n_feasible_points": 11,
+    "seconds": 3.321,
+    "output_excerpt": "{\"analysis\":{\"est_params\":{},\"predicted_optimum\":{\"indicator_mM\":0.08,\"wavelength_nm\":620.0},\"predicted_value\":0.506621},\"next_batch\":[{\"indicator_mM\":0.034,\"wavelength_nm\":620.0},{\"indicator_mM\":0.125,\"wavelength_nm\":620.0},{\"indicator_mM\" ...",
+    "batch_best_regret": 0.0586
+   },
+   "regret_final": 0.0586
+  },
+  {
+   "scenario": 4,
+   "policy": "oracle",
+   "items": {
+    "design": "s3-test_id-3000004",
+    "protocol": "s1-test_id-3000004",
+    "recovery": "s2-test_id-3000004"
+   },
+   "regret_start": 0.4879,
+   "design_round1": {
+    "reward": 1.0,
+    "strict": true,
+    "parsed": true,
+    "error": null,
+    "components": {
+     "feas_frac": 1.0,
+     "r_regret": 1.0,
+     "r_info": 1.0,
+     "r_pred": 1.0,
+     "r_improve": 1.0
+    },
+    "seconds": 0.039,
+    "output_excerpt": "{\"analysis\":{\"est_params\":{\"pka0\":7.38086,\"log_eps_acid\":0.142661,\"log_eps_base\":-0.130379,\"band_shift_nm\":3.88694},\"predicted_optimum\":{\"fill_vol_ul\":300.0,\"wavelength_nm\":620.0},\"predicted_value\":0.433661},\"next_batch\":[{\"fill_vol_ul\":300 ...",
+    "batch_best_regret": 0.0,
+    "n_feasible_points": 5
+   },
+   "protocol": {
+    "reward": 0.9999,
+    "strict": true,
+    "parsed": true,
+    "error": null,
+    "components": {
+     "gate": 1.0,
+     "r_goal": 1.0,
+     "r_contam": 1.0,
+     "r_precision": 1.0,
+     "r_resource": 1.0
+    },
+    "seconds": 0.054,
+    "output_excerpt": "{\"actions\":[{\"op\":\"transfer\",\"pipette\":\"right\",\"src\":\"3:A3\",\"dst\":[\"5:A2\",\"5:A3\",\"5:A4\",\"5:A5\",\"5:A6\",\"5:A7\",\"5:A8\",\"5:A9\",\"5:A10\",\"5:A11\",\"5:A12\"],\"vol\":[198.703,178.743,178.743,158.782,158.782,138.822,138.822,118.862,118.862,98.902,98.902 ..."
+   },
+   "recovery": {
+    "reward": 1.0,
+    "strict": true,
+    "parsed": true,
+    "error": null,
+    "components": {
+     "gate": 1.0,
+     "r_recover": 1.0,
+     "r_collateral": 1.0,
+     "r_diag": 1.0,
+     "r_affected": 1.0,
+     "r_cost": 1.0
+    },
+    "seconds": 0.003,
+    "output_excerpt": "{\"diagnosis\":[{\"fault\":\"reader_saturation\",\"where\":{\"reader\":\"plate_reader\"},\"evidence_steps\":[31]}],\"affected_wells\":[\"9:A5\"],\"recovery\":[{\"op\":\"dilute_and_reread\",\"well\":\"9:A5\",\"factor\":2.64,\"wavelength_nm\":630.0}]}"
+   },
+   "measurements_accepted": true,
+   "qc_reason": "accepted",
+   "regret_after_round1": 0.0,
+   "design_round2": {
+    "n_feasible_points": 5,
+    "seconds": 0.0,
+    "output_excerpt": "{\"analysis\":{\"est_params\":{\"pka0\":7.38086,\"log_eps_acid\":0.142661,\"log_eps_base\":-0.130379,\"band_shift_nm\":3.88694},\"predicted_optimum\":{\"fill_vol_ul\":300.0,\"wavelength_nm\":620.0},\"predicted_value\":0.433661},\"next_batch\":[{\"fill_vol_ul\":300 ...",
+    "batch_best_regret": 0.0
+   },
+   "regret_final": 0.0
+  },
+  {
+   "scenario": 4,
+   "policy": "teacher",
+   "items": {
+    "design": "s3-test_id-3000004",
+    "protocol": "s1-test_id-3000004",
+    "recovery": "s2-test_id-3000004"
+   },
+   "regret_start": 0.4879,
+   "design_round1": {
+    "reward": 0.9186,
+    "strict": true,
+    "parsed": true,
+    "error": null,
+    "components": {
+     "feas_frac": 1.0,
+     "r_regret": 1.0,
+     "r_info": 1.0,
+     "r_pred": 0.457,
+     "r_improve": 1.0
+    },
+    "seconds": 0.366,
+    "output_excerpt": "{\"analysis\":{\"est_params\":{\"pka0\":7.3901,\"log_eps_acid\":0.12844,\"log_eps_base\":-0.10663,\"band_shift_nm\":6.4712},\"predicted_optimum\":{\"fill_vol_ul\":300.0,\"wavelength_nm\":620.0},\"predicted_value\":0.44573},\"next_batch\":[{\"fill_vol_ul\":300.0,\"w ...",
+    "batch_best_regret": 0.0,
+    "n_feasible_points": 5
+   },
+   "protocol": {
+    "reward": 0.9999,
+    "strict": true,
+    "parsed": true,
+    "error": null,
+    "components": {
+     "gate": 1.0,
+     "r_goal": 1.0,
+     "r_contam": 1.0,
+     "r_precision": 1.0,
+     "r_resource": 1.0
+    },
+    "seconds": 0.008,
+    "output_excerpt": "{\"actions\":[{\"op\":\"transfer\",\"pipette\":\"right\",\"src\":\"3:A3\",\"dst\":[\"5:A2\",\"5:A3\",\"5:A4\",\"5:A5\",\"5:A6\",\"5:A7\",\"5:A8\",\"5:A9\",\"5:A10\",\"5:A11\",\"5:A12\"],\"vol\":[198.703,178.743,178.743,158.782,158.782,138.822,138.822,118.862,118.862,98.902,98.902 ..."
+   },
+   "recovery": {
+    "reward": 1.0,
+    "strict": true,
+    "parsed": true,
+    "error": null,
+    "components": {
+     "gate": 1.0,
+     "r_recover": 1.0,
+     "r_collateral": 1.0,
+     "r_diag": 1.0,
+     "r_affected": 1.0,
+     "r_cost": 1.0
+    },
+    "seconds": 0.192,
+    "output_excerpt": "{\"diagnosis\":[{\"fault\":\"reader_saturation\",\"where\":{\"reader\":\"plate_reader\"},\"evidence_steps\":[]}],\"affected_wells\":[\"9:A5\"],\"recovery\":[{\"op\":\"dilute_and_reread\",\"well\":\"9:A5\",\"factor\":2.64,\"wavelength_nm\":630.0}]}"
+   },
+   "measurements_accepted": true,
+   "qc_reason": "accepted",
+   "regret_after_round1": 0.0,
+   "design_round2": {
+    "n_feasible_points": 5,
+    "seconds": 0.578,
+    "output_excerpt": "{\"analysis\":{\"est_params\":{\"pka0\":7.3907,\"log_eps_acid\":0.088464,\"log_eps_base\":-0.10991,\"band_shift_nm\":5.4096},\"predicted_optimum\":{\"fill_vol_ul\":300.0,\"wavelength_nm\":620.0},\"predicted_value\":0.445015},\"next_batch\":[{\"fill_vol_ul\":300.0, ...",
+    "batch_best_regret": 0.0
+   },
+   "regret_final": 0.0
+  },
+  {
+   "scenario": 4,
+   "policy": "heuristic",
+   "items": {
+    "design": "s3-test_id-3000004",
+    "protocol": "s1-test_id-3000004",
+    "recovery": "s2-test_id-3000004"
+   },
+   "regret_start": 0.4879,
+   "design_round1": {
+    "reward": 0.7934,
+    "strict": true,
+    "parsed": true,
+    "error": null,
+    "components": {
+     "feas_frac": 1.0,
+     "r_regret": 0.904,
+     "r_info": 0.792,
+     "r_pred": 0.289,
+     "r_improve": 1.0
+    },
+    "seconds": 4.431,
+    "output_excerpt": "{\"analysis\":{\"est_params\":{},\"predicted_optimum\":{\"fill_vol_ul\":275.0,\"wavelength_nm\":650.0},\"predicted_value\":0.298659},\"next_batch\":[{\"fill_vol_ul\":290.0,\"wavelength_nm\":620.0},{\"fill_vol_ul\":300.0,\"wavelength_nm\":650.0},{\"fill_vol_ul\":25 ...",
+    "batch_best_regret": 0.0469,
+    "n_feasible_points": 5
+   },
+   "protocol": {
+    "reward": 0.9999,
+    "strict": true,
+    "parsed": true,
+    "error": null,
+    "components": {
+     "gate": 1.0,
+     "r_goal": 1.0,
+     "r_contam": 1.0,
+     "r_precision": 1.0,
+     "r_resource": 1.0
+    },
+    "seconds": 0.039,
+    "output_excerpt": "{\"actions\":[{\"op\":\"transfer\",\"pipette\":\"right\",\"src\":\"3:A3\",\"dst\":[\"5:A2\",\"5:A3\",\"5:A4\",\"5:A5\",\"5:A6\",\"5:A7\",\"5:A8\",\"5:A9\",\"5:A10\",\"5:A11\",\"5:A12\"],\"vol\":[198.703,178.743,178.743,158.782,158.782,138.822,138.822,118.862,118.862,98.902,98.902 ..."
+   },
+   "recovery": {
+    "reward": 0.0,
+    "strict": false,
+    "parsed": true,
+    "error": null,
+    "components": {
+     "gate": 1.0,
+     "r_recover": 0.0,
+     "r_collateral": 1.0,
+     "r_diag": 0.0,
+     "r_affected": 0.0,
+     "r_cost": 0.0
+    },
+    "seconds": 0.002,
+    "output_excerpt": "{\"diagnosis\":[{\"fault\":\"temp_drift\",\"where\":{\"module\":\"temperature_module\"},\"evidence_steps\":[33]}],\"affected_wells\":[],\"recovery\":[{\"op\":\"set_temp\",\"celsius\":30.0},{\"op\":\"read_abs\",\"well\":\"9:A2\",\"wavelength_nm\":630.0},{\"op\":\"read_abs\",\"wel ..."
+   },
+   "measurements_accepted": false,
+   "qc_reason": "recovery failed: plate rejected by QC",
+   "regret_after_round1": 0.4879,
+   "design_round2": {
+    "n_feasible_points": 5,
+    "seconds": 5.069,
+    "output_excerpt": "{\"analysis\":{\"est_params\":{},\"predicted_optimum\":{\"fill_vol_ul\":275.0,\"wavelength_nm\":650.0},\"predicted_value\":0.298659},\"next_batch\":[{\"fill_vol_ul\":290.0,\"wavelength_nm\":620.0},{\"fill_vol_ul\":300.0,\"wavelength_nm\":650.0},{\"fill_vol_ul\":25 ...",
+    "batch_best_regret": 0.0469
+   },
+   "regret_final": 0.0469
+  }
+ ],
+ "by_policy": {
+  "oracle": {
+   "n": 5,
+   "mean_final_regret": 0.0,
+   "accepted": 5,
+   "protocol_strict": 5,
+   "recovery_strict": 5,
+   "design_strict": 5
+  },
+  "teacher": {
+   "n": 5,
+   "mean_final_regret": 0.0,
+   "accepted": 4,
+   "protocol_strict": 5,
+   "recovery_strict": 4,
+   "design_strict": 5
+  },
+  "heuristic": {
+   "n": 5,
+   "mean_final_regret": 0.1899,
+   "accepted": 0,
+   "protocol_strict": 5,
+   "recovery_strict": 0,
+   "design_strict": 2
+  }
+ }
+}

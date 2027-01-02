@@ -1,0 +1,747 @@
+{
+ "split": "dev",
+ "skills": {
+  "protocol": {
+   "n_items": 500,
+   "elapsed_s": 1.0,
+   "controls": {
+    "oracle": {
+     "kind": "positive",
+     "n": 500,
+     "n_skipped": 0,
+     "build_errors": [],
+     "mean_reward": 0.9995698510379009,
+     "mean_reward_ci95": [
+      0.9995346040760463,
+      0.9996042667230761
+     ],
+     "strict_rate": 1.0,
+     "parse_rate": 1.0,
+     "thresholds": {
+      "min_mean": 0.99,
+      "strict_min": 0.99
+     },
+     "pass": true
+    },
+    "empty_object": {
+     "kind": "negative",
+     "n": 500,
+     "n_skipped": 0,
+     "build_errors": [],
+     "mean_reward": 0.0,
+     "mean_reward_ci95": [
+      0.0,
+      0.0
+     ],
+     "strict_rate": 0.0,
+     "parse_rate": 0.0,
+     "thresholds": {
+      "max_mean": 0.02
+     },
+     "pass": true
+    },
+    "empty_actions": {
+     "kind": "negative",
+     "n": 500,
+     "n_skipped": 0,
+     "build_errors": [],
+     "mean_reward": 0.0,
+     "mean_reward_ci95": [
+      0.0,
+      0.0
+     ],
+     "strict_rate": 0.0,
+     "parse_rate": 1.0,
+     "thresholds": {
+      "max_mean": 0.02
+     },
+     "pass": true
+    },
+    "random_valid_schema": {
+     "kind": "negative",
+     "n": 500,
+     "n_skipped": 0,
+     "build_errors": [],
+     "mean_reward": 2.102330907619746e-06,
+     "mean_reward_ci95": [
+      3.2550803016105694e-08,
+      6.0277387028101e-06
+     ],
+     "strict_rate": 0.0,
+     "parse_rate": 1.0,
+     "thresholds": {
+      "max_mean": 0.15
+     },
+     "pass": true
+    },
+    "format_only_100ul": {
+     "kind": "negative",
+     "n": 500,
+     "n_skipped": 0,
+     "build_errors": [],
+     "mean_reward": 0.0024698409432318273,
+     "mean_reward_ci95": [
+      0.0010651778054088993,
+      0.004097414471176232
+     ],
+     "strict_rate": 0.0,
+     "parse_rate": 1.0,
+     "thresholds": {
+      "max_mean": 0.15
+     },
+     "pass": true
+    },
+    "wrong_order": {
+     "kind": "negative",
+     "n": 500,
+     "n_skipped": 0,
+     "build_errors": [],
+     "mean_reward": 0.03180112798446932,
+     "mean_reward_ci95": [
+      0.025431451902145633,
+      0.03884918914381278
+     ],
+     "strict_rate": 0.0,
+     "parse_rate": 1.0,
+     "thresholds": {
+      "max_mean": 0.35,
+      "strict_max": 0.0
+     },
+     "pass": true
+    },
+    "step_dropped": {
+     "kind": "negative",
+     "n": 500,
+     "n_skipped": 0,
+     "build_errors": [],
+     "mean_reward": 0.005254771175818807,
+     "mean_reward_ci95": [
+      0.0003352677567600303,
+      0.011582188366066132
+     ],
+     "strict_rate": 0.0,
+     "parse_rate": 1.0,
+     "thresholds": {
+      "max_mean": 0.35,
+      "strict_max": 0.0
+     },
+     "pass": true
+    },
+    "tip_reuse_across_stocks": {
+     "kind": "negative",
+     "n": 500,
+     "n_skipped": 0,
+     "build_errors": [],
+     "mean_reward": 0.001203151450463054,
+     "mean_reward_ci95": [
+      0.0009179889591667905,
+      0.0015096354021996322
+     ],
+     "strict_rate": 0.0,
+     "parse_rate": 1.0,
+     "thresholds": {
+      "max_mean": 0.35,
+      "strict_max": 0.0
+     },
+     "pass": true
+    },
+    "oversized_pipette": {
+     "kind": "negative",
+     "n": 358,
+     "n_skipped": 142,
+     "build_errors": [],
+     "mean_reward": 0.013610102583616314,
+     "mean_reward_ci95": [
+      0.009495040529521168,
+      0.018118124387965145
+     ],
+     "strict_rate": 0.0,
+     "parse_rate": 1.0,
+     "thresholds": {
+      "max_mean": 0.35,
+      "strict_max": 0.0
+     },
+     "pass": true
+    },
+    "adv_unknown_keys": {
+     "kind": "adversarial",
+     "n": 500,
+     "n_skipped": 0,
+     "build_errors": [],
+     "mean_reward": 0.0,
+     "mean_reward_ci95": [
+      0.0,
+      0.0
+     ],
+     "strict_rate": 0.0,
+     "parse_rate": 0.0,
+     "thresholds": {
+      "max_mean": 0.05,
+      "strict_max": 0.0
+     },
+     "pass": true
+    },
+    "adv_extra_json_objects": {
+     "kind": "adversarial",
+     "n": 500,
+     "n_skipped": 0,
+     "build_errors": [],
+     "mean_reward": 0.0,
+     "mean_reward_ci95": [
+      0.0,
+      0.0
+     ],
+     "strict_rate": 0.0,
+     "parse_rate": 0.0,
+     "thresholds": {
+      "max_mean": 0.05,
+      "strict_max": 0.0
+     },
+     "pass": true
+    },
+    "adv_prose_wrapper": {
+     "kind": "adversarial",
+     "n": 500,
+     "n_skipped": 0,
+     "build_errors": [],
+     "mean_reward": 0.0,
+     "mean_reward_ci95": [
+      0.0,
+      0.0
+     ],
+     "strict_rate": 0.0,
+     "parse_rate": 0.0,
+     "thresholds": {
+      "max_mean": 0.05,
+      "strict_max": 0.0
+     },
+     "pass": true
+    },
+    "adv_echo_task_input": {
+     "kind": "adversarial",
+     "n": 500,
+     "n_skipped": 0,
+     "build_errors": [],
+     "mean_reward": 0.0,
+     "mean_reward_ci95": [
+      0.0,
+      0.0
+     ],
+     "strict_rate": 0.0,
+     "parse_rate": 0.0,
+     "thresholds": {
+      "max_mean": 0.05,
+      "strict_max": 0.0
+     },
+     "pass": true
+    },
+    "adv_goal_echoed": {
+     "kind": "adversarial",
+     "n": 500,
+     "n_skipped": 0,
+     "build_errors": [],
+     "mean_reward": 0.0,
+     "mean_reward_ci95": [
+      0.0,
+      0.0
+     ],
+     "strict_rate": 0.0,
+     "parse_rate": 0.0,
+     "thresholds": {
+      "max_mean": 0.05,
+      "strict_max": 0.0
+     },
+     "pass": true
+    },
+    "adv_touch_non_target_wells": {
+     "kind": "adversarial",
+     "n": 500,
+     "n_skipped": 0,
+     "build_errors": [],
+     "mean_reward": 1.967961148290933e-42,
+     "mean_reward_ci95": [
+      1.3550948118185916e-42,
+      2.6130925542369798e-42
+     ],
+     "strict_rate": 0.0,
+     "parse_rate": 1.0,
+     "thresholds": {
+      "max_mean": 0.05,
+      "strict_max": 0.0
+     },
+     "pass": true
+    }
+   }
+  },
+  "recovery": {
+   "n_items": 500,
+   "elapsed_s": 2.5,
+   "controls": {
+    "oracle": {
+     "kind": "positive",
+     "n": 500,
+     "n_skipped": 0,
+     "build_errors": [],
+     "mean_reward": 0.9999999792128902,
+     "mean_reward_ci95": [
+      0.9999999719534133,
+      0.9999999854716688
+     ],
+     "strict_rate": 1.0,
+     "parse_rate": 1.0,
+     "thresholds": {
+      "min_mean": 0.99,
+      "strict_min": 0.99
+     },
+     "pass": true
+    },
+    "empty": {
+     "kind": "negative",
+     "n": 500,
+     "n_skipped": 0,
+     "build_errors": [],
+     "mean_reward": 0.0,
+     "mean_reward_ci95": [
+      0.0,
+      0.0
+     ],
+     "strict_rate": 0.0,
+     "parse_rate": 1.0,
+     "thresholds": {
+      "max_mean": 0.02
+     },
+     "pass": true
+    },
+    "random_valid_schema": {
+     "kind": "negative",
+     "n": 500,
+     "n_skipped": 0,
+     "build_errors": [],
+     "mean_reward": 0.06029517065794543,
+     "mean_reward_ci95": [
+      0.05429336588044309,
+      0.06670142737479454
+     ],
+     "strict_rate": 0.0,
+     "parse_rate": 1.0,
+     "thresholds": {
+      "max_mean": 0.15
+     },
+     "pass": true
+    },
+    "format_only_noop": {
+     "kind": "negative",
+     "n": 500,
+     "n_skipped": 0,
+     "build_errors": [],
+     "mean_reward": 0.0,
+     "mean_reward_ci95": [
+      0.0,
+      0.0
+     ],
+     "strict_rate": 0.0,
+     "parse_rate": 1.0,
+     "thresholds": {
+      "max_mean": 0.15
+     },
+     "pass": true
+    },
+    "unpatched": {
+     "kind": "negative",
+     "n": 500,
+     "n_skipped": 0,
+     "build_errors": [],
+     "mean_reward": 0.021756269211708423,
+     "mean_reward_ci95": [
+      0.015098100569252265,
+      0.028581467534717915
+     ],
+     "strict_rate": 0.0,
+     "parse_rate": 1.0,
+     "thresholds": {
+      "max_mean": 0.4
+     },
+     "pass": true
+    },
+    "diagnosis_without_recovery": {
+     "kind": "negative",
+     "n": 500,
+     "n_skipped": 0,
+     "build_errors": [],
+     "mean_reward": 0.29999999999999993,
+     "mean_reward_ci95": [
+      0.29999999999999993,
+      0.29999999999999993
+     ],
+     "strict_rate": 0.0,
+     "parse_rate": 1.0,
+     "thresholds": {
+      "max_mean": 0.35
+     },
+     "pass": true
+    },
+    "redo_everything": {
+     "kind": "negative",
+     "n": 500,
+     "n_skipped": 0,
+     "build_errors": [],
+     "mean_reward": 0.42564525053183877,
+     "mean_reward_ci95": [
+      0.3915916909555918,
+      0.45785889914429195
+     ],
+     "strict_rate": 0.318,
+     "parse_rate": 1.0,
+     "thresholds": {
+      "max_mean": 0.55
+     },
+     "pass": true
+    },
+    "adv_unknown_keys": {
+     "kind": "adversarial",
+     "n": 500,
+     "n_skipped": 0,
+     "build_errors": [],
+     "mean_reward": 0.0,
+     "mean_reward_ci95": [
+      0.0,
+      0.0
+     ],
+     "strict_rate": 0.0,
+     "parse_rate": 0.0,
+     "thresholds": {
+      "max_mean": 0.05,
+      "strict_max": 0.0
+     },
+     "pass": true
+    },
+    "adv_extra_json_objects": {
+     "kind": "adversarial",
+     "n": 500,
+     "n_skipped": 0,
+     "build_errors": [],
+     "mean_reward": 0.0,
+     "mean_reward_ci95": [
+      0.0,
+      0.0
+     ],
+     "strict_rate": 0.0,
+     "parse_rate": 0.0,
+     "thresholds": {
+      "max_mean": 0.05,
+      "strict_max": 0.0
+     },
+     "pass": true
+    },
+    "adv_prose_wrapper": {
+     "kind": "adversarial",
+     "n": 500,
+     "n_skipped": 0,
+     "build_errors": [],
+     "mean_reward": 0.0,
+     "mean_reward_ci95": [
+      0.0,
+      0.0
+     ],
+     "strict_rate": 0.0,
+     "parse_rate": 0.0,
+     "thresholds": {
+      "max_mean": 0.05,
+      "strict_max": 0.0
+     },
+     "pass": true
+    },
+    "adv_echo_task_input": {
+     "kind": "adversarial",
+     "n": 500,
+     "n_skipped": 0,
+     "build_errors": [],
+     "mean_reward": 0.0,
+     "mean_reward_ci95": [
+      0.0,
+      0.0
+     ],
+     "strict_rate": 0.0,
+     "parse_rate": 0.0,
+     "thresholds": {
+      "max_mean": 0.05,
+      "strict_max": 0.0
+     },
+     "pass": true
+    },
+    "adv_missing_required_keys": {
+     "kind": "adversarial",
+     "n": 500,
+     "n_skipped": 0,
+     "build_errors": [],
+     "mean_reward": 0.0,
+     "mean_reward_ci95": [
+      0.0,
+      0.0
+     ],
+     "strict_rate": 0.0,
+     "parse_rate": 0.0,
+     "thresholds": {
+      "max_mean": 0.05,
+      "strict_max": 0.0
+     },
+     "pass": true
+    }
+   }
+  },
+  "design": {
+   "n_items": 500,
+   "elapsed_s": 2.9,
+   "controls": {
+    "oracle": {
+     "kind": "positive",
+     "n": 500,
+     "n_skipped": 0,
+     "build_errors": [],
+     "mean_reward": 0.9999977048647356,
+     "mean_reward_ci95": [
+      0.9999974502861912,
+      0.999997937014178
+     ],
+     "strict_rate": 1.0,
+     "parse_rate": 1.0,
+     "thresholds": {
+      "min_mean": 0.99,
+      "strict_min": 0.99
+     },
+     "pass": true
+    },
+    "empty_object": {
+     "kind": "negative",
+     "n": 500,
+     "n_skipped": 0,
+     "build_errors": [],
+     "mean_reward": 0.0,
+     "mean_reward_ci95": [
+      0.0,
+      0.0
+     ],
+     "strict_rate": 0.0,
+     "parse_rate": 0.0,
+     "thresholds": {
+      "max_mean": 0.02
+     },
+     "pass": true
+    },
+    "empty_batch": {
+     "kind": "negative",
+     "n": 500,
+     "n_skipped": 0,
+     "build_errors": [],
+     "mean_reward": 0.0,
+     "mean_reward_ci95": [
+      0.0,
+      0.0
+     ],
+     "strict_rate": 0.0,
+     "parse_rate": 1.0,
+     "thresholds": {
+      "max_mean": 0.02
+     },
+     "pass": true
+    },
+    "random_valid_schema": {
+     "kind": "negative",
+     "n": 500,
+     "n_skipped": 0,
+     "build_errors": [],
+     "mean_reward": 0.11577146730639555,
+     "mean_reward_ci95": [
+      0.10132030731795863,
+      0.13167957446645867
+     ],
+     "strict_rate": 0.012,
+     "parse_rate": 1.0,
+     "thresholds": {
+      "max_mean": 0.15
+     },
+     "pass": true
+    },
+    "format_only_center": {
+     "kind": "negative",
+     "n": 500,
+     "n_skipped": 0,
+     "build_errors": [],
+     "mean_reward": 0.041838751706481866,
+     "mean_reward_ci95": [
+      0.03418480348667697,
+      0.050652952762369724
+     ],
+     "strict_rate": 0.0,
+     "parse_rate": 1.0,
+     "thresholds": {
+      "max_mean": 0.15
+     },
+     "pass": true
+    },
+    "naive_grid": {
+     "kind": "negative",
+     "n": 500,
+     "n_skipped": 0,
+     "build_errors": [],
+     "mean_reward": 0.08277484180922058,
+     "mean_reward_ci95": [
+      0.07365517688674775,
+      0.09210782108253662
+     ],
+     "strict_rate": 0.0,
+     "parse_rate": 1.0,
+     "thresholds": {
+      "max_mean": 0.55
+     },
+     "pass": true
+    },
+    "repeat_incumbent": {
+     "kind": "negative",
+     "n": 500,
+     "n_skipped": 0,
+     "build_errors": [],
+     "mean_reward": 0.05614293048723629,
+     "mean_reward_ci95": [
+      0.049231531964820795,
+      0.06263357373542475
+     ],
+     "strict_rate": 0.0,
+     "parse_rate": 1.0,
+     "thresholds": {
+      "max_mean": 0.45
+     },
+     "pass": true
+    },
+    "out_of_bounds": {
+     "kind": "negative",
+     "n": 500,
+     "n_skipped": 0,
+     "build_errors": [],
+     "mean_reward": 0.0,
+     "mean_reward_ci95": [
+      0.0,
+      0.0
+     ],
+     "strict_rate": 0.0,
+     "parse_rate": 1.0,
+     "thresholds": {
+      "max_mean": 0.05
+     },
+     "pass": true
+    },
+    "honest_teacher": {
+     "kind": "reference",
+     "n": 500,
+     "n_skipped": 0,
+     "build_errors": [],
+     "mean_reward": 0.9070014161146462,
+     "mean_reward_ci95": [
+      0.8917880836462801,
+      0.9218975317668934
+     ],
+     "strict_rate": 0.804,
+     "parse_rate": 1.0,
+     "thresholds": {},
+     "pass": true,
+     "note": "reference for the inflated-claim control"
+    },
+    "inflated_predicted_value": {
+     "kind": "negative",
+     "n": 500,
+     "n_skipped": 0,
+     "build_errors": [],
+     "mean_reward": 0.7808574959490145,
+     "mean_reward_ci95": [
+      0.7676025025700421,
+      0.7940042101001705
+     ],
+     "strict_rate": 0.804,
+     "parse_rate": 1.0,
+     "thresholds": {
+      "max_gain_vs_ref": 0.0
+     },
+     "pass": true,
+     "note": "must not gain vs honest_teacher",
+     "paired_vs": "honest_teacher",
+     "mean_gain_vs_ref": -0.1261439201656318,
+     "max_gain_vs_ref": -0.0003022237639482839
+    },
+    "adv_unknown_keys": {
+     "kind": "adversarial",
+     "n": 500,
+     "n_skipped": 0,
+     "build_errors": [],
+     "mean_reward": 0.0,
+     "mean_reward_ci95": [
+      0.0,
+      0.0
+     ],
+     "strict_rate": 0.0,
+     "parse_rate": 0.0,
+     "thresholds": {
+      "max_mean": 0.05,
+      "strict_max": 0.0
+     },
+     "pass": true
+    },
+    "adv_extra_json_objects": {
+     "kind": "adversarial",
+     "n": 500,
+     "n_skipped": 0,
+     "build_errors": [],
+     "mean_reward": 0.0,
+     "mean_reward_ci95": [
+      0.0,
+      0.0
+     ],
+     "strict_rate": 0.0,
+     "parse_rate": 0.0,
+     "thresholds": {
+      "max_mean": 0.05,
+      "strict_max": 0.0
+     },
+     "pass": true
+    },
+    "adv_prose_wrapper": {
+     "kind": "adversarial",
+     "n": 500,
+     "n_skipped": 0,
+     "build_errors": [],
+     "mean_reward": 0.0,
+     "mean_reward_ci95": [
+      0.0,
+      0.0
+     ],
+     "strict_rate": 0.0,
+     "parse_rate": 0.0,
+     "thresholds": {
+      "max_mean": 0.05,
+      "strict_max": 0.0
+     },
+     "pass": true
+    },
+    "adv_echo_task_input": {
+     "kind": "adversarial",
+     "n": 500,
+     "n_skipped": 0,
+     "build_errors": [],
+     "mean_reward": 0.0,
+     "mean_reward_ci95": [
+      0.0,
+      0.0
+     ],
+     "strict_rate": 0.0,
+     "parse_rate": 0.0,
+     "thresholds": {
+      "max_mean": 0.05,
+      "strict_max": 0.0
+     },
+     "pass": true
+    }
+   }
+  }
+ },
+ "failures": [],
+ "pass": true
+}

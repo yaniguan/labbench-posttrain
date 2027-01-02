@@ -1,0 +1,107 @@
+sizes: {'train_sft': 6000, 'train_grpo': 6000, 'dev': 500, 'test_id': 1000, 'test_ood': 1000}
+  protocol/train_sft: 1200/6000 (1s)
+  protocol/train_sft: 2400/6000 (1s)
+  protocol/train_sft: 3600/6000 (2s)
+  protocol/train_sft: 4800/6000 (3s)
+  protocol/train_sft: 6000/6000 (4s)
+protocol/train_sft: 6000 rows in 4.2s -> data/showcase/protocol/train_sft.jsonl
+  protocol/train_grpo: 1200/6000 (1s)
+  protocol/train_grpo: 2400/6000 (1s)
+  protocol/train_grpo: 3600/6000 (2s)
+  protocol/train_grpo: 4800/6000 (3s)
+  protocol/train_grpo: 6000/6000 (3s)
+protocol/train_grpo: 6000 rows in 4.1s -> data/showcase/protocol/train_grpo.jsonl
+  protocol/dev: 100/500 (0s)
+  protocol/dev: 200/500 (0s)
+  protocol/dev: 300/500 (0s)
+  protocol/dev: 400/500 (0s)
+  protocol/dev: 500/500 (0s)
+protocol/dev: 500 rows in 0.4s -> data/showcase/protocol/dev.jsonl
+  protocol/test_id: 200/1000 (0s)
+  protocol/test_id: 400/1000 (0s)
+  protocol/test_id: 600/1000 (0s)
+  protocol/test_id: 800/1000 (0s)
+  protocol/test_id: 1000/1000 (1s)
+protocol/test_id: 1000 rows in 0.7s -> data/showcase/protocol/test_id.jsonl
+  protocol/test_ood: 200/1000 (0s)
+  protocol/test_ood: 400/1000 (0s)
+  protocol/test_ood: 600/1000 (0s)
+  protocol/test_ood: 800/1000 (1s)
+  protocol/test_ood: 1000/1000 (1s)
+protocol/test_ood: 1000 rows in 0.7s -> data/showcase/protocol/test_ood.jsonl
+  recovery/train_sft: 1200/6000 (4s)
+  recovery/train_sft: 2400/6000 (9s)
+  recovery/train_sft: 3600/6000 (14s)
+  recovery/train_sft: 4800/6000 (18s)
+  recovery/train_sft: 6000/6000 (23s)
+recovery/train_sft: 6000 rows in 24.8s -> data/showcase/recovery/train_sft.jsonl
+  recovery/train_grpo: 1200/6000 (6s)
+  recovery/train_grpo: 2400/6000 (12s)
+  recovery/train_grpo: 3600/6000 (19s)
+  recovery/train_grpo: 4800/6000 (24s)
+  recovery/train_grpo: 6000/6000 (30s)
+recovery/train_grpo: 6000 rows in 31.7s -> data/showcase/recovery/train_grpo.jsonl
+  recovery/dev: 100/500 (1s)
+  recovery/dev: 200/500 (2s)
+  recovery/dev: 300/500 (2s)
+  recovery/dev: 400/500 (3s)
+  recovery/dev: 500/500 (3s)
+recovery/dev: 500 rows in 3.2s -> data/showcase/recovery/dev.jsonl
+  recovery/test_id: 200/1000 (1s)
+  recovery/test_id: 400/1000 (2s)
+  recovery/test_id: 600/1000 (3s)
+  recovery/test_id: 800/1000 (4s)
+  recovery/test_id: 1000/1000 (5s)
+recovery/test_id: 1000 rows in 4.9s -> data/showcase/recovery/test_id.jsonl
+  recovery/test_ood: 200/1000 (1s)
+  recovery/test_ood: 400/1000 (2s)
+  recovery/test_ood: 600/1000 (3s)
+  recovery/test_ood: 800/1000 (4s)
+  recovery/test_ood: 1000/1000 (5s)
+recovery/test_ood: 1000 rows in 5.2s -> data/showcase/recovery/test_ood.jsonl
+  design/train_sft: 1200/6000 (44s)
+  design/train_sft: 2400/6000 (87s)
+  design/train_sft: 3600/6000 (132s)
+  design/train_sft: 4800/6000 (178s)
+  design/train_sft: 6000/6000 (220s)
+design/train_sft: 6000 rows in 221.4s -> data/showcase/design/train_sft.jsonl
+  design/train_grpo: 1200/6000 (42s)
+  design/train_grpo: 2400/6000 (91s)
+  design/train_grpo: 3600/6000 (133s)
+  design/train_grpo: 4800/6000 (174s)
+  design/train_grpo: 6000/6000 (216s)
+design/train_grpo: 6000 rows in 217.7s -> data/showcase/design/train_grpo.jsonl
+  design/dev: 100/500 (6s)
+  design/dev: 200/500 (11s)
+  design/dev: 300/500 (15s)
+  design/dev: 400/500 (19s)
+  design/dev: 500/500 (23s)
+design/dev: 500 rows in 22.8s -> data/showcase/design/dev.jsonl
+  design/test_id: 200/1000 (9s)
+  design/test_id: 400/1000 (16s)
+  design/test_id: 600/1000 (23s)
+  design/test_id: 800/1000 (30s)
+  design/test_id: 1000/1000 (37s)
+design/test_id: 1000 rows in 37.3s -> data/showcase/design/test_id.jsonl
+  design/test_ood: 200/1000 (10s)
+  design/test_ood: 400/1000 (19s)
+  design/test_ood: 600/1000 (29s)
+  design/test_ood: 800/1000 (37s)
+  design/test_ood: 1000/1000 (46s)
+design/test_ood: 1000 rows in 46.5s -> data/showcase/design/test_ood.jsonl
+protocol/dev: removed 0 rows that collide with an earlier split; 500 kept
+protocol/test_id: removed 1 rows that collide with an earlier split; 999 kept
+protocol/test_ood: removed 1 rows that collide with an earlier split; 999 kept
+protocol/train_sft: removed 39 rows that collide with an earlier split; 5961 kept
+protocol/train_grpo: removed 90 rows that collide with an earlier split; 5910 kept
+recovery/dev: removed 0 rows that collide with an earlier split; 500 kept
+recovery/test_id: removed 0 rows that collide with an earlier split; 1000 kept
+recovery/test_ood: removed 0 rows that collide with an earlier split; 1000 kept
+recovery/train_sft: removed 0 rows that collide with an earlier split; 6000 kept
+recovery/train_grpo: removed 1 rows that collide with an earlier split; 5999 kept
+design/dev: removed 0 rows that collide with an earlier split; 500 kept
+design/test_id: removed 0 rows that collide with an earlier split; 1000 kept
+design/test_ood: removed 0 rows that collide with an earlier split; 1000 kept
+design/train_sft: removed 0 rows that collide with an earlier split; 6000 kept
+design/train_grpo: removed 0 rows that collide with an earlier split; 6000 kept
+done in 669.5s

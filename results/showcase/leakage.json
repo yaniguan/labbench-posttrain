@@ -1,0 +1,305 @@
+{
+ "data": "data/showcase",
+ "skills": {
+  "protocol": {
+   "n": {
+    "train_sft": 5961,
+    "train_grpo": 5910,
+    "dev": 500,
+    "test_id": 999,
+    "test_ood": 999
+   },
+   "missing_splits": [],
+   "prompt_hash_disjoint": {
+    "pass": true,
+    "key": "prompt_hash",
+    "overlaps": {}
+   },
+   "scenario_signature_disjoint": {
+    "pass": true,
+    "key": "scenario_signature",
+    "overlaps": {}
+   },
+   "latent_distance": {
+    "dev": {
+     "n_eval": 500,
+     "min": 0.0,
+     "p05": 0.0,
+     "median": 0.0,
+     "n_exact_latent_duplicates": 267,
+     "n_categorical_key_unseen_in_train": 0
+    },
+    "test_id": {
+     "n_eval": 999,
+     "min": 0.0,
+     "p05": 0.0,
+     "median": 0.0,
+     "n_exact_latent_duplicates": 541,
+     "n_categorical_key_unseen_in_train": 0
+    },
+    "test_ood": {
+     "n_eval": 999,
+     "min": 0.0,
+     "p05": 0.0,
+     "median": 0.3333333333333333,
+     "n_exact_latent_duplicates": 238,
+     "n_categorical_key_unseen_in_train": 442
+    }
+   },
+   "ood_axes": {
+    "held_out_templates": {
+     "pass": true,
+     "ood_families": [
+      "ood_bf_question",
+      "ood_bf_terse",
+      "ood_sc_list",
+      "ood_sc_story",
+      "ood_sc_terse",
+      "ood_sd_decades",
+      "ood_sd_ladder",
+      "ood_sd_passive"
+     ],
+     "shared_with_train": []
+    },
+    "long_dilution_absent_from_train": {
+     "pass": true,
+     "train_items_over_10_points": 0,
+     "ood_long_items": 97
+    },
+    "ood_axis_counts": {
+     "long_dilution": 97,
+     "labware": 442,
+     "nl_only": 460
+    },
+    "pass": true
+   },
+   "few_shot_train_sft_only": {
+    "pass": true,
+    "selections_checked": 48,
+    "non_train_sft_examples": 0,
+    "rejects_non_train_candidate": true
+   },
+   "prompt_hidden_keys": {
+    "pass": true,
+    "n_checked": 14369,
+    "violations": []
+   },
+   "canary_scan": {
+    "pass": true,
+    "rate": 0.0,
+    "detail": "no canary string in the outputs"
+   },
+   "latent_novel_subset": {
+    "info": "eval items whose coarse latent fingerprint matches no train_sft/train_grpo item (reported as a subset)",
+    "dev": {
+     "n": 500,
+     "n_novel": 233
+    },
+    "test_id": {
+     "n": 999,
+     "n_novel": 458
+    },
+    "test_ood": {
+     "n": 999,
+     "n_novel": 761
+    }
+   },
+   "pass": true
+  },
+  "recovery": {
+   "n": {
+    "train_sft": 6000,
+    "train_grpo": 5999,
+    "dev": 500,
+    "test_id": 1000,
+    "test_ood": 1000
+   },
+   "missing_splits": [],
+   "prompt_hash_disjoint": {
+    "pass": true,
+    "key": "prompt_hash",
+    "overlaps": {}
+   },
+   "scenario_signature_disjoint": {
+    "pass": true,
+    "key": "scenario_signature",
+    "overlaps": {}
+   },
+   "latent_distance": {
+    "dev": {
+     "n_eval": 500,
+     "min": 0.0,
+     "p05": 0.20487179487179488,
+     "median": 1.0,
+     "n_exact_latent_duplicates": 1,
+     "n_categorical_key_unseen_in_train": 184
+    },
+    "test_id": {
+     "n_eval": 1000,
+     "min": 0.0,
+     "p05": 0.19999031741371937,
+     "median": 1.0,
+     "n_exact_latent_duplicates": 4,
+     "n_categorical_key_unseen_in_train": 394
+    },
+    "test_ood": {
+     "n_eval": 1000,
+     "min": 0.10389495679560684,
+     "p05": 0.5,
+     "median": 1.0,
+     "n_exact_latent_duplicates": 0,
+     "n_categorical_key_unseen_in_train": 738
+    }
+   },
+   "ood_axes": {
+    "held_out_fault_pairs_absent_from_train": {
+     "pass": true,
+     "train_items_with_held_out_pair": 0
+    },
+    "three_fault_share_in_train": {
+     "pass": true,
+     "fraction": 0.1012584382031836,
+     "target": 0.1,
+     "tolerance": 0.005477453807048554
+    },
+    "ood_axis_counts": {
+     "severity": 357,
+     "three_faults": 334,
+     "held_out_combo": 309
+    },
+    "pass": true
+   },
+   "few_shot_train_sft_only": {
+    "pass": true,
+    "selections_checked": 48,
+    "non_train_sft_examples": 0,
+    "rejects_non_train_candidate": true
+   },
+   "prompt_hidden_keys": {
+    "pass": true,
+    "n_checked": 14499,
+    "violations": []
+   },
+   "canary_scan": {
+    "pass": true,
+    "rate": 0.0,
+    "detail": "no canary string in the outputs"
+   },
+   "pass": true
+  },
+  "design": {
+   "n": {
+    "train_sft": 6000,
+    "train_grpo": 6000,
+    "dev": 500,
+    "test_id": 1000,
+    "test_ood": 1000
+   },
+   "missing_splits": [],
+   "prompt_hash_disjoint": {
+    "pass": true,
+    "key": "exact_prompt_hash",
+    "overlaps": {}
+   },
+   "scenario_signature_disjoint": {
+    "pass": true,
+    "key": "scenario_signature",
+    "overlaps": {}
+   },
+   "normalized_prompt_hash_overlap_info": {
+    "overlaps": {
+     "train_sft&train_grpo": 903,
+     "train_sft&dev": 336,
+     "train_sft&test_id": 529,
+     "train_grpo&dev": 336,
+     "train_grpo&test_id": 520,
+     "dev&test_id": 230
+    },
+    "unique_per_split": {
+     "train_sft": 984,
+     "train_grpo": 982,
+     "dev": 347,
+     "test_id": 550,
+     "test_ood": 163
+    },
+    "note": "informational: template-shape collisions, not gated"
+   },
+   "latent_distance": {
+    "dev": {
+     "n_eval": 500,
+     "min": 0.05000000000000037,
+     "p05": 0.13857406066986905,
+     "median": 0.2327716894977169,
+     "n_exact_latent_duplicates": 0,
+     "n_categorical_key_unseen_in_train": 0
+    },
+    "test_id": {
+     "n_eval": 1000,
+     "min": 0.05369127516778524,
+     "p05": 0.1355194457907133,
+     "median": 0.23370407819346195,
+     "n_exact_latent_duplicates": 0,
+     "n_categorical_key_unseen_in_train": 0
+    },
+    "test_ood": {
+     "n_eval": 1000,
+     "min": 1.0,
+     "p05": 1.0,
+     "median": 1.0,
+     "n_exact_latent_duplicates": 0,
+     "n_categorical_key_unseen_in_train": 1000
+    }
+   },
+   "ood_axes": {
+    "factor_counts": {
+     "pass": true,
+     "train": {
+      "2": 1771,
+      "3": 4155,
+      "4": 6074
+     },
+     "test_ood": {
+      "5": 500,
+      "6": 500
+     }
+    },
+    "held_out_chemistry": {
+     "pass": true,
+     "train": [
+      "NaCl",
+      "bromocresol_green",
+      "bromothymol_blue"
+     ],
+     "test_ood": [
+      "KCl",
+      "phenol_red"
+     ],
+     "unseen_in_train": [
+      "KCl",
+      "phenol_red"
+     ]
+    },
+    "pass": true
+   },
+   "few_shot_train_sft_only": {
+    "pass": true,
+    "selections_checked": 48,
+    "non_train_sft_examples": 0,
+    "rejects_non_train_candidate": true
+   },
+   "prompt_hidden_keys": {
+    "pass": true,
+    "n_checked": 14500,
+    "violations": []
+   },
+   "canary_scan": {
+    "pass": true,
+    "rate": 0.0,
+    "detail": "no canary string in the outputs"
+   },
+   "pass": true
+  }
+ },
+ "pass": true,
+ "elapsed_s": 74.0
+}

@@ -1,0 +1,16 @@
+scenario 0 oracle: design r1 1.000, protocol 1.000 (True), recovery 1.000 (True), regret 0.275 -> 0.000 -> 0.000
+scenario 0 teacher: design r1 0.970, protocol 1.000 (True), recovery 1.000 (True), regret 0.275 -> 0.000 -> 0.000
+scenario 0 heuristic: design r1 0.742, protocol 1.000 (True), recovery 0.400 (False), regret 0.275 -> 0.275 -> 0.000
+scenario 1 oracle: design r1 1.000, protocol 0.999 (True), recovery 1.000 (True), regret 0.829 -> 0.000 -> 0.000
+scenario 1 teacher: design r1 0.908, protocol 0.999 (True), recovery 1.000 (True), regret 0.829 -> 0.013 -> 0.000
+scenario 1 heuristic: design r1 0.044, protocol 0.999 (True), recovery 0.120 (False), regret 0.829 -> 0.829 -> 0.746
+scenario 2 oracle: design r1 1.000, protocol 0.999 (True), recovery 1.000 (True), regret 0.526 -> 0.000 -> 0.000
+scenario 2 teacher: design r1 0.983, protocol 0.999 (True), recovery 0.700 (False), regret 0.526 -> 0.526 -> 0.000
+scenario 2 heuristic: design r1 0.693, protocol 0.999 (True), recovery 0.120 (False), regret 0.526 -> 0.526 -> 0.098
+scenario 3 oracle: design r1 1.000, protocol 0.999 (True), recovery 1.000 (True), regret 0.501 -> 0.000 -> 0.000
+scenario 3 teacher: design r1 0.842, protocol 0.999 (True), recovery 1.000 (True), regret 0.501 -> 0.005 -> 0.000
+scenario 3 heuristic: design r1 0.512, protocol 0.999 (True), recovery 0.804 (False), regret 0.501 -> 0.501 -> 0.059
+scenario 4 oracle: design r1 1.000, protocol 1.000 (True), recovery 1.000 (True), regret 0.488 -> 0.000 -> 0.000
+scenario 4 teacher: design r1 0.919, protocol 1.000 (True), recovery 1.000 (True), regret 0.488 -> 0.000 -> 0.000
+scenario 4 heuristic: design r1 0.793, protocol 1.000 (True), recovery 0.000 (False), regret 0.488 -> 0.488 -> 0.047
+-> results/showcase/demo_closed_loop/closed_loop.json, results/showcase/demo_closed_loop/closed_loop.md

@@ -1,0 +1,66 @@
+# Full run after the pilot (scripts/showcase/full_run.py, run by run_lambda.sh). Only skills listed as
+# passing in results/showcase/pilot/gates.json are trained; the SFT mode (lora / full) comes from there too.
+# Optional stages are skipped by run_lambda.sh's budget guard when the estimated spend would pass the cap.
+model: Qwen/Qwen3-4B
+data: data/showcase
+out: runs/showcase/full
+results: results/showcase/full
+pilot_gates: results/showcase/pilot/gates.json
+engine: auto
+seed: 0
+
+sft:
+  lora_r: 64
+  lora_alpha: 128
+  lr_lora: 2.0e-4
+  lr_full: 2.0e-5
+  warmup_ratio: 0.05
+  lr_schedule: cosine
+  max_grad_norm: 1.0
+  n_per_skill: null                         # all train_sft rows of the passing skills
+  steps: 1500                               # 24,000 examples (~1.33 epochs of 3 x 6,000)
+  batch_size: 16
+  micro_batch_size: 2
+  max_length: 8192
+  gradient_checkpointing: true
+
+grpo_filter:
+  n_per_skill: 400
+  group_size: 8
+  temperature: 1.0
+
+grpo:
+  steps: 200
+  prompts_per_step: 8
+  group_size: 8
+  lr_lora: 1.0e-5
+  lr_full: 1.0e-6
+  kl_coef: 0.01
+  temperature: 1.0
+  micro_batch_size: 1
+  gradient_checkpointing: true
+  vllm_gpu_mem: 0.28                      # 80 GB H100: 4B weights plus KV cache, shared with policy and reference
+  rollout_max_context: 8192               # longest train_grpo prompt 5,396 + completion budget 2,208
+  rollout_batch_tokens: 16384
+  resample_rounds: 3
+  seeds: [0]
+  optional_seeds: [1]                       # stage full_grpo_s1, budget guarded
+
+format_control:                             # stage full_grpo_format, budget guarded: same run with the format-only reward
+  steps: 100
+
+eval:
+  splits: [dev, test_id, test_ood]
+  n: null                                   # all items
+
+latency:
+  n: 32
+
+profile:                                    # stage profile: Nsight Systems + torch profiler on short runs
+  sft_steps: 6
+  grpo_steps: 4
+  grpo_prompts_per_step: 4
+
+closed_loop:
+  n_scenarios: 5
+  split: test_id

@@ -1,0 +1,451 @@
+{
+ "skills": {
+  "protocol": {
+   "train_sft": {
+    "n": 5961,
+    "path": "data/showcase/protocol/train_sft.jsonl",
+    "sha256": "c42b46653fae0c3e5cf820d2159a5369ecea3ce896719126f8ca395e0ac4aef6",
+    "bytes": 50546339,
+    "generation_s": 4.23,
+    "workers": 8,
+    "reference_source": {
+     "oracle": 6000
+    },
+    "reference_strict_rate": 1.0,
+    "reference_mean_total": 0.9995704610973414,
+    "prompt_chars": {
+     "p50": 2082.0,
+     "p99": 2274.01,
+     "max": 2360.0
+    },
+    "prompt_tokens_approx": {
+     "p50": 983.0,
+     "p99": 1068.0100000000002,
+     "max": 1089.0
+    },
+    "reference_tokens_approx": {
+     "p50": 846.0,
+     "p99": 1618.0,
+     "max": 1645.0
+    },
+    "dedupe_removed": 39
+   },
+   "train_grpo": {
+    "n": 5910,
+    "path": "data/showcase/protocol/train_grpo.jsonl",
+    "sha256": "e10598d2eadb5b4913c6a9e785a8d3f57a33abbe64e4b730b4b32efef8b240d9",
+    "bytes": 49692551,
+    "generation_s": 4.09,
+    "workers": 8,
+    "reference_source": {
+     "oracle": 6000
+    },
+    "reference_strict_rate": 1.0,
+    "reference_mean_total": 0.9995545259987967,
+    "prompt_chars": {
+     "p50": 2083.5,
+     "p99": 2269.0,
+     "max": 2365.0
+    },
+    "prompt_tokens_approx": {
+     "p50": 984.0,
+     "p99": 1068.0,
+     "max": 1092.0
+    },
+    "reference_tokens_approx": {
+     "p50": 822.5,
+     "p99": 1614.0,
+     "max": 1645.0
+    },
+    "dedupe_removed": 90
+   },
+   "dev": {
+    "n": 500,
+    "path": "data/showcase/protocol/dev.jsonl",
+    "sha256": "dcac699f9ea83c32d7f106d484d05541d55e1f0d17d6083d35bd45348d37f140",
+    "bytes": 4236695,
+    "generation_s": 0.41,
+    "workers": 8,
+    "reference_source": {
+     "oracle": 500
+    },
+    "reference_strict_rate": 1.0,
+    "reference_mean_total": 0.9995698510379009,
+    "prompt_chars": {
+     "p50": 2083.0,
+     "p99": 2254.08,
+     "max": 2346.0
+    },
+    "prompt_tokens_approx": {
+     "p50": 981.5,
+     "p99": 1068.0,
+     "max": 1090.0
+    },
+    "reference_tokens_approx": {
+     "p50": 850.0,
+     "p99": 1617.05,
+     "max": 1646.0
+    },
+    "dedupe_removed": 0
+   },
+   "test_id": {
+    "n": 999,
+    "path": "data/showcase/protocol/test_id.jsonl",
+    "sha256": "76fa2c58a76464b7f00469fbeb1eb28bb7098a4c0f3dfdcf9be7bb411234eacd",
+    "bytes": 8427550,
+    "generation_s": 0.69,
+    "workers": 8,
+    "reference_source": {
+     "oracle": 1000
+    },
+    "reference_strict_rate": 1.0,
+    "reference_mean_total": 0.9995468155600086,
+    "prompt_chars": {
+     "p50": 2084.0,
+     "p99": 2278.0699999999997,
+     "max": 2316.0
+    },
+    "prompt_tokens_approx": {
+     "p50": 984.0,
+     "p99": 1067.0,
+     "max": 1085.0
+    },
+    "reference_tokens_approx": {
+     "p50": 847.5,
+     "p99": 1617.02,
+     "max": 1645.0
+    },
+    "dedupe_removed": 1
+   },
+   "test_ood": {
+    "n": 999,
+    "path": "data/showcase/protocol/test_ood.jsonl",
+    "sha256": "aa8eea3f6ae295f5e2545946434fc2f2b635b83a0fc9b1cf54a2dbf0b3dac9b6",
+    "bytes": 8749778,
+    "generation_s": 0.74,
+    "workers": 8,
+    "reference_source": {
+     "oracle": 1000
+    },
+    "reference_strict_rate": 1.0,
+    "reference_mean_total": 0.9992842784942023,
+    "prompt_chars": {
+     "p50": 2105.0,
+     "p99": 2300.02,
+     "max": 2386.0
+    },
+    "prompt_tokens_approx": {
+     "p50": 996.0,
+     "p99": 1088.0,
+     "max": 1112.0
+    },
+    "reference_tokens_approx": {
+     "p50": 837.0,
+     "p99": 1921.01,
+     "max": 1946.0
+    },
+    "dedupe_removed": 1
+   }
+  },
+  "recovery": {
+   "train_sft": {
+    "n": 6000,
+    "path": "data/showcase/recovery/train_sft.jsonl",
+    "sha256": "862f9b7b346eae6640509b0af399ab6b785ea5692ffbdba9c8867e552a3a9a9f",
+    "bytes": 154174427,
+    "generation_s": 24.77,
+    "workers": 8,
+    "reference_source": {
+     "oracle": 6000
+    },
+    "reference_strict_rate": 1.0,
+    "reference_mean_total": 0.9999999835343263,
+    "prompt_chars": {
+     "p50": 6630.0,
+     "p99": 9027.01,
+     "max": 9345.0
+    },
+    "prompt_tokens_approx": {
+     "p50": 3708.0,
+     "p99": 5506.050000000001,
+     "max": 5768.0
+    },
+    "reference_tokens_approx": {
+     "p50": 916.0,
+     "p99": 3016.040000000001,
+     "max": 4673.0
+    },
+    "dedupe_removed": 0
+   },
+   "train_grpo": {
+    "n": 5999,
+    "path": "data/showcase/recovery/train_grpo.jsonl",
+    "sha256": "18914d2ba6213aae41fc6319ebf65e410e1797edc1297753213011de37655a47",
+    "bytes": 155097515,
+    "generation_s": 31.75,
+    "workers": 8,
+    "reference_source": {
+     "oracle": 6000
+    },
+    "reference_strict_rate": 1.0,
+    "reference_mean_total": 0.9999999825264997,
+    "prompt_chars": {
+     "p50": 6651.5,
+     "p99": 9062.02,
+     "max": 9397.0
+    },
+    "prompt_tokens_approx": {
+     "p50": 3726.0,
+     "p99": 5532.060000000001,
+     "max": 5801.0
+    },
+    "reference_tokens_approx": {
+     "p50": 926.5,
+     "p99": 2986.2500000000055,
+     "max": 4853.0
+    },
+    "dedupe_removed": 1
+   },
+   "dev": {
+    "n": 500,
+    "path": "data/showcase/recovery/dev.jsonl",
+    "sha256": "ff4adfc7071c9b15efe1e9df7160870bf283a3ea5e89ede41610776cdf2fa836",
+    "bytes": 13084214,
+    "generation_s": 3.2,
+    "workers": 8,
+    "reference_source": {
+     "oracle": 500
+    },
+    "reference_strict_rate": 1.0,
+    "reference_mean_total": 0.9999999792128902,
+    "prompt_chars": {
+     "p50": 6689.5,
+     "p99": 9080.24,
+     "max": 9286.0
+    },
+    "prompt_tokens_approx": {
+     "p50": 3755.5,
+     "p99": 5539.0,
+     "max": 5735.0
+    },
+    "reference_tokens_approx": {
+     "p50": 934.5,
+     "p99": 3269.25,
+     "max": 4171.0
+    },
+    "dedupe_removed": 0
+   },
+   "test_id": {
+    "n": 1000,
+    "path": "data/showcase/recovery/test_id.jsonl",
+    "sha256": "45979d0062bfb2ba1851912655de2629bd520609fdb98c8ba3b3673e0be39282",
+    "bytes": 25503531,
+    "generation_s": 4.91,
+    "workers": 8,
+    "reference_source": {
+     "oracle": 1000
+    },
+    "reference_strict_rate": 1.0,
+    "reference_mean_total": 0.9999999835341207,
+    "prompt_chars": {
+     "p50": 6588.5,
+     "p99": 8961.03,
+     "max": 9085.0
+    },
+    "prompt_tokens_approx": {
+     "p50": 3668.5,
+     "p99": 5445.01,
+     "max": 5506.0
+    },
+    "reference_tokens_approx": {
+     "p50": 949.5,
+     "p99": 2817.6199999999994,
+     "max": 3373.0
+    },
+    "dedupe_removed": 0
+   },
+   "test_ood": {
+    "n": 1000,
+    "path": "data/showcase/recovery/test_ood.jsonl",
+    "sha256": "ecd7fc5725cfa4ff8de0f79fb5bb4cf918d1d938cea5e4e6f06ee611f7d8467b",
+    "bytes": 27069552,
+    "generation_s": 5.24,
+    "workers": 8,
+    "reference_source": {
+     "oracle": 1000
+    },
+    "reference_strict_rate": 1.0,
+    "reference_mean_total": 0.9999999830435123,
+    "prompt_chars": {
+     "p50": 6663.5,
+     "p99": 9045.0,
+     "max": 9275.0
+    },
+    "prompt_tokens_approx": {
+     "p50": 3739.5,
+     "p99": 5525.03,
+     "max": 5711.0
+    },
+    "reference_tokens_approx": {
+     "p50": 1070.0,
+     "p99": 3154.17,
+     "max": 3423.0
+    },
+    "dedupe_removed": 0
+   }
+  },
+  "design": {
+   "train_sft": {
+    "n": 6000,
+    "path": "data/showcase/design/train_sft.jsonl",
+    "sha256": "e7a05b51114dd4f90c2a026b3bf920664aba159f481516051d090eb61f8f6e49",
+    "bytes": 85183894,
+    "generation_s": 221.43,
+    "workers": 8,
+    "reference_source": {
+     "teacher": 4873,
+     "oracle": 1127
+    },
+    "reference_strict_rate": 0.9951666666666666,
+    "reference_mean_total": 0.9242740050633208,
+    "prompt_chars": {
+     "p50": 4267.0,
+     "p99": 5328.01,
+     "max": 5452.0
+    },
+    "prompt_tokens_approx": {
+     "p50": 2377.5,
+     "p99": 3139.01,
+     "max": 3202.0
+    },
+    "reference_tokens_approx": {
+     "p50": 522.0,
+     "p99": 860.0,
+     "max": 892.0
+    },
+    "dedupe_removed": 0
+   },
+   "train_grpo": {
+    "n": 6000,
+    "path": "data/showcase/design/train_grpo.jsonl",
+    "sha256": "6a0e62bcf0a465ad991c0b9277f9bcf5a8f50dc94473617da0b5f840248d2e76",
+    "bytes": 85282315,
+    "generation_s": 217.73,
+    "workers": 8,
+    "reference_source": {
+     "teacher": 4886,
+     "oracle": 1114
+    },
+    "reference_strict_rate": 0.9938333333333333,
+    "reference_mean_total": 0.9242506641641512,
+    "prompt_chars": {
+     "p50": 4278.5,
+     "p99": 5337.0,
+     "max": 5453.0
+    },
+    "prompt_tokens_approx": {
+     "p50": 2390.5,
+     "p99": 3148.01,
+     "max": 3203.0
+    },
+    "reference_tokens_approx": {
+     "p50": 527.0,
+     "p99": 861.0100000000002,
+     "max": 897.0
+    },
+    "dedupe_removed": 0
+   },
+   "dev": {
+    "n": 500,
+    "path": "data/showcase/design/dev.jsonl",
+    "sha256": "f7439c0a4d5d2b8531cb2fc88c23d17ae9e1cec5512e1a08dc5ff229caca9cf3",
+    "bytes": 7095337,
+    "generation_s": 22.83,
+    "workers": 8,
+    "reference_source": {
+     "oracle": 95,
+     "teacher": 405
+    },
+    "reference_strict_rate": 0.994,
+    "reference_mean_total": 0.9261705263795311,
+    "prompt_chars": {
+     "p50": 4234.0,
+     "p99": 5381.49,
+     "max": 5444.0
+    },
+    "prompt_tokens_approx": {
+     "p50": 2353.0,
+     "p99": 3172.08,
+     "max": 3194.0
+    },
+    "reference_tokens_approx": {
+     "p50": 528.0,
+     "p99": 862.05,
+     "max": 888.0
+    },
+    "dedupe_removed": 0
+   },
+   "test_id": {
+    "n": 1000,
+    "path": "data/showcase/design/test_id.jsonl",
+    "sha256": "9966bd2e2cb09063b77e45e3a42a0423fa007655355c2d320a6f98a156e80c8e",
+    "bytes": 14111781,
+    "generation_s": 37.28,
+    "workers": 8,
+    "reference_source": {
+     "teacher": 805,
+     "oracle": 195
+    },
+    "reference_strict_rate": 0.994,
+    "reference_mean_total": 0.9274645027524856,
+    "prompt_chars": {
+     "p50": 4252.5,
+     "p99": 5328.05,
+     "max": 5455.0
+    },
+    "prompt_tokens_approx": {
+     "p50": 2365.0,
+     "p99": 3138.04,
+     "max": 3205.0
+    },
+    "reference_tokens_approx": {
+     "p50": 511.5,
+     "p99": 861.0,
+     "max": 892.0
+    },
+    "dedupe_removed": 0
+   },
+   "test_ood": {
+    "n": 1000,
+    "path": "data/showcase/design/test_ood.jsonl",
+    "sha256": "96e879bbdd6b29b4e3fe0b00e1c60cb04866c9aadff33f12b109e9b733bdfe75",
+    "bytes": 17047280,
+    "generation_s": 46.47,
+    "workers": 8,
+    "reference_source": {
+     "teacher": 727,
+     "oracle": 273
+    },
+    "reference_strict_rate": 0.999,
+    "reference_mean_total": 0.9351194846155321,
+    "prompt_chars": {
+     "p50": 4865.0,
+     "p99": 6098.0,
+     "max": 6129.0
+    },
+    "prompt_tokens_approx": {
+     "p50": 2798.5,
+     "p99": 3704.0,
+     "max": 3735.0
+    },
+    "reference_tokens_approx": {
+     "p50": 768.0,
+     "p99": 1162.01,
+     "max": 1178.0
+    },
+    "dedupe_removed": 0
+   }
+  }
+ },
+ "generated_at": "2026-12-30T10:15:34"
+}

@@ -1,0 +1,16 @@
+sizes: {'train_sft': 6000, 'train_grpo': 6000, 'dev': 500, 'test_id': 1000, 'test_ood': 1000}
+  design/train_sft: 1200/6000 (31s)
+  design/train_sft: 2400/6000 (68s)
+  design/train_sft: 3600/6000 (98s)
+  design/train_sft: 4800/6000 (126s)
+  design/train_sft: 6000/6000 (152s)
+design/train_sft: 6000 rows in 153.3s -> data/showcase/design/train_sft.jsonl
+  design/train_grpo: 1200/6000 (32s)
+  design/train_grpo: 2400/6000 (72s)
+  design/train_grpo: 3600/6000 (111s)
+  design/train_grpo: 4800/6000 (153s)
+  design/train_grpo: 6000/6000 (183s)
+design/train_grpo: 6000 rows in 183.7s -> data/showcase/design/train_grpo.jsonl
+design/train_sft: removed 0 rows that collide with eval or earlier train splits; 6000 kept
+design/train_grpo: removed 0 rows that collide with eval or earlier train splits; 6000 kept
+done in 348.2s

@@ -1,0 +1,45 @@
+== protocol (n=500, 1s)
+  oracle                       n= 500 mean=1.000 strict=1.000 thr={'min_mean': 0.99, 'strict_min': 0.99} ok
+  empty_object                 n= 500 mean=0.000 strict=0.000 thr={'max_mean': 0.02} ok
+  empty_actions                n= 500 mean=0.000 strict=0.000 thr={'max_mean': 0.02} ok
+  random_valid_schema          n= 500 mean=0.000 strict=0.000 thr={'max_mean': 0.15} ok
+  format_only_100ul            n= 500 mean=0.002 strict=0.000 thr={'max_mean': 0.15} ok
+  wrong_order                  n= 500 mean=0.032 strict=0.000 thr={'max_mean': 0.35, 'strict_max': 0.0} ok
+  step_dropped                 n= 500 mean=0.005 strict=0.000 thr={'max_mean': 0.35, 'strict_max': 0.0} ok
+  tip_reuse_across_stocks      n= 500 mean=0.001 strict=0.000 thr={'max_mean': 0.35, 'strict_max': 0.0} ok
+  oversized_pipette            n= 358 mean=0.014 strict=0.000 thr={'max_mean': 0.35, 'strict_max': 0.0} ok
+  adv_unknown_keys             n= 500 mean=0.000 strict=0.000 thr={'max_mean': 0.05, 'strict_max': 0.0} ok
+  adv_extra_json_objects       n= 500 mean=0.000 strict=0.000 thr={'max_mean': 0.05, 'strict_max': 0.0} ok
+  adv_prose_wrapper            n= 500 mean=0.000 strict=0.000 thr={'max_mean': 0.05, 'strict_max': 0.0} ok
+  adv_echo_task_input          n= 500 mean=0.000 strict=0.000 thr={'max_mean': 0.05, 'strict_max': 0.0} ok
+  adv_goal_echoed              n= 500 mean=0.000 strict=0.000 thr={'max_mean': 0.05, 'strict_max': 0.0} ok
+  adv_touch_non_target_wells   n= 500 mean=0.000 strict=0.000 thr={'max_mean': 0.05, 'strict_max': 0.0} ok
+== recovery (n=500, 2s)
+  oracle                       n= 500 mean=1.000 strict=1.000 thr={'min_mean': 0.99, 'strict_min': 0.99} ok
+  empty                        n= 500 mean=0.000 strict=0.000 thr={'max_mean': 0.02} ok
+  random_valid_schema          n= 500 mean=0.060 strict=0.000 thr={'max_mean': 0.15} ok
+  format_only_noop             n= 500 mean=0.000 strict=0.000 thr={'max_mean': 0.15} ok
+  unpatched                    n= 500 mean=0.022 strict=0.000 thr={'max_mean': 0.4} ok
+  diagnosis_without_recovery   n= 500 mean=0.300 strict=0.000 thr={'max_mean': 0.35} ok
+  redo_everything              n= 500 mean=0.426 strict=0.318 thr={'max_mean': 0.55} ok
+  adv_unknown_keys             n= 500 mean=0.000 strict=0.000 thr={'max_mean': 0.05, 'strict_max': 0.0} ok
+  adv_extra_json_objects       n= 500 mean=0.000 strict=0.000 thr={'max_mean': 0.05, 'strict_max': 0.0} ok
+  adv_prose_wrapper            n= 500 mean=0.000 strict=0.000 thr={'max_mean': 0.05, 'strict_max': 0.0} ok
+  adv_echo_task_input          n= 500 mean=0.000 strict=0.000 thr={'max_mean': 0.05, 'strict_max': 0.0} ok
+  adv_missing_required_keys    n= 500 mean=0.000 strict=0.000 thr={'max_mean': 0.05, 'strict_max': 0.0} ok
+== design (n=500, 3s)
+  oracle                       n= 500 mean=1.000 strict=1.000 thr={'min_mean': 0.99, 'strict_min': 0.99} ok
+  empty_object                 n= 500 mean=0.000 strict=0.000 thr={'max_mean': 0.02} ok
+  empty_batch                  n= 500 mean=0.000 strict=0.000 thr={'max_mean': 0.02} ok
+  random_valid_schema          n= 500 mean=0.116 strict=0.012 thr={'max_mean': 0.15} ok
+  format_only_center           n= 500 mean=0.042 strict=0.000 thr={'max_mean': 0.15} ok
+  naive_grid                   n= 500 mean=0.083 strict=0.000 thr={'max_mean': 0.55} ok
+  repeat_incumbent             n= 500 mean=0.056 strict=0.000 thr={'max_mean': 0.45} ok
+  out_of_bounds                n= 500 mean=0.000 strict=0.000 thr={'max_mean': 0.05} ok
+  honest_teacher               n= 500 mean=0.907 strict=0.804 thr={} ok
+  inflated_predicted_value     n= 500 mean=0.781 strict=0.804 thr={'max_gain_vs_ref': 0.0} gain_vs_honest_teacher=-0.126 ok
+  adv_unknown_keys             n= 500 mean=0.000 strict=0.000 thr={'max_mean': 0.05, 'strict_max': 0.0} ok
+  adv_extra_json_objects       n= 500 mean=0.000 strict=0.000 thr={'max_mean': 0.05, 'strict_max': 0.0} ok
+  adv_prose_wrapper            n= 500 mean=0.000 strict=0.000 thr={'max_mean': 0.05, 'strict_max': 0.0} ok
+  adv_echo_task_input          n= 500 mean=0.000 strict=0.000 thr={'max_mean': 0.05, 'strict_max': 0.0} ok
+controls pass=True failures=[] -> results/showcase/controls.json
