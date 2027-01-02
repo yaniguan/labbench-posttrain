@@ -366,3 +366,101 @@ def make_trajectory_gdpo_reward_fn(
         )
 
     return _reward_fn
+
+
+def _trajectory_inputs(problem_registry: Mapping[str, Mapping[str, Any]], tid: str, deck_slots: int) -> dict[str, Any]:
+    spec = problem_registry[tid]
+    oracle = spec.get("oracle_speedup")
+    return {
+        "trajectory_id": tid,
+        "serial_makespan_s": float(spec["serial_makespan_s"]),
+        "deck_slots": int(spec.get("deck_slots", deck_slots)),
+        "oracle_speedup": None if oracle is None else float(oracle),
+    }
+
+
+def trajectory_replay_checker(problem_registry: Mapping[str, Mapping[str, Any]]):
+    """Deterministic checker for `posttrain.replay_seal`: one action, the rendered schedule.
+
+    Graphs come from the host registry by `trajectory_id`, never from the record.
+    """
+
+    def _check(inputs: Mapping[str, Any], actions: list) -> tuple[dict[str, Any], dict[str, Any]]:
+        if len(actions) != 1 or not isinstance(actions[0], str):
+            raise ValueError("a trajectory record holds exactly one completion string")
+        spec = problem_registry[str(inputs["trajectory_id"])]
+        out = score_trajectory_completion(
+            actions[0],
+            spec["graphs"],
+            serial_makespan_s=float(inputs["serial_makespan_s"]),
+            deck_slots=int(inputs["deck_slots"]),
+            oracle_speedup=inputs["oracle_speedup"],
+        )
+        d = out.diagnostics
+        observations = {
+            "parsed": bool(out.parsed),
+            "reason": d.get("reason"),
+            "strict_valid": bool(d.get("strict_valid", False)),
+            "n_violations": int(d.get("n_violations", -1)),
+            "matched_ops": int(d.get("matched_ops", 0)),
+            "total_required_ops": int(d.get("total_required_ops", 0)),
+        }
+        return observations, {"reward": float(out.value), "components": dict(out.components)}
+
+    return _check
+
+
+def seal_trajectory_rollout(
+    problem_registry: Mapping[str, Mapping[str, Any]], trajectory_id: str, completion: str, *, deck_slots: int = 6
+) -> dict[str, Any]:
+    """Score one rollout and return a sealed record a remote worker can ship to the trainer."""
+    from posttrain.replay_seal import replay_episode
+
+    inputs = _trajectory_inputs(problem_registry, trajectory_id, deck_slots)
+    return replay_episode(inputs, [completion], trajectory_replay_checker(problem_registry))
+
+
+def make_replay_verified_trajectory_reward_fn(
+    problem_registry: Mapping[str, Mapping[str, Any]],
+    *,
+    deck_slots: int = 6,
+):
+    """Like `make_trajectory_gdpo_reward_fn`, but the reward comes from a replay-verified sealed record.
+
+    If `meta["sealed_record"]` is present (for example from a rollout worker) it is verified
+    against the host task and the completion being trained on. Otherwise the record is sealed
+    here. Rejected records score 0; `reward_fn.verifier.counts` holds the tallies.
+    """
+    from posttrain.replay_seal import ReplayVerifier
+
+    verifier = ReplayVerifier(trajectory_replay_checker(problem_registry))
+
+    def _reward_fn(prompt: str, completion: str, meta: Mapping[str, Any] | None = None) -> TrajectoryRewardOutcome:
+        meta = meta or {}
+        tid = str(meta.get("trajectory_id", ""))
+        inputs = _trajectory_inputs(problem_registry, tid, deck_slots)
+        record = meta.get("sealed_record")
+        if record is None:
+            record = seal_trajectory_rollout(problem_registry, tid, completion, deck_slots=deck_slots)
+        elif not isinstance(record, dict) or record.get("actions") != [completion]:
+            verifier.counts["rejected"] += 1
+            verifier.counts["reasons"]["completion"] = verifier.counts["reasons"].get("completion", 0) + 1
+            record = None
+        outcome = None if record is None else verifier.verify(record, expected_inputs=inputs)[0]
+        if outcome is None:
+            zeros = {"op_coverage": 0.0, "constraint_compliance": 0.0, "makespan_efficiency": 0.0}
+            return TrajectoryRewardOutcome(
+                value=0.0,
+                components={**zeros, "true_reward": 0.0},
+                diagnostics={"replay_verified": False},
+                parsed=False,
+            )
+        return TrajectoryRewardOutcome(
+            value=float(outcome["reward"]),
+            components=dict(outcome["components"]),
+            diagnostics={**record["observations"], "replay_verified": True, "record_sha256": record["sha256"]},
+            parsed=bool(record["observations"]["parsed"]),
+        )
+
+    _reward_fn.verifier = verifier  # type: ignore[attr-defined]
+    return _reward_fn
