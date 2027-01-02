@@ -58,3 +58,10 @@ Multi-gigabyte `.pt` adapter weights were written outside git to scratch storage
 | Stage 1: `SFT` | `0.4602 +/- 0.0089` | `0.5188` | `0.5210` | `0.3407` | `0.3302 +/- 0.0127` | `0.4383` | `0.2222` | `0.0000` (anchor) |
 | Stage 2: `SFT -> MPO` | `0.4656 +/- 0.0108` | `0.5287` | `0.5186` | `0.3494` | `0.2712 +/- 0.0322` | `0.3302` | `0.2121` | `0.0213` |
 | Stage 3: `SFT -> MPO -> GDPO` | **`0.4786 +/- 0.0071`** | `0.5221` | **`0.5468`** | **`0.3670`** | **`0.3455 +/- 0.0063`** | **`0.3981`** | **`0.2929`** | `0.0509` |
+
+---
+
+## 3. Issue `#89` / `B11`: 3-Seed `Qwen/Qwen3-1.7B` Interleaved `protocol-trajectory/v1` Varlen SFT -> GDPO (`1792`-Token Budget)
+
+- **Artifacts**: [`interleaved_varlen_operator_a6000_b11/B11_RESULTS.md`](interleaved_varlen_operator_a6000_b11/B11_RESULTS.md), `summary.json`, `seed_{0,1,2}_report.json`, and `reeval_sft_1792/`.
+- **Summary**: Completed on `1x NVIDIA RTX A6000` (`seeds = [0, 1, 2]`, `0 / 36` test oracles truncated at `1792` tokens; p50 `619`, p95 `1629`, max `1719`). Varlen `cu_seqlens` packing achieved `99.15%` efficiency (`1.87x` speedup vs padded, `0.0` leakage). At matched `1792`-token evaluation, strict `check_trajectory` pass rate was `0.0185` (padded SFT), `0.0000` (varlen SFT), and `0.0185` (GDPO, with non-empty 20-step GDPO curves and KL `0.0027 +/- 0.0004`), cleanly triggering `#89`'s `< 0.05` SFT kill criterion on the verbose 3-protocol schedule format at `140` training trajectories.
