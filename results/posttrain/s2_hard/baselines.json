@@ -4,12 +4,12 @@
  "s2_hard_test_n": 608,
  "s2_hard": {
   "rule_parser": {
-   "exact_step_rate": 0.040831095463628286,
+   "exact_step_rate": 0.040831095463628266,
    "exact_match": 0.0,
-   "field_f1": 0.1351889037888111,
-   "action_f1": 0.3991628089298348,
+   "field_f1": 0.13518890378881115,
+   "action_f1": 0.3991628089298358,
    "gate": 0.2911184210526316,
-   "total": 0.09160740393895497
+   "total": 0.09160740393895496
   },
   "format_copy": {
    "exact_step_rate": 0.025761553642053337,
@@ -17,7 +17,7 @@
    "field_f1": 0.0756578947368421,
    "action_f1": 0.10991100867932029,
    "gate": 1.0,
-   "total": 0.07751322175137516
+   "total": 0.0775132217513751
   },
   "gold_copy": {
    "exact_step_rate": 1.0,
@@ -31,19 +31,19 @@
  "s2_hard_exact_step_by_stratum": {
   "rule_parser": {
    "shorthand": [
-    0.03419842184362122,
+    0.034198421843621214,
     274
    ],
    "repeated_steps": [
-    0.037402028131230496,
+    0.037402028131230475,
     489
    ],
    "implicit_target": [
-    0.0377268678718484,
+    0.03772686787184838,
     290
    ],
    "tacit": [
-    0.0299215002870883,
+    0.029921500287088298,
     257
    ],
    "plain": [
@@ -51,15 +51,15 @@
     37
    ],
    "unit_variety": [
-    0.024936930932811182,
+    0.02493693093281119,
     116
    ],
    "branch_timing": [
-    0.02172895530158648,
+    0.021728955301586483,
     252
    ],
    "distractor_numbers": [
-    0.018367189249979664,
+    0.01836718924997966,
     70
    ],
    "long": [
@@ -77,7 +77,7 @@
     489
    ],
    "implicit_target": [
-    0.016000827744812495,
+    0.01600082774481249,
     290
    ],
    "tacit": [
@@ -93,7 +93,7 @@
     116
    ],
    "branch_timing": [
-    0.024106862604258688,
+    0.024106862604258684,
     252
    ],
    "distractor_numbers": [
@@ -146,18 +146,18 @@
  },
  "s2_hard_counterfactual": {
   "stale_gold_exact_step_rate": [
-   0.8596016259205029,
+   0.8596016259205039,
    397
   ],
   "stale_gold_field_f1": [
-   0.7865638293350803,
+   0.7865638293350807,
    397
   ]
  },
  "old_s2_test": {
   "n": 400,
   "rule_parser_exact_step": 0.0,
-  "format_copy_exact_step": 0.73875,
+  "format_copy_exact_step": 0.7387499999999997,
   "format_copy_answer": "[{\"action\": \"move\", \"params\": {\"to\": \"object\"}}, {\"action\": \"grasp\", \"params\": {}}, {\"action\": \"pick\", \"params\": {}}, {\"action\": \"move\", \"params\": {\"to\": \"target\"}}, {\"action\": \"place\", \"params\": {}}, {\"action\": \"release\", \"params\": {}}]"
  }
 }

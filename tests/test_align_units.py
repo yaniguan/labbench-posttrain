@@ -129,3 +129,43 @@ def test_each_mutation_is_flagged(kind):
     assert m is not None
     from labpt.align import alignment_score
     assert not alignment_score(src, m.ir).faithful
+
+
+@pytest.mark.parametrize("text, expected_lo, expected_hi", [
+    ("Centrifuge at 5,000g for 20 s", 5000.0, 5000.0),
+    ("Centrifuge at 12000 g for 10 min.", 12000.0, 12000.0),
+    ("Spin at 5000 × g for 5 min.", 5000.0, 5000.0),
+    ("Spin at 1000 x g for 5 min.", 1000.0, 1000.0),
+    ("Pellet cells at 300–500g for 5 min at RT.", 300.0, 500.0),
+    ("Centrifuge at 12000 rpm (13000 g) for 20 min.", 13000.0, 13000.0),
+    ("Shake at 12000 rpm (13000 g) for 5 min.", 13000.0, 13000.0),
+])
+def test_centrifuge_g_force_spellings_align_ir(text, expected_lo, expected_hi):
+    ir = build_ir(text)
+    xg = [q for s in ir.steps for q in s.quantities if q.dimension == "speed" and q.unit == "xg"]
+    masses = [q for s in ir.steps for q in s.quantities if q.dimension == "mass"]
+    assert xg and xg[0].lo == pytest.approx(expected_lo) and xg[0].hi == pytest.approx(expected_hi)
+    assert not masses
+
+
+@pytest.mark.parametrize("text, expected_mg", [
+    ("Add 5 g of NaCl.", 5000.0),
+    ("Add 20 mg of BSA.", 20.0),
+    ("Add 5 g NaCl to a 50 mL centrifuge tube.", 5000.0),
+    ("Stir 5 g NaCl in 100 mL water at 300 rpm for 10 min.", 5000.0),
+])
+def test_mass_not_misread_as_g_force_align_ir(text, expected_mg):
+    ir = build_ir(text)
+    masses = [q for s in ir.steps for q in s.quantities if q.dimension == "mass"]
+    xg = [q for s in ir.steps for q in s.quantities if q.dimension == "speed" and q.unit == "xg"]
+    assert masses and masses[0].lo == pytest.approx(expected_mg)
+    assert not xg
+
+
+def test_mixed_mass_and_centrifuge_g_force_align_ir():
+    ir = build_ir("1. Add 5 g of NaCl. 2. Centrifuge 20 mg of powder at 5,000g for 20 s.")
+    assert len(ir.steps) == 2
+    assert any(q.dimension == "mass" and q.lo == pytest.approx(5000.0) for q in ir.steps[0].quantities)
+    assert not any(q.unit == "xg" for q in ir.steps[0].quantities)
+    assert any(q.dimension == "mass" and q.lo == pytest.approx(20.0) for q in ir.steps[1].quantities)
+    assert any(q.dimension == "speed" and q.unit == "xg" and q.lo == pytest.approx(5000.0) for q in ir.steps[1].quantities)

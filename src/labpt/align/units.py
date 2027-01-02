@@ -87,13 +87,16 @@ _reg(("times", "time", "cycles", "cycle", "repeats", "repeat", "rounds", "round"
      "{count}", "count", "1", 1.0)
 
 
-def lookup_unit(surface: str) -> Optional[UnitDef]:
-    return UNIT_TABLE.get(surface.strip().lower())
+def lookup_unit(surface: str, *, centrifuge_context: bool = False) -> Optional[UnitDef]:
+    key = surface.strip().lower()
+    if centrifuge_context and key == "g":
+        return UNIT_TABLE["xg"]
+    return UNIT_TABLE.get(key)
 
 
-def to_canonical(value: float, unit: str) -> tuple[float, str, Dimension]:
+def to_canonical(value: float, unit: str, *, centrifuge_context: bool = False) -> tuple[float, str, Dimension]:
     """Convert ``value`` in surface ``unit`` to (canonical value, canonical unit, dimension)."""
-    u = lookup_unit(unit)
+    u = lookup_unit(unit, centrifuge_context=centrifuge_context)
     if u is None:
         raise KeyError(f"unknown unit {unit!r}")
     return value * u.factor + u.offset, u.canonical, u.dimension

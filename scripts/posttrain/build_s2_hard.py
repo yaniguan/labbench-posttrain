@@ -111,9 +111,62 @@ def main() -> None:
     ap.add_argument("--protocols", default="/workspace/autolab_protocols_dataset/protocols.jsonl")
     ap.add_argument("--s2-train", default=str(REPO / "data" / "v0" / "tasks" / "sft_train.jsonl"))
     ap.add_argument("--out", default=str(REPO / "data" / "s2_hard"))
+    ap.add_argument(
+        "--rebuild-existing",
+        action="store_true",
+        help="Rebuild gold IR, strata, counterfactuals and summary.json in place from existing sft_{train,val,test}.jsonl source_text.",
+    )
     args = ap.parse_args()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
+
+    if args.rebuild_existing:
+        prev_summ = json.loads((out / "summary.json").read_text()) if (out / "summary.json").exists() else {}
+        rows = {}
+        changed = Counter()
+        for sp in ("train", "val", "test"):
+            rebuilt = []
+            for line in open(out / f"sft_{sp}.jsonl"):
+                it = json.loads(line)
+                src = it["meta"]["source_text"]
+                gold, _ = build_ir(src)
+                assert schema_valid_s2h(gold) == 1.0, f"schema invalid after rebuild: {it['meta']['id']}"
+                new_ans = dumps_ir(gold)
+                if new_ans != it["answer"]:
+                    changed[sp] += 1
+                it["answer"] = new_ans
+                it["meta"]["n_steps"] = len(gold)
+                it["meta"]["strata"] = strata_of(src, gold)
+                if sp == "test":
+                    cf = counterfactual(src, gold)
+                    if cf:
+                        it["meta"]["counterfactual"] = {"source_text": cf[0], "answer": dumps_ir(cf[1]), "changed": cf[2]}
+                    else:
+                        it["meta"].pop("counterfactual", None)
+                rebuilt.append(it)
+            rows[sp] = rebuilt
+        for sp, rs in rows.items():
+            with open(out / f"sft_{sp}.jsonl", "w") as f:
+                for it in rs:
+                    f.write(json.dumps(it, ensure_ascii=False) + "\n")
+        test = rows["test"]
+        summ = {
+            "stats": prev_summ.get("stats", {}),
+            "counts": {k: len(v) for k, v in rows.items()},
+            "test_families": dict(Counter(it["meta"]["family"] for it in test)),
+            "train_families": dict(Counter(it["meta"]["family"] for it in rows["train"])),
+            "test_strata": dict(Counter(s for it in test for s in it["meta"]["strata"])),
+            "test_counterfactual_pairs": sum(1 for it in test if "counterfactual" in it["meta"]),
+            "test_gold_steps": {
+                "mean": sum(it["meta"]["n_steps"] for it in test) / max(1, len(test)),
+                "max": max((it["meta"]["n_steps"] for it in test), default=0),
+                "gt24": sum(1 for it in test if it["meta"]["n_steps"] > 24),
+            },
+            "test_overlap13_s2train_remaining": sum(1 for it in test if it["meta"]["overlap13_s2train"]),
+        }
+        (out / "summary.json").write_text(json.dumps(summ, indent=1))
+        print(json.dumps({"rebuilt_changed_items": dict(changed), "summary": summ}, indent=1))
+        return
 
     s2_ng: set = set()
     for line in open(args.s2_train):

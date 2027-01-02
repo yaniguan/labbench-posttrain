@@ -145,8 +145,22 @@ _TIME_RE = re.compile(r"(?P<a>" + _NUM + r")(?:" + _DASH + r"(?P<b>" + _NUM + r"
 _TEMP_RE = re.compile(r"(?P<a>[-−–]?\s?" + _NUM + r")(?:" + r"\s*(?:-|–|—|to)\s*" + r"(?P<b>[-−]?" + _NUM + r"))?\s*(?:°|º|˚|degrees?)\s*C?\b|(?P<c>[-−–]?" + _NUM + r")\s*℃", re.I)
 _VOL_RE = re.compile(r"(?P<a>" + _NUM + r")(?:" + _DASH + r"(?P<b>" + _NUM + r"))?\s*(?P<u>nl|µl|μl|ul|ml|l)\b(?!\s*/)", re.I)
 _MASS_RE = re.compile(r"(?P<a>" + _NUM + r")(?:" + _DASH + r"(?P<b>" + _NUM + r"))?\s*(?P<u>ng|µg|μg|ug|mg|kg|g)\b(?!\s*/)(?!\s*(?:needle|gauge))", re.I)
-_RPM_RE = re.compile(r"(?P<a>" + _NUM + r")(?:" + _DASH + r"(?P<b>" + _NUM + r"))?\s*(?:rpm|r/min)\b", re.I)
-_XG_RE = re.compile(r"(?P<a>" + _NUM + r")(?:" + _DASH + r"(?P<b>" + _NUM + r"))?\s*(?:[x×]\s*g|g-force|rcf)\b", re.I)
+_SPEED_NUM = r"(?:\d{1,3}(?:[,\u00a0\u202f ]\d{3})+|\d+(?:\.\d+)?|\.\d+)"
+_RPM_RE = re.compile(r"(?P<a>" + _SPEED_NUM + r")(?:" + _DASH + r"(?P<b>" + _SPEED_NUM + r"))?\s*(?:rpm|r/min)\b", re.I)
+_XG_RE = re.compile(r"(?P<a>" + _SPEED_NUM + r")(?:" + _DASH + r"(?P<b>" + _SPEED_NUM + r"))?\s*(?:[x×]\s*g|g-force|rcf)\b", re.I)
+_BARE_XG_RE = re.compile(
+    r"(?P<a>" + _SPEED_NUM + r")(?:" + _DASH + r"(?P<b>" + _SPEED_NUM + r"))?\s*g\b(?!\s*/)(?!\s*(?:needle|gauge|of\b))",
+    re.I,
+)
+_CENTRIFUGE_CTX_RE = re.compile(
+    r"\b(?:(?:micro)?centrifug(?:e[ds]?|ing|ation)?(?!\s+tubes?\b)|spin(?:s|ning)?(?!\s+columns?\b)|"
+    r"pellet(?:s|ed|ing)?|rcf|g-force)\b",
+    re.I,
+)
+_RPM_ADJ_SEP_RE = re.compile(
+    r"[\s(\[\{,/;:=~≈\-]*(?:or|about|approx\.?|approximately|equivalent to|i\.e\.?)?[\s(\[\{,/;:=~≈\-]*",
+    re.I,
+)
 _RANGE_PREFIX = re.compile(r"(?:up to|at most|no more than|not more than|less than|<|≤)\s*$", re.I)
 _LOWER_PREFIX = re.compile(r"(?:at least|no less than|not less than|more than|over|>|≥|a minimum of|minimum of)\s*$", re.I)
 _OVERNIGHT = re.compile(r"\bovernight\b|\bo/n\b", re.I)
@@ -278,11 +292,26 @@ def clause_params(text: str, action: str) -> tuple[dict[str, Any], dict[str, int
     info = {"masked_numbers": n_masked, "multi_value": 0}
     p: dict[str, Any] = {}
 
-    # speeds first, and blank them so "x g" never reads as grams
+    # speeds first, and blank them so "x g" (or bare "g" in centrifugation/rpm context) never reads as grams
     xg = _collect(_XG_RE, masked, lambda m: _range_value(m, 1.0, masked))
     masked = _XG_RE.sub(lambda m: " " * len(m.group(0)), masked)
-    rpm = _collect(_RPM_RE, masked, lambda m: _range_value(m, 1.0, masked))
-    masked = _RPM_RE.sub(lambda m: " " * len(m.group(0)), masked)
+    rpm_matches = list(_RPM_RE.finditer(masked))
+    rpm = [_range_value(m, 1.0, masked) for m in rpm_matches]
+    masked_after_rpm = _RPM_RE.sub(lambda m: " " * len(m.group(0)), masked)
+    is_cent_ctx = action == "centrifuge" or bool(_CENTRIFUGE_CTX_RE.search(text))
+    bare_spans: list[tuple[int, int]] = []
+    for m in _BARE_XG_RE.finditer(masked_after_rpm):
+        adj_rpm = any(
+            (0 <= m.start() - rm.end() <= 16 and _RPM_ADJ_SEP_RE.fullmatch(masked[rm.end():m.start()]))
+            or (0 <= rm.start() - m.end() <= 16 and _RPM_ADJ_SEP_RE.fullmatch(masked[m.end():rm.start()]))
+            for rm in rpm_matches
+        )
+        if is_cent_ctx or adj_rpm:
+            xg.append(_range_value(m, 1.0, masked_after_rpm))
+            bare_spans.append((m.start(), m.end()))
+    masked = masked_after_rpm
+    for s0, s1 in bare_spans:
+        masked = masked[:s0] + " " * (s1 - s0) + masked[s1:]
 
     # repeat counts ("3 x 5 min" is a repeat, not a multiplication)
     rep = None

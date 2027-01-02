@@ -41,7 +41,7 @@ _UNIT_FORMS = sorted((u for u in UNIT_TABLE if u not in ("c", "oc")), key=len, r
 _UNIT_ALT = "|".join(re.escape(u) for u in _UNIT_FORMS)
 _QTY_RE = re.compile(
     rf"(?P<qual>up to|within|no later than|at least|at most|no more than|less than|more than|over|under|~|≥|≤|>|<)?\s*"
-    rf"(?<![\w.])(?P<a>-?(?:{_NUM}))(?:\s*(?:-|–|to|and)\s*(?P<b>{_NUM}))?\s*"
+    rf"(?<![\w.])(?P<a>-?(?:{_NUM}))(?:\s*(?:-|–|—|to|and)\s*(?P<b>{_NUM}))?\s*"
     rf"(?P<u>{_UNIT_ALT}|°\s*c|º\s*c|c(?=[\s,.;)]|$))(?![a-zµμ])",
     re.I,
 )
@@ -75,7 +75,7 @@ _REAGENT_RE = re.compile(r"(?<![\w-])(" + "|".join(re.escape(v) for v in sorted(
 
 # ---------------------------------------------------------------- actions
 ACTIONS: tuple[tuple[str, str], ...] = (
-    ("centrifuge", r"centrifug\w*|spin(?:s|ning)?(?: down)?|pellet(?:ed)?"),
+    ("centrifuge", r"(?:micro)?centrifug(?:e[ds]?|ing|ation)?(?!\s+tubes?\b)|spin(?:s|ning)?(?: down)?(?!\s+columns?\b)|pellet(?:s|ed|ing)?"),
     ("incubate", r"incubat\w*|leave|left|keep|kept|store[ds]?|stand"),
     ("add", r"add(?:s|ed|ing)?|supplement\w*"),
     ("transfer", r"transfer\w*|pour\w*|load(?:s|ed|ing)?|aliquot\w*|move[ds]?"),
@@ -105,7 +105,7 @@ _SHORT_RE = re.compile(r"(?<![\w-])(" + "|".join(re.escape(t) for t in sorted(SH
 
 
 def _num(s: str) -> float:
-    return float(s.replace(",", ""))
+    return float(re.sub(r"[,\s\u00a0\u202f]+", "", s))
 
 
 def _unit_key(u: str) -> str:
@@ -115,7 +115,14 @@ def _unit_key(u: str) -> str:
     return u
 
 
-def _quantity(m: re.Match) -> Optional[Quantity]:
+_RPM_UNIT_KEYS = frozenset({"rpm", "r.p.m.", "r/min"})
+_RPM_ADJ_SEP_RE = re.compile(
+    r"[\s(\[\{,/;:=~≈\-]*(?:or|about|approx\.?|approximately|equivalent to|i\.e\.?)?[\s(\[\{,/;:=~≈\-]*",
+    re.I,
+)
+
+
+def _quantity(m: re.Match, *, centrifuge_context: bool = False) -> Optional[Quantity]:
     ukey = _unit_key(m.group("u"))
     if ukey not in UNIT_TABLE and ukey != "c":
         return None
@@ -125,11 +132,11 @@ def _quantity(m: re.Match) -> Optional[Quantity]:
     b = m.group("b")
     qual = (m.group("qual") or "").lower()
     try:
-        va, cu, dim = to_canonical(a, ukey)
+        va, cu, dim = to_canonical(a, ukey, centrifuge_context=centrifuge_context)
     except KeyError:
         return None
     if b is not None:
-        vb, _, _ = to_canonical(_num(b), ukey)
+        vb, _, _ = to_canonical(_num(b), ukey, centrifuge_context=centrifuge_context)
         lo, hi = min(va, vb), max(va, vb)
         return Quantity(dim, cu, lo, hi, "range", m.group(0).strip())
     if qual in ("up to", "within", "no later than", "at most", "no more than", "less than", "under", "≤", "<"):
@@ -137,6 +144,33 @@ def _quantity(m: re.Match) -> Optional[Quantity]:
     if qual in ("at least", "more than", "over", "≥", ">"):
         return Quantity(dim, cu, va, float("inf"), "lower", m.group(0).strip())
     return Quantity(dim, cu, va, va, "point", m.group(0).strip())
+
+
+def _is_centrifuge_g_context(
+    text: str,
+    start: int,
+    end: int,
+    step_bounds: list[tuple[int, int]],
+    action_spans: list[Span],
+    rpm_spans: list[tuple[int, int]],
+) -> bool:
+    """True when a bare 'g' unit sits in a centrifugation clause or adjacent to an rpm value."""
+    if re.match(r"\s+of\b", text[end:], re.I):
+        return False
+    cs, ce = next(((a, b) for a, b in step_bounds if a <= start < b), (0, len(text)))
+    for rs, re_ in rpm_spans:
+        if rs < cs or re_ > ce:
+            continue
+        if (0 <= start - re_ <= 16 and _RPM_ADJ_SEP_RE.fullmatch(text[re_:start])) or (
+            0 <= rs - end <= 16 and _RPM_ADJ_SEP_RE.fullmatch(text[end:rs])
+        ):
+            return True
+    in_step = [a for a in action_spans if a.start >= cs and a.end <= ce]
+    if not in_step:
+        return False
+    preceding = [a for a in in_step if a.start <= start]
+    owner = preceding[-1] if preceding else in_step[0]
+    return owner.value == "centrifuge"
 
 
 def _overlaps(spans: list[Span], s: int, e: int) -> bool:
@@ -147,9 +181,30 @@ def extract_spans(text: str) -> list[Span]:
     """Extract quantity, target, reagent, action and hole spans, sorted by offset."""
     text = text or ""
     out: list[Span] = []
+    # Pre-scan actions (filtering noun uses of "pellet") and step bounds so bare "g"
+    # in centrifugation clauses or adjacent to rpm resolves as g-force (xg), not mass.
+    step_bounds = split_steps(text)
+    pre_actions: list[Span] = []
+    for m in _ACTION_RE.finditer(text):
+        if m.group(0).lower() == "pellet":
+            if re.search(r"(?:the|a|each|cell)\s+$", text[max(0, m.start() - 6):m.start()], re.I):
+                continue
+        name = next(k for k, v in m.groupdict().items() if v).rsplit("_", 1)[0]
+        pre_actions.append(Span("action", m.start(), m.end(), m.group(0), value=name))
+    qty_matches = list(_QTY_RE.finditer(text))
+    rpm_spans = [
+        (m.start("a"), m.end())
+        for m in qty_matches
+        if _unit_key(m.group("u")) in _RPM_UNIT_KEYS
+    ]
     # Quantities first: they claim their characters.
-    for m in _QTY_RE.finditer(text):
-        q = _quantity(m)
+    for m in qty_matches:
+        ukey = _unit_key(m.group("u"))
+        cent_ctx = (
+            ukey == "g"
+            and _is_centrifuge_g_context(text, m.start("a"), m.end(), step_bounds, pre_actions, rpm_spans)
+        )
+        q = _quantity(m, centrifuge_context=cent_ctx)
         if q is None:
             continue
         s = m.start("a") if not m.group("qual") else m.start("qual")
