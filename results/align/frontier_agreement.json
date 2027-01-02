@@ -1,11 +1,38 @@
 {
+ "audit_status": "insufficient_coverage",
+ "failing_tiers": [
+  "mutation",
+  "parser"
+ ],
+ "min_scored": 30,
+ "max_failure_rate": 0.2,
+ "note": "Archived audit run suffered 189/300 failed frontier adjudication calls (90/200 mutation, 99/100 parser). Per #101, parser-tier ratios (n=1 < min_scored=30) are set to null rather than reporting 0.0 from a single pair, and both tiers are marked insufficient_coverage (failure_rate > 0.20). Per-call failure reasons were not persisted by the archived runner and are recorded as unrecorded_in_archived_run.",
  "mutation": {
+  "n_attempted": 200,
   "n": 110,
   "frontier_failed": 90,
+  "coverage": 0.55,
+  "failure_rate": 0.45,
+  "failure_reasons": {
+   "unrecorded_in_archived_run": 90
+  },
+  "status": "insufficient_coverage",
   "frontier_vs_construction": 0.6272727272727273,
+  "frontier_vs_construction_ci95": [
+   0.5341,
+   0.7119
+  ],
   "det_vs_construction": 0.8454545454545455,
   "det_vs_frontier": 0.6454545454545455,
+  "det_vs_frontier_ci95": [
+   0.5525,
+   0.7286
+  ],
   "det_vs_frontier_binary": 0.7454545454545455,
+  "det_vs_frontier_binary_ci95": [
+   0.6567,
+   0.8176
+  ],
   "confusion_det_frontier": [
    [
     "contradicted->contradicted",
@@ -58,10 +85,19 @@
   ]
  },
  "parser": {
+  "n_attempted": 100,
   "n": 1,
   "frontier_failed": 99,
-  "det_vs_frontier": 0.0,
-  "det_vs_frontier_binary": 0.0,
+  "coverage": 0.01,
+  "failure_rate": 0.99,
+  "failure_reasons": {
+   "unrecorded_in_archived_run": 99
+  },
+  "status": "insufficient_coverage",
+  "det_vs_frontier": null,
+  "det_vs_frontier_ci95": null,
+  "det_vs_frontier_binary": null,
+  "det_vs_frontier_binary_ci95": null,
   "confusion_det_frontier": [
    [
     "entailed->missing",

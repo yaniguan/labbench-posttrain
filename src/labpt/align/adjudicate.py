@@ -10,6 +10,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import subprocess
 import time
 from dataclasses import dataclass
@@ -17,7 +18,6 @@ from pathlib import Path
 from typing import Iterable, Optional, Sequence
 
 LABELS = ("entailed", "contradicted", "missing", "hallucinated")
-import shlex
 DEFAULT_CMD: tuple[str, ...] = tuple(shlex.split(os.environ.get("ALIGN_ADJUDICATOR_CMD", "")))
 
 PROMPT = """You check whether a structured lab-protocol step faithfully encodes a source protocol step.
@@ -45,10 +45,31 @@ class Adjudication:
     cached: bool
     seconds: float
     raw: str = ""
+    failure_reason: Optional[str] = None
 
 
 def _key(source: str, ir: str) -> str:
     return hashlib.sha256((source + "\x1f" + ir).encode()).hexdigest()[:24]
+
+
+def classify_failure_reason(reason: str) -> str:
+    """Normalize a failed adjudication reason into a canonical failure bucket (#101)."""
+    r = (reason or "").strip().lower()
+    if not r:
+        return "unknown"
+    if "timeout" in r:
+        return "timeout"
+    if "filenotfound" in r or "missing_binary" in r or "not found" in r:
+        return "missing_binary"
+    if "missing_command" in r or "no adjudicator command" in r:
+        return "missing_command"
+    if "nonzero_exit" in r or "returncode" in r:
+        return "nonzero_exit"
+    if r in ("no json", "bad json", "invalid label") or "unparsed" in r or "json" in r:
+        return "unparsed_output"
+    if "oserror" in r or "permission" in r:
+        return "os_error"
+    return "other"
 
 
 def parse_verdict(text: str) -> tuple[Optional[str], str]:
@@ -60,32 +81,74 @@ def parse_verdict(text: str) -> tuple[Optional[str], str]:
     except json.JSONDecodeError:
         return None, "bad json"
     lab = str(d.get("label", "")).strip().lower()
-    return (lab if lab in LABELS else None), str(d.get("reason", ""))[:300]
+    if lab not in LABELS:
+        return None, "invalid label"
+    return lab, str(d.get("reason", ""))[:300]
 
 
-def adjudicate(cases: Iterable[tuple[str, str]], *, cmd: Sequence[str] = DEFAULT_CMD,
-               cache_dir: str | os.PathLike = ".align_cache", timeout_s: float = 180.0) -> list[Adjudication]:
-    """Adjudicate (source_step_text, rendered_ir_step) pairs."""
+def adjudicate(
+    cases: Iterable[tuple[str, str]],
+    *,
+    cmd: Sequence[str] = DEFAULT_CMD,
+    cache_dir: str | os.PathLike = ".align_cache",
+    timeout_s: float = 180.0,
+    retries: int = 0,
+) -> list[Adjudication]:
+    """Adjudicate (source_step_text, rendered_ir_step) pairs with structured failure reporting."""
     cdir = Path(cache_dir)
     cdir.mkdir(parents=True, exist_ok=True)
-    out = []
+    cmd_list = list(cmd)
+    out: list[Adjudication] = []
     for source, ir in cases:
         f = cdir / f"{_key(source, ir)}.json"
         if f.exists():
-            d = json.loads(f.read_text())
-            out.append(Adjudication(d["label"], d["reason"], True, 0.0, d.get("raw", "")))
+            d = json.loads(f.read_text(encoding="utf-8"))
+            out.append(Adjudication(d["label"], d["reason"], True, 0.0, d.get("raw", ""), None))
             continue
-        t0 = time.time()
-        try:
-            proc = subprocess.run(list(cmd), input=PROMPT.format(source=source, ir=ir), capture_output=True,
-                                  text=True, timeout=timeout_s)
-            raw = proc.stdout
-        except (subprocess.TimeoutExpired, FileNotFoundError) as e:
-            out.append(Adjudication(None, f"error: {type(e).__name__}", False, time.time() - t0))
+        if not cmd_list:
+            out.append(Adjudication(None, "missing_command: ALIGN_ADJUDICATOR_CMD is empty", False, 0.0, "", "missing_command"))
             continue
-        lab, reason = parse_verdict(raw)
-        dt = time.time() - t0
-        if lab is not None:
-            f.write_text(json.dumps({"label": lab, "reason": reason, "raw": raw[-2000:], "seconds": dt}))
-        out.append(Adjudication(lab, reason, False, dt, raw[-2000:]))
+
+        last_adj: Optional[Adjudication] = None
+        for _attempt in range(max(1, int(retries) + 1)):
+            t0 = time.time()
+            try:
+                proc = subprocess.run(
+                    cmd_list,
+                    input=PROMPT.format(source=source, ir=ir),
+                    capture_output=True,
+                    text=True,
+                    timeout=timeout_s,
+                )
+                raw = proc.stdout or ""
+                dt = time.time() - t0
+            except subprocess.TimeoutExpired:
+                last_adj = Adjudication(None, "error: TimeoutExpired", False, time.time() - t0, "", "timeout")
+                continue
+            except FileNotFoundError:
+                last_adj = Adjudication(None, "error: FileNotFoundError", False, time.time() - t0, "", "missing_binary")
+                break
+            except OSError as e:
+                last_adj = Adjudication(None, f"error: {type(e).__name__}: {e}", False, time.time() - t0, "", "os_error")
+                break
+
+            lab, reason = parse_verdict(raw)
+            if lab is not None:
+                f.write_text(json.dumps({"label": lab, "reason": reason, "raw": raw[-2000:], "seconds": dt}), encoding="utf-8")
+                last_adj = Adjudication(lab, reason, False, dt, raw[-2000:], None)
+                break
+            if proc.returncode != 0 and not raw.strip():
+                err_txt = (proc.stderr or "").strip()[:200]
+                last_adj = Adjudication(
+                    None,
+                    f"nonzero_exit({proc.returncode}): {err_txt}",
+                    False,
+                    dt,
+                    raw[-2000:],
+                    "nonzero_exit",
+                )
+            else:
+                last_adj = Adjudication(None, reason, False, dt, raw[-2000:], classify_failure_reason(reason))
+        assert last_adj is not None
+        out.append(last_adj)
     return out
