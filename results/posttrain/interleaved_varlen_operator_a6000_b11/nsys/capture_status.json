@@ -1,0 +1,43 @@
+{
+  "job": "b11",
+  "capture_rc": 0,
+  "elapsed_s": 63.38,
+  "command": [
+    "/home/ubuntu/nsight-tools/opt/nvidia/nsight-systems-cli/2026.6.1/bin/nsys",
+    "profile",
+    "--trace=cuda,nvtx,osrt",
+    "--sample=none",
+    "--cpuctxsw=none",
+    "--capture-range=cudaProfilerApi",
+    "--capture-range-end=stop",
+    "--kill=sigterm",
+    "--wait=primary",
+    "--force-overwrite=true",
+    "-o",
+    "/home/ubuntu/lambda-p1/outputs/nsys/b11/b11",
+    "/home/ubuntu/lambda-p1/venv_b11/bin/python",
+    "/home/ubuntu/lambda-p1/scripts/nsys_llm_worker.py",
+    "b11",
+    "/tmp/nsys-b11-u8ovh4z2"
+  ],
+  "separate_from_measured_run": true,
+  "counts": {
+    "CUPTI_ACTIVITY_KIND_KERNEL": 6191,
+    "CUPTI_ACTIVITY_KIND_MEMCPY": 15,
+    "CUPTI_ACTIVITY_KIND_MEMSET": 57,
+    "CUPTI_ACTIVITY_KIND_RUNTIME": 6663,
+    "NVTX_EVENTS": 4,
+    "OSRT_API": 48232
+  },
+  "reports": {
+    "cuda_gpu_kern_sum": 0,
+    "cuda_api_sum": 0,
+    "cuda_gpu_mem_time_sum": 0,
+    "cuda_gpu_mem_size_sum": 0,
+    "nvtx_sum": 0,
+    "osrt_sum": 0
+  },
+  "report": "/home/ubuntu/lambda-p1/outputs/nsys/b11/b11.nsys-rep",
+  "timeline_rendered": true,
+  "ok": true
+}

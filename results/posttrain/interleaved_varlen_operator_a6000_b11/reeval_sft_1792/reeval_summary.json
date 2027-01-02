@@ -1,0 +1,360 @@
+{
+  "issue": "https://github.com/yaniguan/labbench-posttrain/issues/106",
+  "eval_max_new_tokens": 1792,
+  "seeds": {
+    "0": {
+      "naive_padded_traj_sft": {
+        "eval_max_new_tokens": 1792,
+        "rescored": {
+          "val_trajectory_nll": 0.0653,
+          "trajectory_test": {
+            "n": 36,
+            "parse_rate": 0.5278,
+            "strict_check_trajectory_pass_rate": 0.0,
+            "op_coverage_mean": 0.0447,
+            "constraint_compliance_mean": 0.0152,
+            "makespan_efficiency_mean": 0.0,
+            "reward_mean": 0.0225,
+            "mean_speedup_valid": 0.0,
+            "n_speedup_valid": 0
+          },
+          "protocol2actions_test": {
+            "n": 60,
+            "schema_valid_rate": 0.8833,
+            "action_f1": 0.7167,
+            "ordered_action_reward": 0.8162
+          },
+          "operator_macro_reward": 0.4194
+        },
+        "recorded_at_1024": {
+          "val_trajectory_nll": 0.0652,
+          "trajectory_test": {
+            "n": 36,
+            "parse_rate": 0.5278,
+            "strict_check_trajectory_pass_rate": 0.0,
+            "op_coverage_mean": 0.0388,
+            "constraint_compliance_mean": 0.0117,
+            "makespan_efficiency_mean": 0.0,
+            "reward_mean": 0.0188,
+            "mean_speedup_valid": 0.0,
+            "n_speedup_valid": 0
+          },
+          "protocol2actions_test": {
+            "n": 60,
+            "schema_valid_rate": 0.8833,
+            "action_f1": 0.7167,
+            "ordered_action_reward": 0.8162
+          },
+          "operator_macro_reward": 0.4175
+        },
+        "seconds": 374.9,
+        "checkpoint_path": "/home/ubuntu/lambda-p1/labbench-posttrain-pr98/outputs/checkpoints_interleaved_operator/seed_0/naive_padded_sft.pt",
+        "checkpoint_sha256": "d1b6eb1b11f7ca3e504a1c0b0b60498a5c86585a0e4d6258a6e9ac1167b563e6",
+        "loaded_tensors": 392
+      },
+      "varlen_cuseqlens_traj_sft": {
+        "eval_max_new_tokens": 1792,
+        "rescored": {
+          "val_trajectory_nll": 0.0641,
+          "trajectory_test": {
+            "n": 36,
+            "parse_rate": 0.7222,
+            "strict_check_trajectory_pass_rate": 0.0,
+            "op_coverage_mean": 0.3544,
+            "constraint_compliance_mean": 0.1258,
+            "makespan_efficiency_mean": 0.001,
+            "reward_mean": 0.1809,
+            "mean_speedup_valid": 0.0,
+            "n_speedup_valid": 0
+          },
+          "protocol2actions_test": {
+            "n": 60,
+            "schema_valid_rate": 0.9333,
+            "action_f1": 0.6908,
+            "ordered_action_reward": 0.7919
+          },
+          "operator_macro_reward": 0.4864
+        },
+        "recorded_at_1024": {
+          "val_trajectory_nll": 0.0641,
+          "trajectory_test": {
+            "n": 36,
+            "parse_rate": 0.7222,
+            "strict_check_trajectory_pass_rate": 0.0,
+            "op_coverage_mean": 0.3866,
+            "constraint_compliance_mean": 0.1415,
+            "makespan_efficiency_mean": 0.001,
+            "reward_mean": 0.1992,
+            "mean_speedup_valid": 0.0,
+            "n_speedup_valid": 0
+          },
+          "protocol2actions_test": {
+            "n": 60,
+            "schema_valid_rate": 0.9333,
+            "action_f1": 0.6908,
+            "ordered_action_reward": 0.7919
+          },
+          "operator_macro_reward": 0.4956
+        },
+        "seconds": 382.7,
+        "checkpoint_path": "/home/ubuntu/lambda-p1/labbench-posttrain-pr98/outputs/checkpoints_interleaved_operator/seed_0/varlen_cuseqlens_sft.pt",
+        "checkpoint_sha256": "8814ac137ff4af4380277d2d5349d25ec5232795a6aafa22770e6c07de32a820",
+        "loaded_tensors": 392
+      }
+    },
+    "1": {
+      "naive_padded_traj_sft": {
+        "eval_max_new_tokens": 1792,
+        "rescored": {
+          "val_trajectory_nll": 0.0675,
+          "trajectory_test": {
+            "n": 36,
+            "parse_rate": 0.75,
+            "strict_check_trajectory_pass_rate": 0.0,
+            "op_coverage_mean": 0.3732,
+            "constraint_compliance_mean": 0.1138,
+            "makespan_efficiency_mean": 0.0,
+            "reward_mean": 0.1818,
+            "mean_speedup_valid": 0.0,
+            "n_speedup_valid": 0
+          },
+          "protocol2actions_test": {
+            "n": 60,
+            "schema_valid_rate": 0.7,
+            "action_f1": 0.7,
+            "ordered_action_reward": 0.6974
+          },
+          "operator_macro_reward": 0.4396
+        },
+        "recorded_at_1024": {
+          "val_trajectory_nll": 0.0676,
+          "trajectory_test": {
+            "n": 36,
+            "parse_rate": 0.6944,
+            "strict_check_trajectory_pass_rate": 0.0,
+            "op_coverage_mean": 0.3697,
+            "constraint_compliance_mean": 0.1444,
+            "makespan_efficiency_mean": 0.0015,
+            "reward_mean": 0.1947,
+            "mean_speedup_valid": 0.0,
+            "n_speedup_valid": 0
+          },
+          "protocol2actions_test": {
+            "n": 60,
+            "schema_valid_rate": 0.7,
+            "action_f1": 0.7,
+            "ordered_action_reward": 0.6976
+          },
+          "operator_macro_reward": 0.4461
+        },
+        "seconds": 374.6,
+        "checkpoint_path": "/home/ubuntu/lambda-p1/labbench-posttrain-pr98/outputs/checkpoints_interleaved_operator/seed_1/naive_padded_sft.pt",
+        "checkpoint_sha256": "7d234ef40b8cb5b5d236bd92a0963b1e576ad27b8f15fdab13edd240e8eb8d6a",
+        "loaded_tensors": 392
+      },
+      "varlen_cuseqlens_traj_sft": {
+        "eval_max_new_tokens": 1792,
+        "rescored": {
+          "val_trajectory_nll": 0.0667,
+          "trajectory_test": {
+            "n": 36,
+            "parse_rate": 0.3056,
+            "strict_check_trajectory_pass_rate": 0.0,
+            "op_coverage_mean": 0.1103,
+            "constraint_compliance_mean": 0.0332,
+            "makespan_efficiency_mean": 0.0,
+            "reward_mean": 0.0535,
+            "mean_speedup_valid": 0.0,
+            "n_speedup_valid": 0
+          },
+          "protocol2actions_test": {
+            "n": 60,
+            "schema_valid_rate": 0.7,
+            "action_f1": 0.6821,
+            "ordered_action_reward": 0.6891
+          },
+          "operator_macro_reward": 0.3713
+        },
+        "recorded_at_1024": {
+          "val_trajectory_nll": 0.0667,
+          "trajectory_test": {
+            "n": 36,
+            "parse_rate": 0.2222,
+            "strict_check_trajectory_pass_rate": 0.0,
+            "op_coverage_mean": 0.093,
+            "constraint_compliance_mean": 0.0208,
+            "makespan_efficiency_mean": 0.0,
+            "reward_mean": 0.0419,
+            "mean_speedup_valid": 0.0,
+            "n_speedup_valid": 0
+          },
+          "protocol2actions_test": {
+            "n": 60,
+            "schema_valid_rate": 0.7,
+            "action_f1": 0.6821,
+            "ordered_action_reward": 0.6891
+          },
+          "operator_macro_reward": 0.3655
+        },
+        "seconds": 388.8,
+        "checkpoint_path": "/home/ubuntu/lambda-p1/labbench-posttrain-pr98/outputs/checkpoints_interleaved_operator/seed_1/varlen_cuseqlens_sft.pt",
+        "checkpoint_sha256": "993f22374127d8b5f694db5e0a3befc558c4e3cab404a3d64af5b7579f726410",
+        "loaded_tensors": 392
+      }
+    },
+    "2": {
+      "naive_padded_traj_sft": {
+        "eval_max_new_tokens": 1792,
+        "rescored": {
+          "val_trajectory_nll": 0.0613,
+          "trajectory_test": {
+            "n": 36,
+            "parse_rate": 0.8889,
+            "strict_check_trajectory_pass_rate": 0.0556,
+            "op_coverage_mean": 0.5219,
+            "constraint_compliance_mean": 0.2127,
+            "makespan_efficiency_mean": 0.0113,
+            "reward_mean": 0.2806,
+            "mean_speedup_valid": 1.0,
+            "n_speedup_valid": 2
+          },
+          "protocol2actions_test": {
+            "n": 60,
+            "schema_valid_rate": 0.9333,
+            "action_f1": 0.6056,
+            "ordered_action_reward": 0.7056
+          },
+          "operator_macro_reward": 0.4931
+        },
+        "recorded_at_1024": {
+          "val_trajectory_nll": 0.0613,
+          "trajectory_test": {
+            "n": 36,
+            "parse_rate": 0.8611,
+            "strict_check_trajectory_pass_rate": 0.0556,
+            "op_coverage_mean": 0.5109,
+            "constraint_compliance_mean": 0.2138,
+            "makespan_efficiency_mean": 0.0113,
+            "reward_mean": 0.2773,
+            "mean_speedup_valid": 1.0,
+            "n_speedup_valid": 2
+          },
+          "protocol2actions_test": {
+            "n": 60,
+            "schema_valid_rate": 0.9333,
+            "action_f1": 0.6056,
+            "ordered_action_reward": 0.7056
+          },
+          "operator_macro_reward": 0.4914
+        },
+        "seconds": 289.5,
+        "checkpoint_path": "/home/ubuntu/lambda-p1/labbench-posttrain-pr98/outputs/checkpoints_interleaved_operator/seed_2/naive_padded_sft.pt",
+        "checkpoint_sha256": "d3f80863ff046069bf613187fd6ae5800d4e53365c3b713851cc72d65312721c",
+        "loaded_tensors": 392
+      },
+      "varlen_cuseqlens_traj_sft": {
+        "eval_max_new_tokens": 1792,
+        "rescored": {
+          "val_trajectory_nll": 0.0624,
+          "trajectory_test": {
+            "n": 36,
+            "parse_rate": 0.8333,
+            "strict_check_trajectory_pass_rate": 0.0,
+            "op_coverage_mean": 0.4441,
+            "constraint_compliance_mean": 0.1667,
+            "makespan_efficiency_mean": 0.0005,
+            "reward_mean": 0.2306,
+            "mean_speedup_valid": 0.0,
+            "n_speedup_valid": 0
+          },
+          "protocol2actions_test": {
+            "n": 60,
+            "schema_valid_rate": 0.0333,
+            "action_f1": 0.0321,
+            "ordered_action_reward": 0.0304
+          },
+          "operator_macro_reward": 0.1305
+        },
+        "recorded_at_1024": {
+          "val_trajectory_nll": 0.0627,
+          "trajectory_test": {
+            "n": 36,
+            "parse_rate": 0.8056,
+            "strict_check_trajectory_pass_rate": 0.0,
+            "op_coverage_mean": 0.4375,
+            "constraint_compliance_mean": 0.1535,
+            "makespan_efficiency_mean": 0.0005,
+            "reward_mean": 0.2223,
+            "mean_speedup_valid": 0.0,
+            "n_speedup_valid": 0
+          },
+          "protocol2actions_test": {
+            "n": 60,
+            "schema_valid_rate": 0.0167,
+            "action_f1": 0.0167,
+            "ordered_action_reward": 0.0164
+          },
+          "operator_macro_reward": 0.1193
+        },
+        "seconds": 408.7,
+        "checkpoint_path": "/home/ubuntu/lambda-p1/labbench-posttrain-pr98/outputs/checkpoints_interleaved_operator/seed_2/varlen_cuseqlens_sft.pt",
+        "checkpoint_sha256": "482f02790526e8b580ffa66204974843a099d68412c13ab5b2d8fd56c84995b9",
+        "loaded_tensors": 392
+      }
+    }
+  },
+  "skipped": [],
+  "reproduction_check": {
+    "seed": 0,
+    "arm": "naive_padded_traj_sft",
+    "eval_max_new_tokens": 1024,
+    "matches_recorded": false,
+    "recorded": {
+      "val_trajectory_nll": 0.0652,
+      "trajectory_test": {
+        "n": 36,
+        "parse_rate": 0.5278,
+        "strict_check_trajectory_pass_rate": 0.0,
+        "op_coverage_mean": 0.0388,
+        "constraint_compliance_mean": 0.0117,
+        "makespan_efficiency_mean": 0.0,
+        "reward_mean": 0.0188,
+        "mean_speedup_valid": 0.0,
+        "n_speedup_valid": 0
+      },
+      "protocol2actions_test": {
+        "n": 60,
+        "schema_valid_rate": 0.8833,
+        "action_f1": 0.7167,
+        "ordered_action_reward": 0.8162
+      },
+      "operator_macro_reward": 0.4175
+    },
+    "rescored": {
+      "val_trajectory_nll": 0.0653,
+      "trajectory_test": {
+        "n": 36,
+        "parse_rate": 0.4444,
+        "strict_check_trajectory_pass_rate": 0.0,
+        "op_coverage_mean": 0.0447,
+        "constraint_compliance_mean": 0.0152,
+        "makespan_efficiency_mean": 0.0,
+        "reward_mean": 0.0225,
+        "mean_speedup_valid": 0.0,
+        "n_speedup_valid": 0
+      },
+      "protocol2actions_test": {
+        "n": 60,
+        "schema_valid_rate": 0.8833,
+        "action_f1": 0.7167,
+        "ordered_action_reward": 0.8162
+      },
+      "operator_macro_reward": 0.4194
+    },
+    "seconds": 228.0,
+    "checkpoint_path": "/home/ubuntu/lambda-p1/labbench-posttrain-pr98/outputs/checkpoints_interleaved_operator/seed_0/naive_padded_sft.pt",
+    "checkpoint_sha256": "d1b6eb1b11f7ca3e504a1c0b0b60498a5c86585a0e4d6258a6e9ac1167b563e6",
+    "loaded_tensors": 392
+  },
+  "complete": true
+}

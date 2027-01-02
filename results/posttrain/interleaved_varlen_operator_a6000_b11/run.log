@@ -1,0 +1,69 @@
+Loading weights:   0%|          | 0/311 [00:00<?, ?it/s]Loading weights:  40%|███▉      | 123/311 [00:00<00:00, 1226.41it/s]Loading weights: 100%|██████████| 311/311 [00:00<00:00, 1831.82it/s]
+Fetching 7 files:   0%|          | 0/7 [00:00<?, ?it/s]Fetching 7 files: 100%|██████████| 7/7 [00:00<00:00, 554.37it/s]
+Fetching 21 files:   0%|          | 0/21 [00:00<?, ?it/s]Fetching 21 files: 100%|██████████| 21/21 [00:00<00:00, 559.23it/s]
+Fetching 8 files:   0%|          | 0/8 [00:00<?, ?it/s]Fetching 8 files: 100%|██████████| 8/8 [00:00<00:00, 490.16it/s]
+/home/ubuntu/lambda-p1/venv_b11/lib/python3.12/site-packages/transformers/modeling_utils.py:3207: FutureWarning: `gradient_checkpointing_enable` is deprecated and will be removed in v6. Use `activation_checkpointing_enable` instead.
+  warnings.warn(
+[transformers] `use_cache=True` is incompatible with gradient checkpointing. Setting `use_cache=False`.
+grpo step 0 loss 0.2721 reward 0.071 gold 0.071 kl_to_sft 0.0000 zero_var 0.00 grad_norm 0.1319 finite True
+grpo step 1 loss 0.2351 reward 0.128 gold 0.128 kl_to_sft 0.0001 zero_var 0.25 grad_norm 0.1492 finite True
+grpo step 2 loss 0.4354 reward 0.127 gold 0.127 kl_to_sft 0.0003 zero_var 0.00 grad_norm 0.1576 finite True
+grpo step 3 loss 0.1729 reward 0.107 gold 0.107 kl_to_sft 0.0005 zero_var 0.62 grad_norm 0.2022 finite True
+grpo step 4 loss 0.3697 reward 0.120 gold 0.120 kl_to_sft 0.0004 zero_var 0.00 grad_norm 0.1263 finite True
+grpo step 5 loss 0.4289 reward 0.112 gold 0.112 kl_to_sft 0.0006 zero_var 0.00 grad_norm 0.1564 finite True
+grpo step 6 loss 0.2329 reward 0.120 gold 0.120 kl_to_sft 0.0009 zero_var 0.00 grad_norm 0.2343 finite True
+grpo step 7 loss 0.3847 reward 0.063 gold 0.063 kl_to_sft 0.0007 zero_var 0.38 grad_norm 0.1525 finite True
+grpo step 8 loss 0.1836 reward 0.068 gold 0.068 kl_to_sft 0.0007 zero_var 0.00 grad_norm 0.1124 finite True
+grpo step 9 loss 0.3893 reward 0.228 gold 0.228 kl_to_sft 0.0009 zero_var 0.00 grad_norm 0.1943 finite True
+grpo step 10 loss 0.3225 reward 0.149 gold 0.149 kl_to_sft 0.0010 zero_var 0.00 grad_norm 0.1513 finite True
+grpo step 11 loss 0.2774 reward 0.196 gold 0.196 kl_to_sft 0.0009 zero_var 0.00 grad_norm 0.1069 finite True
+grpo step 12 loss 0.2489 reward 0.166 gold 0.166 kl_to_sft 0.0016 zero_var 0.00 grad_norm 0.1551 finite True
+grpo step 13 loss 0.2866 reward 0.083 gold 0.083 kl_to_sft 0.0017 zero_var 0.12 grad_norm 0.1405 finite True
+grpo step 14 loss 0.2463 reward 0.184 gold 0.184 kl_to_sft 0.0018 zero_var 0.00 grad_norm 0.1922 finite True
+grpo step 15 loss 0.0039 reward 0.325 gold 0.325 kl_to_sft 0.0023 zero_var 0.12 grad_norm 0.1745 finite True
+grpo step 16 loss 0.2850 reward 0.125 gold 0.125 kl_to_sft 0.0019 zero_var 0.00 grad_norm 0.2366 finite True
+grpo step 17 loss 0.0477 reward 0.446 gold 0.446 kl_to_sft 0.0018 zero_var 0.00 grad_norm 0.1501 finite True
+grpo step 18 loss 0.2189 reward 0.055 gold 0.055 kl_to_sft 0.0025 zero_var 0.00 grad_norm 0.1495 finite True
+grpo step 19 loss 0.0371 reward 0.231 gold 0.231 kl_to_sft 0.0023 zero_var 0.00 grad_norm 0.1728 finite True
+/home/ubuntu/lambda-p1/venv_b11/lib/python3.12/site-packages/transformers/modeling_utils.py:3292: FutureWarning: `gradient_checkpointing_disable` is deprecated and will be removed in v6. Use `activation_checkpointing_disable` instead.
+  warnings.warn(
+grpo step 0 loss 0.2006 reward 0.056 gold 0.056 kl_to_sft 0.0000 zero_var 0.25 grad_norm 0.1348 finite True
+grpo step 1 loss 0.1966 reward 0.054 gold 0.054 kl_to_sft 0.0001 zero_var 0.38 grad_norm 0.0956 finite True
+grpo step 2 loss 0.3008 reward 0.050 gold 0.050 kl_to_sft 0.0002 zero_var 0.12 grad_norm 0.1004 finite True
+grpo step 3 loss 0.3872 reward 0.084 gold 0.084 kl_to_sft 0.0004 zero_var 0.00 grad_norm 0.1106 finite True
+grpo step 4 loss 0.3476 reward 0.071 gold 0.071 kl_to_sft 0.0007 zero_var 0.25 grad_norm 0.1458 finite True
+grpo step 5 loss 0.3800 reward 0.080 gold 0.080 kl_to_sft 0.0009 zero_var 0.00 grad_norm 0.1230 finite True
+grpo step 6 loss 0.3153 reward 0.031 gold 0.031 kl_to_sft 0.0010 zero_var 0.25 grad_norm 0.1353 finite True
+grpo step 7 loss 0.1719 reward 0.090 gold 0.090 kl_to_sft 0.0008 zero_var 0.00 grad_norm 0.1192 finite True
+grpo step 8 loss 0.2822 reward 0.098 gold 0.098 kl_to_sft 0.0011 zero_var 0.00 grad_norm 0.1330 finite True
+grpo step 9 loss 0.3282 reward 0.102 gold 0.102 kl_to_sft 0.0010 zero_var 0.25 grad_norm 0.1280 finite True
+grpo step 10 loss 0.1669 reward 0.090 gold 0.090 kl_to_sft 0.0011 zero_var 0.38 grad_norm 0.1046 finite True
+grpo step 11 loss 0.2640 reward 0.112 gold 0.112 kl_to_sft 0.0016 zero_var 0.38 grad_norm 0.1326 finite True
+grpo step 12 loss 0.4663 reward 0.119 gold 0.119 kl_to_sft 0.0022 zero_var 0.25 grad_norm 0.1716 finite True
+grpo step 13 loss 0.3568 reward 0.106 gold 0.106 kl_to_sft 0.0020 zero_var 0.00 grad_norm 0.1175 finite True
+grpo step 14 loss 0.1740 reward 0.057 gold 0.057 kl_to_sft 0.0025 zero_var 0.00 grad_norm 0.1116 finite True
+grpo step 15 loss 0.3357 reward 0.109 gold 0.109 kl_to_sft 0.0017 zero_var 0.00 grad_norm 0.1107 finite True
+grpo step 16 loss 0.2720 reward 0.129 gold 0.129 kl_to_sft 0.0023 zero_var 0.00 grad_norm 0.1658 finite True
+grpo step 17 loss 0.1512 reward 0.145 gold 0.145 kl_to_sft 0.0027 zero_var 0.12 grad_norm 0.1399 finite True
+grpo step 18 loss 0.2534 reward 0.086 gold 0.086 kl_to_sft 0.0025 zero_var 0.00 grad_norm 0.1343 finite True
+grpo step 19 loss 0.2786 reward 0.135 gold 0.135 kl_to_sft 0.0026 zero_var 0.00 grad_norm 0.1589 finite True
+grpo step 0 loss 0.2044 reward 0.039 gold 0.039 kl_to_sft 0.0000 zero_var 0.25 grad_norm 0.1205 finite True
+grpo step 1 loss 0.2727 reward 0.123 gold 0.123 kl_to_sft 0.0002 zero_var 0.00 grad_norm 0.1251 finite True
+grpo step 2 loss 0.2494 reward 0.197 gold 0.197 kl_to_sft 0.0003 zero_var 0.00 grad_norm 0.1378 finite True
+grpo step 3 loss 0.2282 reward 0.098 gold 0.098 kl_to_sft 0.0003 zero_var 0.00 grad_norm 0.1312 finite True
+grpo step 4 loss 0.2117 reward 0.149 gold 0.149 kl_to_sft 0.0005 zero_var 0.00 grad_norm 0.1489 finite True
+grpo step 5 loss 0.3038 reward 0.216 gold 0.216 kl_to_sft 0.0009 zero_var 0.12 grad_norm 0.1984 finite True
+grpo step 6 loss 0.2439 reward 0.050 gold 0.050 kl_to_sft 0.0007 zero_var 0.12 grad_norm 0.1548 finite True
+grpo step 7 loss 0.3522 reward 0.038 gold 0.038 kl_to_sft 0.0008 zero_var 0.12 grad_norm 0.0976 finite True
+grpo step 8 loss 0.1203 reward 0.125 gold 0.125 kl_to_sft 0.0015 zero_var 0.25 grad_norm 0.1664 finite True
+grpo step 9 loss 0.2293 reward 0.084 gold 0.084 kl_to_sft 0.0014 zero_var 0.25 grad_norm 0.1407 finite True
+grpo step 10 loss 0.2050 reward 0.101 gold 0.101 kl_to_sft 0.0012 zero_var 0.00 grad_norm 0.1300 finite True
+grpo step 11 loss 0.2200 reward 0.036 gold 0.036 kl_to_sft 0.0014 zero_var 0.25 grad_norm 0.1278 finite True
+grpo step 12 loss 0.4398 reward 0.176 gold 0.176 kl_to_sft 0.0016 zero_var 0.12 grad_norm 0.1320 finite True
+grpo step 13 loss 0.0315 reward 0.169 gold 0.169 kl_to_sft 0.0017 zero_var 0.00 grad_norm 0.1762 finite True
+grpo step 14 loss 0.1654 reward 0.236 gold 0.236 kl_to_sft 0.0012 zero_var 0.00 grad_norm 0.1875 finite True
+grpo step 15 loss 0.1777 reward 0.167 gold 0.167 kl_to_sft 0.0012 zero_var 0.00 grad_norm 0.1226 finite True
+grpo step 16 loss 0.3169 reward 0.175 gold 0.175 kl_to_sft 0.0024 zero_var 0.00 grad_norm 0.1291 finite True
+grpo step 17 loss 0.3362 reward 0.162 gold 0.162 kl_to_sft 0.0028 zero_var 0.00 grad_norm 0.1714 finite True
+grpo step 18 loss 0.2172 reward 0.173 gold 0.173 kl_to_sft 0.0030 zero_var 0.00 grad_norm 0.1344 finite True
+grpo step 19 loss 0.3947 reward 0.116 gold 0.116 kl_to_sft 0.0032 zero_var 0.00 grad_norm 0.1689 finite True

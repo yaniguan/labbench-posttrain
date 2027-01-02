@@ -1,0 +1,273 @@
+{
+  "suite": "interleaved_varlen_operator_sft_gdpo",
+  "model_name": "Qwen/Qwen3-1.7B",
+  "seeds": [
+    0,
+    1,
+    2
+  ],
+  "run_meta": {
+    "git_commit": "da5cda6ff6f52c9047beb2448cd660e300507aa0",
+    "git_dirty": false,
+    "utc_timestamp": "2026-12-30T08:01:40+00:00",
+    "data_sha256": {},
+    "prompt_template_sha256": null,
+    "reward_version": null,
+    "sampling": {},
+    "library_versions": {
+      "python": "3.12.16",
+      "torch": "2.11.0+cu128",
+      "numpy": "2.6.0",
+      "scipy": "1.18.1",
+      "transformers": "5.27.1",
+      "pydantic": "2.14.4",
+      "pyyaml": "6.0.5"
+    },
+    "seeds": [
+      0,
+      1,
+      2
+    ],
+    "smoke": false
+  },
+  "hardware": {
+    "cuda_available": true,
+    "gpu_count": 1,
+    "primary_gpu": "NVIDIA RTX A6000",
+    "primary_vram_gib": 44.42,
+    "devices": [
+      {
+        "index": 0,
+        "name": "NVIDIA RTX A6000",
+        "total_memory_gib": 44.42,
+        "compute_capability": "8.6"
+      }
+    ],
+    "cuda_runtime_version": "12.8",
+    "torch_version": "2.11.0+cu128"
+  },
+  "corpus_stats": {
+    "n_protocols_train": 487,
+    "n_protocols_val": 85,
+    "n_protocols_test": 1380,
+    "dropped_train": {
+      "too_few_steps": 681,
+      "filler_heavy": 220,
+      "low_density_score": 27
+    },
+    "dropped_test": {
+      "filler_heavy": 482,
+      "low_density_score": 69,
+      "too_few_steps": 1202
+    },
+    "n_train_trajectories": 140,
+    "n_val_trajectories": 24,
+    "n_test_trajectories": 36,
+    "n_train_p2a": 100,
+    "n_test_p2a": 60,
+    "median_oracle_interleave_speedup": 1.038,
+    "split_guard_signature": "76d3b5342d5b2436",
+    "oracle_token_budget_check": {
+      "n": 36,
+      "p50": 619,
+      "p95": 1629,
+      "max": 1719,
+      "exceed_count": 0,
+      "exceed_fraction": 0.0,
+      "eval_max_new_tokens": 1792
+    }
+  },
+  "base_eval": {
+    "val_trajectory_nll": 1.3773,
+    "trajectory_test": {
+      "n": 36,
+      "parse_rate": 0.0,
+      "strict_check_trajectory_pass_rate": 0.0,
+      "op_coverage_mean": 0.0,
+      "constraint_compliance_mean": 0.0,
+      "makespan_efficiency_mean": 0.0,
+      "reward_mean": 0.0,
+      "mean_speedup_valid": 0.0,
+      "n_speedup_valid": 0
+    },
+    "protocol2actions_test": {
+      "n": 60,
+      "schema_valid_rate": 0.0,
+      "action_f1": 0.0,
+      "ordered_action_reward": 0.0
+    },
+    "operator_macro_reward": 0.0
+  },
+  "aggregated": {
+    "naive_padded_traj_sft": {
+      "packing_efficiency": {
+        "mean": 0.4696,
+        "std": 0.0
+      },
+      "pad_waste": {
+        "mean": 0.5304,
+        "std": 0.0
+      },
+      "tok_per_s": {
+        "mean": 1716.41,
+        "std": 0.0963
+      },
+      "wall_s": {
+        "mean": 302.548,
+        "std": 0.0161
+      },
+      "val_nll": {
+        "mean": 0.0647,
+        "std": 0.0026
+      },
+      "traj_parse": {
+        "mean": 0.6944,
+        "std": 0.1361
+      },
+      "traj_strict": {
+        "mean": 0.0185,
+        "std": 0.0262
+      },
+      "traj_cov": {
+        "mean": 0.3065,
+        "std": 0.1979
+      },
+      "traj_comp": {
+        "mean": 0.1233,
+        "std": 0.0838
+      },
+      "traj_reward": {
+        "mean": 0.1636,
+        "std": 0.1078
+      },
+      "p2a_schema": {
+        "mean": 0.8389,
+        "std": 0.1003
+      },
+      "p2a_reward": {
+        "mean": 0.7398,
+        "std": 0.0541
+      },
+      "macro": {
+        "mean": 0.4517,
+        "std": 0.0304
+      },
+      "kl_to_sft": {
+        "mean": 0.0,
+        "std": 0.0
+      }
+    },
+    "varlen_cuseqlens_traj_sft": {
+      "packing_efficiency": {
+        "mean": 0.9915,
+        "std": 0.0
+      },
+      "pad_waste": {
+        "mean": 0.0085,
+        "std": 0.0
+      },
+      "tok_per_s": {
+        "mean": 3207.7,
+        "std": 1.7093
+      },
+      "wall_s": {
+        "mean": 165.2173,
+        "std": 0.0879
+      },
+      "speedup_vs_padded": {
+        "mean": 1.8688,
+        "std": 0.001
+      },
+      "fwd_leakage": {
+        "mean": 0.0,
+        "std": 0.0
+      },
+      "bwd_leakage": {
+        "mean": 0.0,
+        "std": 0.0
+      },
+      "val_nll": {
+        "mean": 0.0645,
+        "std": 0.0017
+      },
+      "traj_parse": {
+        "mean": 0.5833,
+        "std": 0.2576
+      },
+      "traj_strict": {
+        "mean": 0.0,
+        "std": 0.0
+      },
+      "traj_cov": {
+        "mean": 0.3057,
+        "std": 0.1518
+      },
+      "traj_comp": {
+        "mean": 0.1053,
+        "std": 0.0599
+      },
+      "traj_reward": {
+        "mean": 0.1545,
+        "std": 0.0802
+      },
+      "p2a_schema": {
+        "mean": 0.55,
+        "std": 0.3889
+      },
+      "p2a_reward": {
+        "mean": 0.4991,
+        "std": 0.3439
+      },
+      "macro": {
+        "mean": 0.3268,
+        "std": 0.156
+      },
+      "kl_to_sft": {
+        "mean": 0.0,
+        "std": 0.0
+      }
+    },
+    "varlen_cuseqlens_sft_gdpo": {
+      "val_nll": {
+        "mean": 0.0638,
+        "std": 0.0012
+      },
+      "traj_parse": {
+        "mean": 0.9352,
+        "std": 0.0131
+      },
+      "traj_strict": {
+        "mean": 0.0185,
+        "std": 0.0262
+      },
+      "traj_cov": {
+        "mean": 0.4945,
+        "std": 0.0238
+      },
+      "traj_comp": {
+        "mean": 0.1819,
+        "std": 0.0159
+      },
+      "traj_reward": {
+        "mean": 0.256,
+        "std": 0.0161
+      },
+      "p2a_schema": {
+        "mean": 0.5611,
+        "std": 0.3737
+      },
+      "p2a_reward": {
+        "mean": 0.5092,
+        "std": 0.3298
+      },
+      "macro": {
+        "mean": 0.3826,
+        "std": 0.1676
+      },
+      "kl_to_sft": {
+        "mean": 0.0027,
+        "std": 0.0004
+      }
+    }
+  }
+}

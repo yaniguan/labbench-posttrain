@@ -1,0 +1,9 @@
+{
+ "name": "b11_interleaved_sft_qwen3_1.7b",
+ "steps": 6,
+ "mean_step_time_s": 0.40056,
+ "mean_items_per_s": 5113.0,
+ "gpu_mem_alloc_gb": 3.738,
+ "gpu_mem_peak_gb": 15.309,
+ "gpu_name": "NVIDIA RTX A6000"
+}

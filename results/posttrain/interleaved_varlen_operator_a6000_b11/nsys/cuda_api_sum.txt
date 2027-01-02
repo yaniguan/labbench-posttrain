@@ -1,0 +1,17 @@
+Processing [/home/ubuntu/lambda-p1/outputs/nsys/b11/b11.sqlite] with [/home/ubuntu/nsight-tools/opt/nvidia/nsight-systems-cli/2026.6.1/target-linux-x64/reports/cuda_api_sum.py]... 
+
+ ** CUDA API Summary (cuda_api_sum):
+
+ Time (%)  Total Time (ns)  Num Calls  Avg (ns)  Med (ns)  Min (ns)  Max (ns)  StdDev (ns)          Name         
+ --------  ---------------  ---------  --------  --------  --------  --------  -----------  ---------------------
+     71.2        103238095       5853   17638.5   15850.0      7710   1103020      16640.3  cudaLaunchKernel     
+     21.3         30952502        113  273915.9  247610.0    214040   1101970      92663.5  cudaMalloc           
+      3.0          4420321        225   19645.9   18480.0     10530    131960       9682.1  cuLaunchKernelEx     
+      1.5          2184630        113   19333.0   17510.0     11160     61330       7597.2  cuLaunchKernel       
+      0.9          1369850        156    8781.1    7110.0      6570     65590       8184.0  cudaStreamIsCapturing
+      0.7           995370        113    8808.6    6780.0      6510     62990       8726.5  cuKernelGetFunction  
+      0.7           993950         57   17437.7   14250.0     12800     60940       7932.7  cudaMemsetAsync      
+      0.3           388280         15   25885.3   20430.0     18590     59960      12813.5  cudaMemcpyAsync      
+      0.2           348890         14   24920.7   20395.0     20130     65710      12209.9  cudaStreamSynchronize
+      0.1           108620          4   27155.0   26695.0     19310     35920       6897.8  cudaDeviceSynchronize
+

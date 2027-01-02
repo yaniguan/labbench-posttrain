@@ -1,0 +1,10 @@
+Processing [/home/ubuntu/lambda-p1/outputs/nsys/b11/b11.sqlite] with [/home/ubuntu/nsight-tools/opt/nvidia/nsight-systems-cli/2026.6.1/target-linux-x64/reports/nvtx_sum.py]... 
+
+ ** NVTX Range Summary (nvtx_sum):
+
+ Time (%)  Total Time (ns)  Instances    Avg (ns)      Med (ns)     Min (ns)    Max (ns)   StdDev (ns)    Style                         Range                       
+ --------  ---------------  ---------  ------------  ------------  ----------  ----------  ------------  -------  --------------------------------------------------
+     47.8       1795064741          1  1795064741.0  1795064741.0  1795064741  1795064741           0.0  PushPop  :B11 interleaved varlen SFT (short separate rerun)
+     47.0       1762545699          2   881272849.5   881272849.5    37758722  1724786977  1192909119.2  PushPop  :B11 varlen packed training batch                 
+      5.2        195249023          1   195249023.0   195249023.0   195249023   195249023           0.0  PushPop  :B11 optimizer step 1                             
+

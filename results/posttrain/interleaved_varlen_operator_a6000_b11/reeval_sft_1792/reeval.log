@@ -1,0 +1,9 @@
+Loading weights:   0%|          | 0/311 [00:00<?, ?it/s]Loading weights:  47%|████▋     | 145/311 [00:00<00:00, 1392.51it/s]Loading weights: 100%|██████████| 311/311 [00:00<00:00, 1545.81it/s]
+[REEVAL] reproduction check matches: False
+[REEVAL] seed 0 naive_padded_traj_sft at 1792: parse=0.5278 strict=0.0 reward=0.0225 (374.9s)
+[REEVAL] seed 0 varlen_cuseqlens_traj_sft at 1792: parse=0.7222 strict=0.0 reward=0.1809 (382.7s)
+[REEVAL] seed 1 naive_padded_traj_sft at 1792: parse=0.75 strict=0.0 reward=0.1818 (374.6s)
+[REEVAL] seed 1 varlen_cuseqlens_traj_sft at 1792: parse=0.3056 strict=0.0 reward=0.0535 (388.8s)
+[REEVAL] seed 2 naive_padded_traj_sft at 1792: parse=0.8889 strict=0.0556 reward=0.2806 (289.5s)
+[REEVAL] seed 2 varlen_cuseqlens_traj_sft at 1792: parse=0.8333 strict=0.0 reward=0.2306 (408.7s)
+[REEVAL] done

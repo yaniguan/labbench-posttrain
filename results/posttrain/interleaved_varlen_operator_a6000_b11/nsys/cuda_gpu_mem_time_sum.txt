@@ -1,0 +1,11 @@
+Processing [/home/ubuntu/lambda-p1/outputs/nsys/b11/b11.sqlite] with [/home/ubuntu/nsight-tools/opt/nvidia/nsight-systems-cli/2026.6.1/target-linux-x64/reports/cuda_gpu_mem_time_sum.py]... 
+
+ ** CUDA GPU MemOps Summary (by Time) (cuda_gpu_mem_time_sum):
+
+ Time (%)  Total Time (ns)  Count  Avg (ns)  Med (ns)  Min (ns)  Max (ns)  StdDev (ns)            Operation           
+ --------  ---------------  -----  --------  --------  --------  --------  -----------  ------------------------------
+     41.9            59168     57    1038.0    1024.0       960      1376         61.1  [CUDA memset]                 
+     41.0            57824      1   57824.0   57824.0     57824     57824          0.0  [CUDA memcpy Device-to-Device]
+     15.6            22016     13    1693.5    1984.0       416      2816       1026.3  [CUDA memcpy Host-to-Device]  
+      1.5             2112      1    2112.0    2112.0      2112      2112          0.0  [CUDA memcpy Device-to-Host]  
+
