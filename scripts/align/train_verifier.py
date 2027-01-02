@@ -5,6 +5,11 @@ and written next to the adapter: throughput (samples/s, tokens/s), a per-step
 time breakdown (data, forward, backward, optimizer), peak memory (CUDA or
 process RSS), GPU utilization sampled from nvidia-smi when CUDA is present,
 and a torch.profiler trace for a few steps.
+
+Validation uses pairs_bio_val.jsonl (never test) for model selection, records
+the tier-1 deterministic baseline on the identical eval sample alongside base
+and trained models, and optionally runs a one-shot final evaluation on --test
+(#100).
 """
 from __future__ import annotations
 
@@ -22,11 +27,12 @@ from pathlib import Path
 
 import torch
 
+from labpt.align import evaluate_deterministic_pairs
 from labpt.align.small_verifier import LABELS, format_prompt
 
 
 def load_pairs(path: str, per_label: int, seed: int) -> list[dict]:
-    rows = [json.loads(line) for line in open(path)]
+    rows = [json.loads(line) for line in open(path, encoding="utf-8")]
     rng = random.Random(seed)
     by = {lab: [r for r in rows if r["label"] == lab] for lab in LABELS}
     out = []
@@ -35,6 +41,31 @@ def load_pairs(path: str, per_label: int, seed: int) -> list[dict]:
         out.extend(rs[:per_label] if per_label > 0 else rs)
     rng.shuffle(out)
     return out
+
+
+def validate_split_paths(
+    train_path: str,
+    val_path: str,
+    test_path: str = "",
+    *,
+    allow_test_as_val: bool = False,
+) -> None:
+    """Guard against train/val/test split leakage and selecting on the test split (#100)."""
+    tr = Path(train_path).resolve()
+    va = Path(val_path).resolve()
+    if tr == va:
+        raise ValueError(f"--train and --val resolve to the same file: {tr}")
+    if not allow_test_as_val and "test" in va.name.lower():
+        raise ValueError(
+            f"--val points at a test split ({va.name}); pass pairs_bio_val.jsonl for selection "
+            "and reserve --test for final one-shot evaluation (or pass --allow-test-as-val to override)."
+        )
+    if test_path:
+        te = Path(test_path).resolve()
+        if te == tr:
+            raise ValueError(f"--test and --train resolve to the same file: {te}")
+        if te == va:
+            raise ValueError(f"--test and --val resolve to the same file: {te}")
 
 
 class GpuSampler(threading.Thread):
@@ -87,14 +118,17 @@ def evaluate(model, tok, rows, label_ids, device, bs: int = 16) -> dict:
             "ms_per_pair": 1000 * dt / max(1, len(rows)), "preds": preds}
 
 
-def main() -> None:
+def parse_args(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", default="Qwen/Qwen2.5-0.5B-Instruct")
     ap.add_argument("--train", default="/workspace/protocol_align/data/pairs_bio_train.jsonl")
-    ap.add_argument("--val", default="/workspace/protocol_align/data/pairs_bio_test.jsonl")
+    ap.add_argument("--val", default="/workspace/protocol_align/data/pairs_bio_val.jsonl")
+    ap.add_argument("--test", default="", help="Optional held-out test split evaluated once after training")
+    ap.add_argument("--allow-test-as-val", action="store_true", help="Override guard against passing a *test* file to --val")
     ap.add_argument("--out", default="/workspace/protocol_align/runs/verifier")
     ap.add_argument("--per-label", type=int, default=1000)
     ap.add_argument("--val-per-label", type=int, default=100)
+    ap.add_argument("--test-per-label", type=int, default=0, help="0 uses all rows in --test")
     ap.add_argument("--max-steps", type=int, default=300)
     ap.add_argument("--bs", type=int, default=8)
     ap.add_argument("--lr", type=float, default=2e-4)
@@ -103,7 +137,12 @@ def main() -> None:
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--profile-steps", default="3,6")
     ap.add_argument("--threads", type=int, default=0)
-    args = ap.parse_args()
+    return ap.parse_args(argv)
+
+
+def main(argv=None) -> None:
+    args = parse_args(argv)
+    validate_split_paths(args.train, args.val, args.test, allow_test_as_val=args.allow_test_as_val)
     if args.threads:
         torch.set_num_threads(args.threads)
     torch.manual_seed(args.seed)
@@ -123,6 +162,8 @@ def main() -> None:
     label_ids = [tok(" " + lab, add_special_tokens=False).input_ids[0] for lab in LABELS]
     train = load_pairs(args.train, args.per_label, args.seed)
     val = load_pairs(args.val, args.val_per_label, args.seed + 1)
+    det_eval = evaluate_deterministic_pairs(val, include_holes=False)
+    det_eval_with_holes = evaluate_deterministic_pairs(val, include_holes=True)
     base_eval = evaluate(model, tok, val, label_ids, device) if os.environ.get("BASE_EVAL", "1") == "1" else None
     opt = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], lr=args.lr)
     gpu = GpuSampler() if device == "cuda" else None
@@ -184,6 +225,23 @@ def main() -> None:
     preds = ev.pop("preds")
     if base_eval:
         base_eval.pop("preds")
+
+    test_payload = None
+    if args.test:
+        test_rows = load_pairs(args.test, args.test_per_label, args.seed + 2)
+        test_det = evaluate_deterministic_pairs(test_rows, include_holes=False)
+        test_det_holes = evaluate_deterministic_pairs(test_rows, include_holes=True)
+        test_ev = evaluate(model, tok, test_rows, label_ids, device)
+        test_preds = test_ev.pop("preds")
+        test_payload = {
+            "deterministic": test_det,
+            "deterministic_with_holes": test_det_holes,
+            "trained": test_ev,
+        }
+        with open(out / "test_preds.jsonl", "w", encoding="utf-8") as f:
+            for r, p in zip(test_rows, test_preds):
+                f.write(json.dumps({**r, "pred": p}) + "\n")
+
     peak = (torch.cuda.max_memory_allocated() / 2**20) if device == "cuda" else resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024
     profile = {"device": device, "torch": torch.__version__, "threads": torch.get_num_threads(), "model": args.model,
                "steps": args.max_steps, "batch_size": args.bs, "wall_s": wall,
@@ -195,12 +253,27 @@ def main() -> None:
                             if gpu and gpu.samples else None),
                "loss_first20": statistics.mean(losses[:20]), "loss_last20": statistics.mean(losses[-20:])}
     (out / "profile.json").write_text(json.dumps(profile, indent=1))
-    (out / "eval.json").write_text(json.dumps({"base": base_eval, "trained": ev, "train_label_counts":
-                                               Counter(r["label"] for r in train), "args": vars(args)}, indent=1))
-    with open(out / "val_preds.jsonl", "w") as f:
+    eval_doc = {
+        "deterministic": det_eval,
+        "deterministic_with_holes": det_eval_with_holes,
+        "base": base_eval,
+        "trained": ev,
+        "train_label_counts": Counter(r["label"] for r in train),
+        "args": vars(args),
+    }
+    if test_payload is not None:
+        eval_doc["test"] = test_payload
+    (out / "eval.json").write_text(json.dumps(eval_doc, indent=1))
+    with open(out / "val_preds.jsonl", "w", encoding="utf-8") as f:
         for r, p in zip(val, preds):
             f.write(json.dumps({**r, "pred": p}) + "\n")
-    print(json.dumps({"profile": profile, "base_acc": base_eval and base_eval["accuracy"], "acc": ev["accuracy"]}, indent=1))
+    print(json.dumps({
+        "profile": profile,
+        "det_acc": det_eval["accuracy"],
+        "base_acc": base_eval and base_eval["accuracy"],
+        "acc": ev["accuracy"],
+        "test_acc": test_payload and test_payload["trained"]["accuracy"],
+    }, indent=1))
 
 
 if __name__ == "__main__":

@@ -12,7 +12,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Callable, Literal, Optional, Union
 
-from .holes import Assumption, Hole, provenance_ok
+from .holes import Hole, provenance_ok
 from .ir import GLOBAL_OPS, AlignIR, IRStep, SourceStep, segment_source
 from .spans import Span, extract_spans
 from .units import ABS_TOL, Quantity, comparable, contains, relative_gap
@@ -413,3 +413,111 @@ def alignment_score(source: str, ir: AlignIR, al: Optional[Alignment] = None) ->
                           assumed / max(1, n_q),
                           {"vacuity": vac.reasons, "order_violations": al.order_violations,
                            "issues": [(p.kind, p.label, p.source, p.ir, p.note) for p in issues]})
+
+
+_RENDERED_QTY_RE = re.compile(r"(?:\[(\S+), (\S+)\]|(\S+)) (\S+)")
+_RENDERED_HOLE_RE = re.compile(r"(tacit|judgment|endpoint)\(([^)]*)\)")
+_UNIT_TO_DIM = {
+    "nL": "volume",
+    "s": "duration",
+    "mCel": "temperature",
+    "mg": "mass",
+    "mM": "concentration",
+    "mg/mL": "concentration",
+    "%": "concentration",
+    "x": "concentration",
+    "rpm": "speed",
+    "xg": "speed",
+    "1": "count",
+}
+
+
+def parse_rendered_step(text: str, *, include_holes: bool = False) -> tuple[Optional[IRStep], tuple[Hole, ...]]:
+    """Rebuild an (IRStep, holes) pair from the rendered form used in pairs_*.jsonl."""
+    from .holes import sensor_for
+
+    raw = (text or "").strip()
+    if not raw or raw == "(none)":
+        return None, ()
+    parts = [p.strip() for p in raw.split("|")]
+    if ":" not in parts[0]:
+        return None, ()
+    op = parts[0].split(":", 1)[1].strip()
+    st = IRStep(op)
+    holes: list[Hole] = []
+    for p in parts[1:]:
+        if "=" not in p:
+            continue
+        k, v = p.split("=", 1)
+        k = k.strip()
+        if k == "quantities":
+            for q in v.split("; "):
+                m = _RENDERED_QTY_RE.fullmatch(q.strip())
+                if not m:
+                    continue
+                lo = float(m.group(1) or m.group(3))
+                hi = float(m.group(2) or m.group(3))
+                unit = m.group(4)
+                dim = _UNIT_TO_DIM.get(unit, "count")
+                bound = "point" if lo == hi else ("lower" if math.isinf(hi) else "range")
+                st.quantities.append(Quantity(dim, unit, lo, hi, bound))  # type: ignore[arg-type]
+        elif k == "targets":
+            st.targets = [x.strip() for x in v.split(",") if x.strip()]
+        elif k == "reagents":
+            st.reagents = [x.strip() for x in v.split(",") if x.strip()]
+        elif k == "holes" and include_holes:
+            for hm in _RENDERED_HOLE_RE.finditer(v):
+                hkind, hraw = hm.group(1), hm.group(2).strip()
+                so = sensor_for(hraw) if hkind == "endpoint" else None
+                holes.append(Hole(hkind, hraw, sensor_obligation=so, step=0))  # type: ignore[arg-type]
+    return st, tuple(holes)
+
+
+def deterministic_pair_label(row: dict, *, include_holes: bool = False) -> Label:
+    """Tier-1 deterministic label for a (source, ir) pair row."""
+    from .ir import from_dict
+
+    if row.get("_step"):
+        step = from_dict({"steps": [row["_step"]]}).steps[0]
+        holes: tuple[Hole, ...] = ()
+    else:
+        step, holes = parse_rendered_step(row.get("ir", ""), include_holes=include_holes)
+    if step is None:
+        return "missing"
+    return verify_pair(row["source"], step, holes=holes).label
+
+
+def evaluate_deterministic_pairs(rows: list[dict], *, include_holes: bool = False) -> dict:
+    """Evaluate tier-1 deterministic verifier on pair rows with the same metrics as train_verifier.py."""
+    import time
+
+    from .small_verifier import LABELS as VERIFIER_LABELS
+
+    t0 = time.perf_counter()
+    preds = [deterministic_pair_label(r, include_holes=include_holes) for r in rows]
+    dt = time.perf_counter() - t0
+    gold = [r["label"] for r in rows]
+    per: dict[str, dict[str, float | int]] = {}
+    for lab in VERIFIER_LABELS:
+        tp = sum(1 for g, p in zip(gold, preds) if g == lab and p == lab)
+        fp = sum(1 for g, p in zip(gold, preds) if g != lab and p == lab)
+        fn = sum(1 for g, p in zip(gold, preds) if g == lab and p != lab)
+        per[lab] = {
+            "precision": tp / (tp + fp) if tp + fp else 0.0,
+            "recall": tp / (tp + fn) if tp + fn else 0.0,
+            "n": sum(1 for g in gold if g == lab),
+        }
+    by_mut: dict[str, list[int]] = {}
+    for r, p in zip(rows, preds):
+        d = by_mut.setdefault(r.get("mutation", "?"), [0, 0])
+        d[0] += int(p == r["label"])
+        d[1] += 1
+    return {
+        "accuracy": sum(g == p for g, p in zip(gold, preds)) / max(1, len(gold)),
+        "per_label": per,
+        "acc_by_mutation": {k: v[0] / v[1] for k, v in by_mut.items()},
+        "n_by_mutation": {k: v[1] for k, v in by_mut.items()},
+        "n": len(rows),
+        "ms_per_pair": 1000.0 * dt / max(1, len(rows)),
+        "include_holes": include_holes,
+    }

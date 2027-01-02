@@ -30,8 +30,14 @@ mkdir -p "$OUT"
 cd "$ROOT/code"
 export PYTHONPATH=src
 nvidia-smi > "$OUT/nvidia_smi_start.txt"
+: "${VAL_DATA:=$ROOT/data/pairs_bio_val.jsonl}"
+: "${TEST_DATA:=}"
+TEST_ARGS=()
+if [ -n "$TEST_DATA" ]; then
+  TEST_ARGS=(--test "$TEST_DATA")
+fi
 "$PY" scripts/align/train_verifier.py --model "$MODEL" --max-steps "$STEPS" --bs "$BS" --seed "$SEED" \
   --per-label "$PER_LABEL" --val-per-label 500 --max-len 384 \
-  --train "$ROOT/data/pairs_bio_train.jsonl" --val "$ROOT/data/pairs_bio_test.jsonl" --out "$OUT" --profile-steps 20,25
+  --train "$ROOT/data/pairs_bio_train.jsonl" --val "$VAL_DATA" "${TEST_ARGS[@]}" --out "$OUT" --profile-steps 20,25
 nvidia-smi > "$OUT/nvidia_smi_end.txt"
 echo "done $OUT"
