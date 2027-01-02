@@ -313,3 +313,29 @@ machine, so the utilization summary is null and `nvidia_smi.jsonl` is empty.
 - No GPU runs, no runs with a real model, and no evaluation results on LabDojo.
 - TRL `GRPOTrainer` with `trl_reward_func()` and `scripts/train_sft.py` on LabDojo rows were not run.
 - `lang="zh"` episodes are not used.
+
+## Root-Cause Findings & Pipeline Fixes (`#104`, `#105`, pending A6000 rerun)
+
+Diagnosis of the first 3-seed RTX A6000 run (`results/labdojo/a3_labdojo_a6000_summary.json`, Qwen3-1.7B LoRA, seeds `0-2`, `demo_seeds = train_episode_seeds = [0, 1, 2, 3]`):
+
+1. **Zero-variance GRPO groups (`#104`, 245/300 groups, 98/150 steps with `policy_gradient_term == 0`)**:
+   - SFT trained for 200 steps over 65 rows (`[0, 1, 2, 3]`, driving loss to `0.0000`), and GRPO then sampled the **same** seeds `[0, 1, 2, 3]` where the SFT policy already passed `85.3%` (`1023/1200`) of rollouts.
+   - **Fixes**: `scripts/train_labdojo_gpu.py` now defaults to strictly disjoint SFT demonstration seeds (`--demo-seeds 0..7`) vs GRPO training seeds (`--train-episode-seeds 100..111`, enforced by `split_seeds`), adds `--reward-mode graded` (using LabDojo's replay-verified `grade["score"]` in `[0, 1]`, e.g. `0.75` partial credit on `queue`), adds DAPO-style dynamic resampling (`--dynamic-sampling-max-rounds`), optional `--skip-zero-variance-steps`, per-group `(task, seed, rewards, scores, strict_passes)` logging in `history`, and persists per-stage transcripts and sealed records under `eval/<stage>/{episodes,records}.jsonl`.
+2. **`queue` and `colorimeter` 0/6 held-out strict passes (`#105`)**:
+   - **Spurious 2x2 correlation in `queue` seeds `0-3`**: Every `calibrated_s2=True` training episode (`seed 0`) had `order=["C2","C1"]` and every `calibrated_s2=False` training episode (`seeds 1-3`) had `order=["C1","C2"]` (2/4 quadrants covered). Both held-out `public` seeds (`2000`: `cal=False, ["C2","C1"]`; `2001`: `cal=True, ["C1","C2"]`) fall in the **two unseen quadrants**. Expanding to `seeds 0..7` covers all 4/4 quadrants.
+   - **Concentration gap & disabled scratchpad on `colorimeter`**: All 4 training seeds `0-3` lie at the extremes (`0.038, 0.047, 0.106, 0.116` mM; `0` in `[0.055, 0.095]` mM where both held-out seeds `2000` at `0.067` mM and `2001` at `0.081` mM sit), and `enable_thinking=False` was hardcoded, preventing scratchpad arithmetic before JSON submission.
+   - **Fixes**: Added per-task demo seed overrides (`--task-demo-seeds colorimeter=0:16 queue=0:16`), `inspect_task_seed_coverage`, `--eval-train-seeds` (to separate memorization from task difficulty), `classify_episode_failure` + saved per-stage transcripts/grader details, and opt-in `--enable-thinking`.
+
+Recommended A6000 rerun command (`#104` + `#105`, pending GPU):
+
+```bash
+LABDOJO_ROOT=/path/to/LabDojo python scripts/train_labdojo_gpu.py \
+    --model Qwen/Qwen3-1.7B --lora --seeds 0 1 2 \
+    --demo-seeds 0 1 2 3 4 5 6 7 \
+    --task-demo-seeds colorimeter=0:16 queue=0:16 \
+    --train-episode-seeds 100 101 102 103 104 105 106 107 108 109 110 111 \
+    --eval-episode-seeds 2000 2001 2002 2003 \
+    --reward-mode graded --dynamic-sampling-max-rounds 2 --skip-zero-variance-steps \
+    --eval-train-seeds --out outputs/labdojo/qwen3_1.7b_v2 \
+    --summary results/labdojo/a3_labdojo_a6000_v2_summary.json
+```

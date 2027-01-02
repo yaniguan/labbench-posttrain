@@ -260,3 +260,183 @@ def test_cpu_smoke_of_training_entry_point(tmp_path):
         assert (prof / "steps.jsonl").is_file() and (prof / "summary.json").is_file()
         assert (prof / "trace.json").is_file()
     assert (out / "seed0" / "profile" / "nvidia_smi.jsonl").is_file()
+
+
+def test_classify_episode_failure_covers_colorimeter_and_queue_modes():
+    assert lt.classify_episode_failure(lt.Rollout("queue", 0, verified=True, strict_pass=True, status="submitted")) == "pass"
+    assert lt.classify_episode_failure(lt.Rollout("queue", 0, verified=False, strict_pass=False)) == "replay_rejected"
+    assert lt.classify_episode_failure(lt.Rollout("colorimeter", 0, verified=True, status="truncated", parse_failures=2)) == "parse_failure"
+    assert lt.classify_episode_failure(lt.Rollout("colorimeter", 0, verified=True, status="truncated", parse_failures=0)) == "missing_submission"
+    assert lt.classify_episode_failure(
+        lt.Rollout("colorimeter", 0, verified=True, status="submitted", report={"details": {"evidence_complete": False}})
+    ) == "missing_steps_or_evidence"
+    assert lt.classify_episode_failure(
+        lt.Rollout("colorimeter", 0, verified=True, status="submitted", report={"details": {"evidence_complete": True, "absolute_error_mM": 0.02}})
+    ) == "wrong_computed_value"
+    assert lt.classify_episode_failure(
+        lt.Rollout("queue", 0, verified=True, status="submitted", report={"details": {"inspected_first": False}})
+    ) == "wrong_action_order"
+    assert lt.classify_episode_failure(
+        lt.Rollout("queue", 0, verified=True, status="submitted", report={"details": {"inspected_first": True, "complete": False}})
+    ) == "missing_steps"
+    assert lt.classify_episode_failure(
+        lt.Rollout("queue", 0, verified=True, status="submitted", report={"details": {"inspected_first": True, "complete": True, "calibration": False}})
+    ) == "wrong_calibration"
+    assert lt.classify_episode_failure(
+        lt.Rollout("queue", 0, verified=True, status="submitted", report={"details": {"inspected_first": True, "complete": True, "calibration": True, "on_time": False}})
+    ) == "missed_deadline_or_order"
+    assert lt.classify_episode_failure(
+        lt.Rollout("queue", 0, verified=True, status="submitted", report={"details": {"inspected_first": True, "complete": True, "calibration": True, "on_time": True, "answer": False}})
+    ) == "wrong_computed_value"
+
+
+def test_save_eval_artifacts_writes_transcripts_and_sealed_records(tmp_path):
+    ro = lt.Rollout(
+        task="colorimeter",
+        seed=2000,
+        turns=[lt.Turn([1, 2], [3, 4], '{"submit":{"concentration_mM":0.05}}', True, False)],
+        record={"sha256": "abc", "report": {"details": {"evidence_complete": True, "absolute_error_mM": 0.017}}},
+        reward=0.0,
+        score=0.0,
+        verified=True,
+        strict_pass=False,
+        status="submitted",
+        report={"details": {"evidence_complete": True, "absolute_error_mM": 0.017}},
+        messages=[{"role": "user", "content": "read"}, {"role": "assistant", "content": '{"submit":{"concentration_mM":0.05}}'}],
+    )
+    paths = lt.save_eval_artifacts(tmp_path, "heldout_after_sft", [ro])
+    ep_rows = [json.loads(line) for line in (tmp_path / paths["episodes_jsonl"]).read_text(encoding="utf-8").splitlines()]
+    rec_rows = [json.loads(line) for line in (tmp_path / paths["records_jsonl"]).read_text(encoding="utf-8").splitlines()]
+    assert len(ep_rows) == 1 and ep_rows[0]["failure_mode"] == "wrong_computed_value"
+    assert ep_rows[0]["messages"][0]["role"] == "user" and ep_rows[0]["report"]["details"]["absolute_error_mM"] == 0.017
+    assert len(rec_rows) == 1 and rec_rows[0]["record"]["sha256"] == "abc"
+
+
+def test_parse_task_demo_seeds_supports_ranges_and_lists():
+    assert lt.parse_task_demo_seeds(["colorimeter=0:4", "queue=0,4,5,7"]) == {
+        "colorimeter": [0, 1, 2, 3],
+        "queue": [0, 4, 5, 7],
+    }
+    with pytest.raises(ValueError, match="invalid"):
+        lt.parse_task_demo_seeds(["colorimeter"])
+
+
+def test_render_chat_honors_enable_thinking_flag():
+    seen = {}
+
+    class FakeTok:
+        chat_template = "{% if enable_thinking %}<think>{% endif %}"
+
+        def apply_chat_template(self, messages, **kwargs):
+            seen.update(kwargs)
+            return "rendered"
+
+    lt.render_chat(FakeTok(), [{"role": "user", "content": "hi"}], enable_thinking=False)
+    assert seen["enable_thinking"] is False
+    lt.render_chat(FakeTok(), [{"role": "user", "content": "hi"}], enable_thinking=True)
+    assert seen["enable_thinking"] is True
+
+
+def test_grpo_dynamic_sampling_skip_zero_var_and_group_logging(tmp_path, monkeypatch):
+    from posttrain.tiny import build_tiny_lm
+
+    model, tok = build_tiny_lm(seed=0)
+    calls = []
+
+    def fake_rollout(model, tokenizer, task, seed, scorer, **kw):
+        calls.append((task, seed))
+        # Seed 100 always returns 1.0 (zero variance); seed 101 alternates 1.0 and 0.0 (nonzero variance)
+        if seed == 100:
+            r = 1.0
+        else:
+            idx = sum(1 for _, s in calls if s == seed)
+            r = 1.0 if idx % 2 == 1 else 0.0
+        return lt.Rollout(
+            task=task,
+            seed=seed,
+            turns=[lt.Turn([5, 6, 7], [8, 9], "{}", True, False)],
+            reward=r,
+            score=r,
+            verified=True,
+            strict_pass=bool(r == 1.0),
+            status="submitted",
+            generated_tokens=2,
+            prompt_tokens=3,
+        )
+
+    monkeypatch.setattr(lt, "rollout_episode", fake_rollout)
+
+    # 1. Dynamic resampling replaces zero-variance seed 100 with informative seed 101
+    prof1 = lt.PhaseProfiler(tmp_path / "r1", "grpo", trace=False)
+    res1 = lt.train_grpo_stage(
+        model, tok, [("queue", 100), ("queue", 101)],
+        steps=1, group_size=2, prompts_per_step=1, lr=1e-4, kl_beta=0.01,
+        temperature=1.0, top_p=1.0, max_turns=4, max_new_tokens=8, max_context=64,
+        seed=0, prof=prof1, reward_mode="graded", dynamic_sampling_max_rounds=2,
+        skip_zero_variance_steps=True,
+    )
+    prof1.close()
+    assert res1["totals"]["updates"] == 1
+    assert res1["totals"]["active_pg_steps"] == 1
+    assert res1["totals"]["skipped_zero_variance_steps"] == 0
+    g0 = res1["history"][0]["groups"][0]
+    assert set(g0) >= {"task", "seed", "rewards", "scores", "strict_passes", "zero_variance", "resample_round"}
+    assert g0["zero_variance"] is False
+
+    # 2. When only zero-variance seed 100 is available and skip_zero_variance_steps=True, optimizer update is skipped
+    prof2 = lt.PhaseProfiler(tmp_path / "r2", "grpo", trace=False)
+    res2 = lt.train_grpo_stage(
+        model, tok, [("queue", 100)],
+        steps=1, group_size=2, prompts_per_step=1, lr=1e-4, kl_beta=0.01,
+        temperature=1.0, top_p=1.0, max_turns=4, max_new_tokens=8, max_context=64,
+        seed=0, prof=prof2, reward_mode="graded", dynamic_sampling_max_rounds=0,
+        skip_zero_variance_steps=True,
+    )
+    prof2.close()
+    assert res2["totals"]["updates"] == 0
+    assert res2["totals"]["skipped_zero_variance_steps"] == 1
+    assert res2["history"][0]["updated"] is False
+    assert res2["history"][0]["groups"][0]["rewards"] == [1.0, 1.0]
+
+
+@needs_labdojo
+def test_split_seeds_enforces_disjoint_demo_and_grpo_seeds():
+    ok = lt.split_seeds([100, 101], [2000, 2001], demo_seeds=[0, 1, 2, 3], tasks=["queue", "colorimeter"])
+    assert ok["demo_grpo_overlap_count"] == 0
+    with pytest.raises(ValueError, match="overlap SFT demonstration seeds"):
+        lt.split_seeds([0, 1], [2000], demo_seeds=[0, 1, 2, 3], tasks=["queue"])
+    allowed = lt.split_seeds([0, 1], [2000], demo_seeds=[0, 1, 2, 3], tasks=["queue"], allow_demo_grpo_overlap=True)
+    assert allowed["demo_grpo_overlap_count"] == 2
+
+
+@needs_labdojo
+def test_queue_and_colorimeter_seed_coverage_diagnostic():
+    # Old 4-seed demo pool [0, 1, 2, 3] has 100% spurious calibration-order correlation on queue (2/4 quadrants)
+    # and misses the middle concentration range on colorimeter (#105).
+    cov4 = lt.inspect_task_seed_coverage({"queue": [0, 1, 2, 3], "colorimeter": [0, 1, 2, 3]})
+    assert cov4["queue"]["quadrants_covered"] == 2
+    assert cov4["queue"]["all_4_quadrants_covered"] is False
+    assert cov4["colorimeter"]["bins"]["mid_0.055_0.095"] == 0
+    assert cov4["colorimeter"]["covers_all_3_bins"] is False
+
+    # Expanded 8-seed demo pool [0..7] covers all 4 queue quadrants and all 3 colorimeter concentration bins.
+    cov8 = lt.inspect_task_seed_coverage({"queue": list(range(8)), "colorimeter": list(range(8))})
+    assert cov8["queue"]["quadrants_covered"] == 4
+    assert cov8["queue"]["all_4_quadrants_covered"] is True
+    assert cov8["colorimeter"]["covers_all_3_bins"] is True
+
+
+@needs_labdojo
+def test_task_seeds_override_and_reverification(tmp_path):
+    out = tmp_path / "demos"
+    manifest = lb.generate_demonstrations(
+        out,
+        tasks=["balance", "queue", "colorimeter"],
+        seeds=[0, 1],
+        task_seeds={"queue": [0, 1, 4, 7], "colorimeter": [0, 1, 4, 5, 6]},
+    )
+    assert manifest["per_task"]["balance"]["episodes"] == 2
+    assert manifest["per_task"]["queue"]["episodes"] == 4
+    assert manifest["per_task"]["colorimeter"]["episodes"] == 5
+    check = lb.verify_demonstrations(out)
+    assert check["records"] == 11

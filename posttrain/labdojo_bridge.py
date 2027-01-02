@@ -515,12 +515,15 @@ def generate_demonstrations(
     *,
     tasks: Iterable[str] | None = None,
     seeds: Iterable[int] = (0, 1, 2, 3),
+    task_seeds: dict[str, Iterable[int]] | None = None,
     max_turns: int = DEFAULT_MAX_TURNS,
     dispatch_teacher_scenarios: int = 0,
 ) -> dict:
     """Write sft.jsonl, records.jsonl (sealed LabDojo records) and manifest.json under `out_dir`.
 
     Only reference episodes that `verify_reward` grades as a pass become SFT rows.
+    `task_seeds` optionally overrides the seed list for specific tasks (for example,
+    giving more dev seeds to computation-heavy tasks such as colorimeter and queue, #105).
     `dispatch_teacher_scenarios > 0` also adds LabDojo's own selected dispatch teacher
     demonstrations (LabDojo's prompt wording, not this bridge's).
     """
@@ -528,15 +531,20 @@ def generate_demonstrations(
     out.mkdir(parents=True, exist_ok=True)
     (out / ".gitignore").write_text("*\n", encoding="ascii")
     seeds = list(seeds)
-    for s in seeds:
-        check_seed(s)
+    resolved_tasks = _resolve_tasks(tasks)
+    per_task_seeds: dict[str, list[int]] = {}
+    for task in resolved_tasks:
+        tseeds = list(task_seeds[task]) if (task_seeds and task in task_seeds) else list(seeds)
+        for s in tseeds:
+            check_seed(s)
+        per_task_seeds[task] = tseeds
     scorer = LabDojoVerifiedReward()
     rows: list[dict] = []
     records: list[dict] = []
     per_task: dict[str, dict[str, int]] = {}
-    for task in _resolve_tasks(tasks):
+    for task in resolved_tasks:
         c = per_task.setdefault(task, {"episodes": 0, "verified": 0, "rejected": 0, "passed": 0, "failed": 0, "rows": 0})
-        for seed in seeds:
+        for seed in per_task_seeds[task]:
             ep = reference_episode(task, seed, max_turns=max_turns)
             c["episodes"] += 1
             grade = scorer.score_record(ep["record"], ep["spec"])
@@ -565,6 +573,7 @@ def generate_demonstrations(
         "labdojo": labdojo_status(),
         "tasks": list(per_task),
         "seeds": seeds,
+        "task_seeds": per_task_seeds,
         "max_turns": max_turns,
         "per_task": per_task,
         "dispatch_teachers": teachers,
